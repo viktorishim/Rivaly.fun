@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { unstable_isUnrecognizedActionError as isOutdatedPage } from "next/navigation";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { formatUsdc } from "@/lib/wallet/format";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { dynamic, useDynamicState } from "@/lib/wallet/dynamic-bridge";
-import { signSendDraft } from "@/lib/chain/sends";
+import { SendError, signSendDraft } from "@/lib/chain/sends";
 import { elysiumTxUrl } from "@/lib/chain/config";
 import { prepareElysiumWithdraw, saveWithdrawPin, submitElysiumWithdraw, withdrawPinStatus } from "@/app/wallet/elysium-withdraw-actions";
 import { Button, SlideToConfirm } from "@/components/ui";
@@ -18,19 +19,22 @@ import { ChoosePinStep, EnterPinStep, IdentityStep, LockedStep, WaitingStep } fr
 // server and the contract are the real gate.
 const EVM_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 
-// Raw wallet errors are unreadable. Money moving is the worst place to hand
-// someone a stack trace, so translate the ones that actually happen and keep
-// the original only as a last resort.
+const OUTDATED = "Rivaly was just updated. Nothing was sent. Refresh the page and try again.";
+
+// Raw wallet and network errors are unreadable, and money moving is the worst
+// place to show one. Our own messages (SendError) pass through; the rest are
+// translated, and the original goes to the console.
 function readableError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-  const lower = raw.toLowerCase();
+  if (error instanceof SendError) return error.message;
+  const lower = (error instanceof Error ? error.message : String(error)).toLowerCase();
   if (lower.includes("insufficient")) {
     return "Not enough balance for this transfer.";
   }
   if (lower.includes("reject") || lower.includes("denied") || lower.includes("cancel")) {
     return "Transfer cancelled.";
   }
-  return raw;
+  console.error("[withdraw] failed", error);
+  return "Something went wrong. Check your balance before you try again.";
 }
 
 /** Which screen is up. "details" (address and amount) is the only one while the PIN is off. */
@@ -68,6 +72,8 @@ export function WithdrawSheet({
   const [amount, setAmount] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The site was updated after this page loaded, so only a refresh can fix it.
+  const [outdated, setOutdated] = useState(false);
   const [signature, setSignature] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -114,6 +120,11 @@ export function WithdrawSheet({
     setError(message);
     setAttempt((n) => n + 1);
     setView(next);
+  }
+
+  function askForRefresh() {
+    setOutdated(true);
+    show("details", OUTDATED);
   }
 
   /** Goes where the server says: make a PIN, type it, or wait. */
@@ -231,8 +242,12 @@ export function WithdrawSheet({
     if (!pin || !token) return;
     const mine = session.current;
     setBusy(true);
-    const res = await saveWithdrawPin(pin, token, change).catch(() => null);
+    const res = await saveWithdrawPin(pin, token, change).catch((e) => (isOutdatedPage(e) ? "outdated" : null));
     if (mine !== session.current) return;
+    if (res === "outdated") {
+      setBusy(false);
+      return askForRefresh();
+    }
     setBusy(false);
     if (res?.ok) {
       chosenPin.current = null;
@@ -263,7 +278,7 @@ export function WithdrawSheet({
     const amountCents = Math.round(amountNum * 100);
     const prep = await prepareElysiumWithdraw(toAddress, amountCents, pin);
     if (!prep.ok && prep.pin) return mine === session.current ? follow(prep.pin) : undefined;
-    if (!prep.ok) throw new Error(prep.error);
+    if (!prep.ok) throw new SendError(prep.error);
     // The wallet signs only if the prepared send matches what was typed here.
     const sigs = await signSendDraft(prep.draft, { to: toAddress, amountCents, signer: balanceAddress }, evmWallet.signTypedData);
     const res = await submitElysiumWithdraw(prep.draft, sigs);
@@ -275,7 +290,7 @@ export function WithdrawSheet({
         onSuccess();
         return;
       }
-      throw new Error(res.error);
+      throw new SendError(res.error);
     }
     setSignature(res.txHash);
     onSuccess();
@@ -289,6 +304,7 @@ export function WithdrawSheet({
     try {
       await submitElysium(pin);
     } catch (e) {
+      if (isOutdatedPage(e)) return askForRefresh();
       setView("details");
       setError(readableError(e));
     } finally {
@@ -372,7 +388,11 @@ export function WithdrawSheet({
           {error && <p className="text-caption text-no-ink">{error}</p>}
           {notice && <p className="text-caption text-secondary">{notice}</p>}
 
-          {canSubmit && pinStep ? (
+          {outdated ? (
+            <Button variant="inverse" size="cta" onClick={() => window.location.reload()}>
+              Refresh
+            </Button>
+          ) : canSubmit && pinStep ? (
             <Button variant="inverse" size="cta" onClick={() => follow(pinStep)}>
               Continue
             </Button>
