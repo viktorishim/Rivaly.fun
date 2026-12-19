@@ -23,6 +23,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rivalyRoomsAbi } from "./abi.ts";
 import { stakeBlockedFor } from "./team.ts";
+import { alertsConfigured } from "../telegram/result-alert.ts";
 import { ENV_PREFIX, NETWORK_CHAIN, activeNetwork, networkConfig, historyFromBlock, setActiveNetwork, type Network } from "./config.ts";
 
 const FRESH_MS = 30_000;
@@ -90,7 +91,7 @@ export interface Check {
   detail: string;
 }
 
-function keyAddress(network: Network, role: "RELAYER_KEY" | "RESOLVER_KEY" | "WELCOME_KEY"): Address | null {
+function keyAddress(network: Network, role: "RELAYER_KEY" | "RESOLVER_KEY" | "GUARDIAN_KEY" | "WELCOME_KEY"): Address | null {
   const raw = process.env[`${ENV_PREFIX[network]}${role}`]?.trim();
   if (!raw) return null;
   const hex = (raw.startsWith("0x") ? raw : `0x${raw}`) as Hex;
@@ -107,7 +108,9 @@ export async function networkChecks(network: Network): Promise<Check[]> {
   const relayer = keyAddress(network, "RELAYER_KEY");
   const resolver = keyAddress(network, "RESOLVER_KEY");
   add("Server keys", relayer !== null && resolver !== null, relayer && resolver ? "relayer and resolver set" : `${ENV_PREFIX[network]}RELAYER_KEY and RESOLVER_KEY must be set`);
+  const guard = keyAddress(network, "GUARDIAN_KEY");
   if (network === "mainnet") {
+    add("Result alerts", alertsConfigured() !== null, alertsConfigured() ? "sent to the private Telegram chat" : "TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME and TELEGRAM_ADMIN_CHAT_ID must be set");
     const from = historyFromBlock(NETWORK_CHAIN.mainnet.id);
     add("Wallet history", from !== null, from !== null ? `starts at block ${from}` : "ELYSIUM_MAINNET_FROM_BLOCK must be the block the contract was deployed in");
   }
@@ -133,6 +136,8 @@ export async function networkChecks(network: Network): Promise<Check[]> {
     add("Owned by a Safe", Boolean(ownerCode && ownerCode !== "0x"), `owner ${owner}${ownerCode && ownerCode !== "0x" ? "" : " is a plain key, not a Safe"}`);
     add("Guardian set", getAddress(guardian) !== relayer && getAddress(guardian) !== resolver, `guardian ${guardian}`);
     if (network === "mainnet") {
+      const can = guard !== null && getAddress(guardian) === guard;
+      add("Payouts can be held", can, can ? "the server has the contract's guardian key" : `${ENV_PREFIX[network]}GUARDIAN_KEY must be the contract's guardian key`);
       const [, maxStake, maxPool, maxTotal] = caps;
       const capsOk =
         maxStake <= BigInt(MAINNET_CAPS.maxStakeCents) && maxPool <= BigInt(MAINNET_CAPS.maxPoolCents) && maxTotal <= BigInt(MAINNET_CAPS.maxTotalHeldCents);
@@ -144,9 +149,9 @@ export async function networkChecks(network: Network): Promise<Check[]> {
       add("Per-person limit", perPerson !== null && perPerson > 0, perPerson ? `$${perPerson / 100} open at once per person` : "set max_open_cents_per_user so nobody can fill the total cap alone");
     }
     add("Contract running", !stakesPaused && !resultsPaused, stakesPaused || resultsPaused ? "stakes or results are paused on the contract" : "stakes and results open");
-    const gas = await Promise.all([relayer, resolver].map((a) => reader.getBalance({ address: a })));
+    const gas = await Promise.all([relayer, resolver, ...(network === "mainnet" && guard ? [guard] : [])].map((a) => reader.getBalance({ address: a })));
     const low = gas.map((g) => Number(g) / 1e18).filter((h) => h < MIN_GAS_HYPE).length;
-    add("Gas", low === 0, low === 0 ? "both keys have HYPE for gas" : `${low} key(s) below ${MIN_GAS_HYPE} HYPE`);
+    add("Gas", low === 0, low === 0 ? "every server key has HYPE for gas" : `${low} key(s) below ${MIN_GAS_HYPE} HYPE`);
   } catch (e) {
     add("Chain reachable", false, e instanceof Error ? e.message.slice(0, 160) : String(e));
   }

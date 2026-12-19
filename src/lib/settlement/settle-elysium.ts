@@ -14,10 +14,11 @@
 import type { Address } from "viem";
 import { getAddress } from "viem";
 import type { createAdminClient } from "@/lib/supabase/admin";
-import { chainConfig } from "../chain/config.ts";
+import { chainConfig, elysium } from "../chain/config.ts";
 import { payRoomOnChain } from "../chain/rooms.ts";
 import { roleConfigured } from "../chain/server.ts";
 import { elysiumReady, queueDeps } from "../chain/stake-flow.ts";
+import { sendResultAlert } from "../telegram/result-alert.ts";
 import { planSettlement } from "./payouts.ts";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -34,6 +35,30 @@ interface EntryRow {
   amount_cents: number;
   payout_cents: number | null;
   profile: { evm_wallet_address: string | null } | null;
+}
+
+/**
+ * Tells the team a real-money result was posted, while there's still time to
+ * hold it. Rooms where everyone took one side are only refunds: no alert.
+ */
+async function alertTeam(admin: Admin, roomId: string, r: { outcome: "yes" | "no" | "void"; payableAt: number; yesCents: number; noCents: number; mismatch?: string }, nowSeconds: number) {
+  if (chainConfig()?.chain.id !== elysium.id) return;
+  if (!r.mismatch && (r.yesCents === 0 || r.noCents === 0)) return;
+  await sendResultAlert(
+    admin,
+    async () => {
+      const { data: room } = await admin.from("rooms").select("prediction, match:matches(home_team, away_team, home_score, away_score)").eq("id", roomId).maybeSingle();
+      const m = (room?.match ?? null) as unknown as { home_team: string; away_team: string; home_score: number | null; away_score: number | null } | null;
+      return {
+        roomId,
+        prediction: (room as { prediction?: string } | null)?.prediction ?? "Room",
+        match: m ? { home: m.home_team, away: m.away_team, homeScore: m.home_score, awayScore: m.away_score } : null,
+        ...r,
+      };
+    },
+    roomId,
+    nowSeconds,
+  );
 }
 
 export async function payElysiumRoom(admin: Admin, room: ElysiumRoom, decided: "yes" | "no" | "void", now = Date.now()): Promise<State> {
@@ -57,6 +82,7 @@ export async function payElysiumRoom(admin: Admin, room: ElysiumRoom, decided: "
       .from("platform_events")
       .insert({ type: "SYSTEM_ERROR", room_id: room.id, source: "settlement", status: "failed", metadata: { kind: "result_mismatch", detail: res.detail } })
       .then(() => undefined, () => undefined);
+    if (res.outcome) await alertTeam(admin, room.id, { outcome: res.outcome, payableAt: 0, yesCents: res.yesCents ?? 0, noCents: res.noCents ?? 0, mismatch: res.detail ?? "mismatch" }, Math.floor(now / 1000));
     return "paying";
   }
 
@@ -65,7 +91,12 @@ export async function payElysiumRoom(admin: Admin, room: ElysiumRoom, decided: "
   if (res.outcome && res.outcome !== decided) {
     await admin.from("rooms").update({ resolved_outcome: res.outcome }).eq("id", room.id);
   }
-  if (res.state === "waiting") return "paying";
+  if (res.state === "waiting") {
+    if (res.outcome && res.payableAt) {
+      await alertTeam(admin, room.id, { outcome: res.outcome, payableAt: res.payableAt, yesCents: res.yesCents ?? 0, noCents: res.noCents ?? 0 }, Math.floor(now / 1000));
+    }
+    return "paying";
+  }
 
   const { data } = await admin
     .from("entries")

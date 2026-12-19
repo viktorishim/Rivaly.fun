@@ -47,6 +47,7 @@ const NAV: { group: string; items: Item[] }[] = [
     { label: "Queue", href: "/admin/settlement" },
     { label: "History", href: "/admin/settlement?tab=history" },
     { label: "Failed", href: "/admin/settlement?tab=failed" },
+    { label: "Approvals", href: "/admin/approvals" },
     { label: "How results are verified", href: "/admin/settlement?tab=trustflow" },
   ] },
   { group: "Moderation", items: [

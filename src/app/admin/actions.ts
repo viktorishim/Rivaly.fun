@@ -10,6 +10,8 @@ import { settleRoom } from "@/lib/settlement/settle";
 import { collectElysiumTreasury } from "@/lib/chain/fees";
 import { isMoneyFlag, teamOnly } from "@/lib/chain/team";
 import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
+import { holdPayout } from "@/lib/chain/hold-payout";
+import { sendTestAlert } from "@/lib/telegram/result-alert";
 import type { Network } from "@/lib/chain/config";
 
 // Every admin action: the role is re-checked here on the server, a reason
@@ -186,6 +188,47 @@ export async function rerunSettlement(roomId: string): Promise<ActionResult> {
   await recordAdminAction({ adminId: me.userId, via: me.via, action: "rerun_settlement", targetType: "room", targetId: roomId, after: r, roomId });
   revalidatePath(`/admin/rooms/${roomId}`);
   return { ok: true, message: `Settlement ran: ${r.state}${r.detail ? ` — ${r.detail}` : ""}.` };
+}
+
+/** Stretches a posted result's wait from 30 minutes to 24 hours. Can't change a result or move money. */
+export async function holdRoomPayout(roomId: string, reason: string): Promise<ActionResult> {
+  const me = await adminForAction("admin");
+  if ("error" in me) return fail(me.error);
+  if (needReason(reason)) return fail("Add a reason.");
+  const r = await holdPayout(roomId, { adminId: me.userId, via: me.via, reason });
+  revalidatePath(`/admin/rooms/${roomId}`);
+  return r;
+}
+
+export interface RoomFacts {
+  prediction: string;
+  match: string | null;
+  score: string | null;
+}
+
+/** What a room is about, shown beside an approval that names it. */
+export async function roomFacts(roomId: string): Promise<RoomFacts | null> {
+  const me = await adminForAction("moderator");
+  if ("error" in me || !/^[0-9a-f-]{36}$/.test(roomId)) return null;
+  const { data } = await db().from("rooms").select("prediction, match:matches(home_team, away_team, home_score, away_score, status)").eq("id", roomId).maybeSingle();
+  if (!data) return null;
+  const m = data.match as unknown as { home_team: string; away_team: string; home_score: number | null; away_score: number | null; status: string } | null;
+  return {
+    prediction: data.prediction as string,
+    match: m ? `${m.home_team} v ${m.away_team}` : null,
+    score: m && m.home_score !== null && m.away_score !== null ? `${m.home_score}–${m.away_score} (${m.status.replaceAll("_", " ")})` : null,
+  };
+}
+
+export async function testResultAlert(): Promise<ActionResult> {
+  const me = await adminForAction("admin");
+  if ("error" in me) return fail(me.error);
+  try {
+    await sendTestAlert();
+    return { ok: true, message: "Sent to the private Telegram chat. Tap its button too." };
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "The alert couldn't be sent.");
+  }
 }
 
 // ── Settings ─────────────────────────────────────────────────────────

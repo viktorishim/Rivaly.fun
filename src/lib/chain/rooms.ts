@@ -98,7 +98,7 @@ async function owedTo(reader: PublicClient, cfg: ChainConfig, roomUuid: string, 
 
 export type PayState =
   | { state: "no_room" } // nothing on chain (no stake ever landed)
-  | { state: "waiting"; outcome: ChainOutcome | null; payableAt: number | null; detail?: string; mismatch?: boolean }
+  | { state: "waiting"; outcome: ChainOutcome | null; payableAt: number | null; detail?: string; mismatch?: boolean; yesCents?: number; noCents?: number }
   | { state: "paid"; outcome: ChainOutcome; room: ChainRoom; paid: Map<Address, { cents: number; tx: Hex }> };
 
 const done = (row: TxRow) => row.status === "confirmed";
@@ -187,13 +187,13 @@ export async function payRoomOnChain(
         jobTimeoutMs,
       );
     }
-    return { state: "waiting", outcome, payableAt: null, detail: `mismatch: chain ${outcome}, ours ${decided}${held ? ", held" : deps.signers.guardian ? ", holding" : ", no guardian key"}`, mismatch: true };
+    return { state: "waiting", outcome, payableAt: null, detail: `mismatch: chain ${outcome}, ours ${decided}${held ? ", held" : deps.signers.guardian ? ", holding" : ", no guardian key"}`, mismatch: true, yesCents: room.yesCents, noCents: room.noCents };
   }
 
   // 2. The correction window (none after an expiry void), as the contract
   //    counts it: a held room pays later than 30 minutes.
   const payableAt = Number(await reader.readContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName: "payableAt", args: [id] }));
-  if (!room.settled && nowSeconds < payableAt) return { state: "waiting", outcome, payableAt, detail: "correction window" };
+  if (!room.settled && nowSeconds < payableAt) return { state: "waiting", outcome, payableAt, detail: "correction window", yesCents: room.yesCents, noCents: room.noCents };
 
   // 3. Settle in steps (large rooms), then pay everyone the chain still owes.
   for (let step = 0; !room.settled && step < 20; step++) {

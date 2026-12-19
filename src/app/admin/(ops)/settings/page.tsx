@@ -1,8 +1,8 @@
 import { atLeast, requireAdmin } from "@/lib/admin/guard";
 import { db, displayName } from "@/lib/admin/data";
 import { PageHeader, Section, Tabs, when } from "@/components/admin/ui";
-import { AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, MoneyTeamForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
-import { addAdmin, addMoneyTeam, removeAdmin, removeMoneyTeam, setFeatureFlag, setMoneyPaused, setTeamOnly, switchNetwork, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
+import { ActionButton, AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, MoneyTeamForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
+import { addAdmin, addMoneyTeam, removeAdmin, removeMoneyTeam, setFeatureFlag, setMoneyPaused, setTeamOnly, switchNetwork, testResultAlert, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
 import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
 import { isMoneyFlag, teamOnly } from "@/lib/chain/team";
 import { elysiumWelcomeStatus } from "@/lib/grants/signup-elysium";
@@ -89,6 +89,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             switchAction={switchNetwork}
           />
           <MoneyTeamForm teamOnly={limited} members={members} setAction={setTeamOnly} addAction={addMoneyTeam} removeAction={removeMoneyTeam} />
+          <div className="rounded-card bg-surface p-4 edge">
+            <p className="mb-3 text-label text-foreground">
+              Result alerts <span className="text-secondary">When a real-money room&apos;s result is posted, the private Telegram chat gets the score, the pool and a Hold button.</span>
+            </p>
+            <ActionButton label="Send a test alert" reason={false} action={testResultAlert} />
+          </div>
           </div>
         ) : (
           <p className="text-label text-secondary">Rivaly is on {network}. Only an owner can pause money or switch networks.</p>

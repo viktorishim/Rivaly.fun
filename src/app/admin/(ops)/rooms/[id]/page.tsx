@@ -7,7 +7,11 @@ import { planSettlement } from "@/lib/settlement/payouts";
 import { explorerTxUrl } from "@/lib/wallet/constants";
 import { DataTable, Kpi, KpiGrid, Mono, PageHeader, Section, StatePill, num, usd, when, type Column } from "@/components/admin/ui";
 import { ActionButton } from "@/components/admin/admin-forms";
-import { rerunSettlement, voidRoom } from "@/app/admin/actions";
+import { holdRoomPayout, rerunSettlement, voidRoom } from "@/app/admin/actions";
+import { chainConfig } from "@/lib/chain/config";
+import { payoutStatus } from "@/lib/chain/payout-status";
+import { syncNetwork } from "@/lib/chain/network";
+import { chainReader } from "@/lib/chain/server";
 
 // One room, end to end: its economics (from the same planSettlement the
 // payout run uses — no second copy of the maths here), who's in it, every
@@ -25,6 +29,17 @@ interface Entry {
   stake_tx_signature: string | null;
   payout_tx_signature: string | null;
   profile: { username: string; display_name: string } | null;
+}
+
+/** The room's payout on the contract now; null when it can't be read (an older contract, or the chain is unreachable). */
+async function onContract(roomId: string) {
+  try {
+    await syncNetwork();
+    const cfg = chainConfig();
+    return cfg ? await payoutStatus(chainReader(), cfg.rooms, roomId) : null;
+  } catch {
+    return null;
+  }
 }
 
 const SETTLEMENT_ACTIONS = ["kickoff", "goal", "halftime_finalised", "game_finalised", "penalty", "var", "var_end", "action_discarded", "action_amend", "touchdown", "field_goal"];
@@ -89,6 +104,8 @@ export default async function RoomDetail({ params }: { params: Promise<{ id: str
     { label: "Joined", cell: (e) => <span className="text-secondary">{when(e.created_at)}</span> },
   ];
 
+  const payout = room.custody === "elysium" && ["open", "live"].includes(room.status) ? await onContract(room.id) : null;
+  const posted = payout?.outcome && !payout.settled ? payout : null;
   const bigballs = match?.provider === "bigballs";
   const canAct = atLeast(me.role, "admin") && ["open", "live"].includes(room.status);
 
@@ -171,6 +188,16 @@ export default async function RoomDetail({ params }: { params: Promise<{ id: str
               <dd>{room.pending_outcome ? `${room.pending_outcome.toUpperCase()} since ${when(room.pending_since, "full")}` : "—"}</dd>
               <dt className="text-secondary">Result</dt>
               <dd>{room.resolved_outcome ? `${room.resolved_outcome.toUpperCase()} at ${when(room.resolved_at, "full")}` : "not yet"}</dd>
+              {posted && (
+                <>
+                  <dt className="text-secondary">On the contract</dt>
+                  <dd>
+                    {posted.outcome!.toUpperCase()}
+                    {posted.corrected ? " (corrected)" : ""}, pays {when(new Date(posted.payableAt * 1000).toISOString(), "full")}
+                    {posted.held && <strong className="text-no-ink"> · on hold</strong>}
+                  </dd>
+                </>
+              )}
               <dt className="text-secondary">Closed</dt>
               <dd>{room.settled_at ? when(room.settled_at, "full") : "—"}</dd>
               <dt className="text-secondary">Chat</dt>
@@ -190,6 +217,19 @@ export default async function RoomDetail({ params }: { params: Promise<{ id: str
             {canAct && (
               <div className="mt-4 flex flex-col gap-3 border-t border-line pt-4">
                 <ActionButton label="Re-run settlement now" reason={false} action={rerunSettlement.bind(null, room.id)} help="Runs the same check the minute-by-minute cron does. Safe to repeat." />
+                {posted?.canHold && (
+                  <ActionButton
+                    label="Hold this payout"
+                    danger
+                    action={holdRoomPayout.bind(null, room.id)}
+                    help="Nobody is paid for 24 hours after the result was posted, so it can be checked. Correcting or releasing it takes two owners, in Approvals."
+                  />
+                )}
+                {posted && (
+                  <Link href={`/admin/approvals?room=${room.id}`} className="text-label text-secondary underline">
+                    Correct or release this result
+                  </Link>
+                )}
                 {!room.resolved_outcome && (
                   <ActionButton
                     label="Void & refund everyone"

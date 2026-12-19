@@ -22,7 +22,12 @@ type TgMessage = {
   reply_to_message?: TgMessage;
   new_chat_members?: TgUser[];
 };
-export type TgUpdate = { update_id: number; message?: TgMessage };
+/** A tap on a button under one of the bot's messages. */
+type TgCallback = { id: string; from: TgUser; data?: string; message?: TgMessage };
+export type TgUpdate = { update_id: number; message?: TgMessage; callback_query?: TgCallback };
+
+/** What the alert buttons do, given by the caller (api/telegram): holds one room's payout. */
+export type BotHooks = { hold?: (roomId: string, by: string) => Promise<string> };
 
 export type BotConfig = {
   token: string;
@@ -67,17 +72,20 @@ export function configFromEnv(): BotConfig | null {
   };
 }
 
-async function call(cfg: BotConfig, method: string, body: Record<string, unknown>): Promise<unknown> {
+export async function callTelegram(cfg: BotConfig, method: string, body: Record<string, unknown>): Promise<unknown> {
   const res = await fetch(`https://api.telegram.org/bot${cfg.token}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8_000),
   });
   const data = (await res.json().catch(() => null)) as { ok?: boolean; result?: unknown; description?: string } | null;
   // Never log the URL: it contains the token.
   if (!data?.ok) throw new Error(`telegram ${method} failed: ${data?.description ?? res.status}`);
   return data.result;
 }
+
+const call = callTelegram;
 
 const QUIET = { link_preview_options: { is_disabled: true } };
 
@@ -142,6 +150,47 @@ async function setup(cfg: BotConfig) {
   if (cfg.adminChatId) {
     await call(cfg, "setMyCommands", { commands: ADMIN_COMMANDS, scope: { type: "chat", chat_id: cfg.adminChatId } });
   }
+  await allowButtons(cfg);
+}
+
+// Telegram only reports button taps if the webhook was set to receive them.
+async function allowButtons(cfg: BotConfig) {
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  const info = (await call(cfg, "getWebhookInfo", {})) as { url?: string; allowed_updates?: string[] };
+  if (!secret || !info.url || !info.allowed_updates?.length || info.allowed_updates.includes("callback_query")) return;
+  await call(cfg, "setWebhook", { url: info.url, secret_token: secret, allowed_updates: [...info.allowed_updates, "callback_query"] });
+}
+
+// The buttons under a result alert (result-alert.ts): only in the private
+// admin chat, and a hold asks once more before it's sent, so a stray tap
+// doesn't keep winners waiting.
+const ROOM_BUTTON = /^(hold|holdyes|holdno):([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+
+async function handleButton(cfg: BotConfig, tap: TgCallback, hooks: BotHooks) {
+  const msg = tap.message;
+  const answer = (text?: string) => call(cfg, "answerCallbackQuery", { callback_query_id: tap.id, text }).catch(() => {});
+  if (!msg || !cfg.adminChatId || String(msg.chat.id) !== cfg.adminChatId || tap.from.is_bot) return void (await answer());
+  if (tap.data === "holdtest") return void (await answer("It works. Nothing was held."));
+  const m = ROOM_BUTTON.exec(tap.data ?? "");
+  if (!m) return void (await answer());
+  const [, what, roomId] = m;
+  const buttons = (inline_keyboard: unknown[]) =>
+    call(cfg, "editMessageReplyMarkup", { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard } }).catch(() => {});
+  if (what === "hold") {
+    await answer();
+    await buttons([[{ text: "Yes, hold it for 24 hours", callback_data: `holdyes:${roomId}` }], [{ text: "Cancel", callback_data: `holdno:${roomId}` }]]);
+    return;
+  }
+  if (what === "holdno") {
+    await answer("Not held.");
+    await buttons([[{ text: "✋ Hold this payout", callback_data: `hold:${roomId}` }]]);
+    return;
+  }
+  await answer("Holding…");
+  const by = tap.from.username ? `@${tap.from.username}` : tap.from.first_name;
+  const said = hooks.hold ? await hooks.hold(roomId, by).catch((e) => `Not held: ${e instanceof Error ? e.message : "something went wrong"}`) : "Not held: this isn't set up.";
+  await call(cfg, "sendMessage", { chat_id: msg.chat.id, text: said, reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true }, ...QUIET });
+  await buttons([[{ text: "✋ Hold this payout", callback_data: `hold:${roomId}` }]]);
 }
 
 // The latest welcome per chat. Ref deletes the previous one whenever it
@@ -178,7 +227,8 @@ async function welcome(cfg: BotConfig, msg: TgMessage) {
   lastWelcome.set(msg.chat.id, { messageId: sent.message_id, names, at: Date.now() });
 }
 
-export async function handleUpdate(cfg: BotConfig, update: TgUpdate): Promise<void> {
+export async function handleUpdate(cfg: BotConfig, update: TgUpdate, hooks: BotHooks = {}): Promise<void> {
+  if (update.callback_query) return handleButton(cfg, update.callback_query, hooks);
   const msg = update.message;
   if (!msg || msg.from?.is_bot) return;
   // Ref only talks in groups: private messages and channels get nothing.

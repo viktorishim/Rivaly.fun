@@ -182,3 +182,35 @@ test("an admin's link is left alone during the window", async () => {
   await handleUpdate(on, msg("buy on montra.xyz/token/0xabc"));
   assert.equal(calls.filter((c) => c.method === "deleteMessage").length, 0);
 });
+
+const ROOM = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const tap = (data: string, chat = -100555): TgUpdate => ({
+  update_id: ++n,
+  callback_query: { id: "cb", from: ada, data, message: { message_id: 9, chat: { id: chat, type: "supergroup" } } },
+});
+
+test("holding a payout asks once more, then holds it and says who did", async () => {
+  const held: string[] = [];
+  const hooks = { hold: async (id: string, by: string) => (held.push(`${id} ${by}`), "Held.") };
+  await handleUpdate(cfg, tap(`hold:${ROOM}`), hooks);
+  assert.deepEqual(held, [], "the first tap only asks");
+  assert.match(JSON.stringify(calls.at(-1)!.body), new RegExp(`holdyes:${ROOM}`));
+  await handleUpdate(cfg, tap(`holdno:${ROOM}`), hooks);
+  assert.deepEqual(held, []);
+  await handleUpdate(cfg, tap(`holdyes:${ROOM}`), hooks);
+  assert.deepEqual(held, [`${ROOM} @ada`]);
+  assert.equal(calls.find((c) => c.method === "sendMessage")?.body.text, "Held.");
+});
+
+test("a hold that fails is said out loud", async () => {
+  await handleUpdate(cfg, tap(`holdyes:${ROOM}`), { hold: async () => Promise.reject(new Error("chain down")) });
+  assert.match(String(calls.find((c) => c.method === "sendMessage")?.body.text), /Not held: chain down/);
+});
+
+test("the hold button works only in the admin chat", async () => {
+  const hooks = { hold: async () => assert.fail("must not hold") };
+  await handleUpdate(cfg, tap(`holdyes:${ROOM}`, -100777), hooks);
+  await handleUpdate({ ...cfg, adminChatId: "" }, tap(`holdyes:${ROOM}`), hooks);
+  await handleUpdate(cfg, tap("holdyes:not-a-room"), hooks);
+  assert.deepEqual([...new Set(calls.map((c) => c.method))], ["answerCallbackQuery"]);
+});

@@ -6,8 +6,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function recordAdminAction(opts: {
   adminId: string | null;
-  /** "password" or "account" — how the admin signed in. */
-  via?: "password" | "account";
+  /** How the admin got in. "telegram": a button tapped in the private admin chat. */
+  via?: "password" | "account" | "telegram";
+  /** Who it was, when there is no admin account (Telegram). */
+  label?: string;
   action: string;
   targetType: "user" | "room" | "post" | "message" | "setting" | "flag" | "admin" | "fees";
   targetId: string | null;
@@ -23,7 +25,7 @@ export async function recordAdminAction(opts: {
   await Promise.all([
     admin.from("admin_audit").insert({
       admin_id: opts.adminId,
-      admin_label: opts.via === "password" ? "ops password" : null,
+      admin_label: opts.via === "password" ? "ops password" : (opts.label ?? null),
       action: opts.action,
       target_type: opts.targetType,
       target_id: opts.targetId,
