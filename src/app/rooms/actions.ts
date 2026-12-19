@@ -22,7 +22,7 @@ import {
 } from "@/lib/chain/stake-flow";
 import { StakeError, type RoomTerms } from "@/lib/chain/stakes";
 import type { Hex } from "viem";
-import { moneyBlocked, syncNetwork } from "@/lib/chain/network";
+import { moneyBlocked, stakeBlocked, syncNetwork } from "@/lib/chain/network";
 
 // Every stake is a gasless stake into RivalyRooms on Elysium, signed by the
 // user's own embedded wallet, in two steps:
@@ -124,6 +124,8 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
   } = await supabase.auth.getUser();
   timer?.mark("auth");
   if (!user) return { ok: false, error: "Sign in to continue.", code: "not_signed_in" };
+  const notYet = await stakeBlocked(user.id);
+  if (notYet) return { ok: false, error: notYet };
 
   const { data: profile } = await supabase.from("profiles").select("evm_wallet_address").eq("id", user.id).maybeSingle();
   timer?.mark("profile");
@@ -352,6 +354,8 @@ export async function submitElysiumStake(
     timer.done(false, { at: "auth" });
     return { ok: false, error: "Sign in to continue.", code: "not_signed_in" };
   }
+  const notYet = await stakeBlocked(user.id);
+  if (notYet) return { ok: false, error: notYet };
   if (!HEX_SIG.test(signatures?.stake ?? "") || (signatures.usdcPermit != null && !HEX_SIG.test(signatures.usdcPermit))) {
     return { ok: false, error: "Your wallet's signature didn't match — try again." };
   }

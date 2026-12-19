@@ -2,9 +2,10 @@
 
 import { formatMoney } from "@/lib/mock-data";
 import { openQuickDeposit } from "@/lib/quick-deposit-store";
+import { useWallet } from "@/lib/wallet/wallet-context";
 
 // Rivaly's own Test USDC faucet — where test money comes from while Rivaly
-// runs on the Elysium testnet. Remove with the faucet before mainnet.
+// runs on the Elysium testnet. Never offered on mainnet.
 const FAUCET_URL = "/faucet";
 
 /**
@@ -24,6 +25,7 @@ export function WalletLine({
   availableCents: number | null;
   hasLoaded: boolean;
 }) {
+  const { realMoney } = useWallet();
   if (!signedIn) return null;
   const short = hasLoaded && availableCents !== null && availableCents < needCents;
   return (
@@ -38,9 +40,11 @@ export function WalletLine({
       </p>
       {short && (
         <span className="flex items-center gap-3">
-          <a href={FAUCET_URL} className="hover-link text-caption text-secondary underline underline-offset-2">
-            Free test USDC
-          </a>
+          {realMoney === false && (
+            <a href={FAUCET_URL} className="hover-link text-caption text-secondary underline underline-offset-2">
+              Free test USDC
+            </a>
+          )}
           <button
             type="button"
             onClick={openQuickDeposit}

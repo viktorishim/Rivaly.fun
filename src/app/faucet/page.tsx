@@ -1,10 +1,11 @@
+import { notFound } from "next/navigation";
+import { syncNetwork } from "@/lib/chain/network";
 import { getCurrentProfile } from "@/lib/supabase/current-user";
 import { pageMeta } from "@/lib/seo";
 import { FaucetClient } from "@/components/faucet/faucet-client";
 import { faucetState } from "./state";
 
-// Test USDC faucet — testnet only, remove before mainnet (a cash top-up is a
-// sportsbook tactic). No sign-in: paste a Rivaly wallet address. Signed in,
+// Test USDC faucet: testnet only, so the page is gone on mainnet. No sign-in: paste a Rivaly wallet address. Signed in,
 // your own address is already filled in.
 
 export const metadata = pageMeta({
@@ -15,6 +16,7 @@ export const metadata = pageMeta({
 });
 
 export default async function FaucetPage() {
+  if ((await syncNetwork()) !== "testnet") notFound();
   const me = await getCurrentProfile();
   const mine = (me?.elysium ? me.evmWalletAddress : null) ?? null;
   return (

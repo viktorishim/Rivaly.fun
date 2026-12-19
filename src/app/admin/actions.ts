@@ -8,6 +8,7 @@ import { db, eventContext, loadEvents } from "@/lib/admin/data";
 import { describeEvent, type EventLine } from "@/lib/admin/events";
 import { settleRoom } from "@/lib/settlement/settle";
 import { collectElysiumTreasury } from "@/lib/chain/fees";
+import { isMoneyFlag, teamOnly } from "@/lib/chain/team";
 import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
 import type { Network } from "@/lib/chain/config";
 
@@ -193,6 +194,7 @@ export async function setFeatureFlag(key: string, enabled: boolean, reason: stri
   const me = await adminForAction("admin");
   if ("error" in me) return fail(me.error);
   if (needReason(reason)) return fail("Add a reason.");
+  if (isMoneyFlag(key)) return fail("Change this in Settings → Network, where its safety checks run.");
   const { data: before } = await db().from("feature_flags").select("enabled").eq("key", key).maybeSingle();
   if (!before) return fail("Unknown flag.");
   const { error } = await db().from("feature_flags").update({ enabled, updated_by: me.userId, updated_at: new Date().toISOString() }).eq("key", key);
@@ -264,12 +266,57 @@ export async function switchNetwork(input: { to: Network; confirm: string; reaso
   const failing = (await networkChecks(input.to)).filter((c) => !c.ok);
   for (const c of failing) blockers.push(`${c.label}: ${c.detail}`);
   if (blockers.length) return fail(blockers.join(" "));
+  if (input.to === "mainnet") {
+    // Mainnet always opens to the chosen group first, whatever the setting was.
+    const { error: teamError } = await db().from("feature_flags").upsert({ key: "money_team_only", enabled: true, description: TEAM_ONLY, updated_by: me.userId, updated_at: new Date().toISOString() });
+    if (teamError) return fail(teamError.message);
+  }
   const { error } = await db().from("platform_settings").update({ network: input.to, updated_at: new Date().toISOString() }).eq("id", true);
   if (error) return fail(error.message);
   await syncNetwork(true);
   await recordAdminAction({ adminId: me.userId, via: me.via, action: "switch_network", targetType: "setting", targetId: "network", reason: input.reason, before: { network: from }, after: { network: input.to } });
   revalidatePath("/admin/settings");
   return { ok: true, message: `Rivaly is on ${input.to}. Money stays paused: check Admin, then resume it.` };
+}
+
+const TEAM_ONLY = "On mainnet, only the chosen group can stake";
+
+/** Opens mainnet staking to everyone, or closes it back to the chosen group. */
+export async function setTeamOnly(input: { on: boolean; confirm: string; reason: string }): Promise<ActionResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return fail(me.error);
+  if (needReason(input.reason)) return fail("Add a reason.");
+  if (input.on !== true && input.on !== false) return fail("Pick who can stake.");
+  if (!input.on && input.confirm.trim().toUpperCase() !== "EVERYONE") return fail("Type EVERYONE to confirm.");
+  const before = { team_only: await teamOnly(db()) };
+  const { error } = await db().from("feature_flags").upsert({ key: "money_team_only", enabled: input.on, description: TEAM_ONLY, updated_by: me.userId, updated_at: new Date().toISOString() });
+  if (error) return fail(error.message);
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: input.on ? "limit_money_to_team" : "open_money_to_everyone", targetType: "setting", targetId: "money_team_only", reason: input.reason, before, after: { team_only: input.on } });
+  revalidatePath("/admin/settings");
+  return { ok: true, message: input.on ? "Only the group can stake on mainnet." : "Everyone can stake on mainnet." };
+}
+
+export async function addMoneyTeam(username: string): Promise<ActionResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return fail(me.error);
+  const name = username.trim().replace(/^@/, "");
+  const { data: p } = await db().from("profiles").select("id").eq("username", name).maybeSingle();
+  if (!p) return fail("No user with that username.");
+  const { error } = await db().from("money_team").upsert({ user_id: p.id, added_by: me.userId });
+  if (error) return fail(error.message);
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: "add_money_team", targetType: "user", targetId: p.id as string, userId: p.id as string });
+  revalidatePath("/admin/settings");
+  return { ok: true, message: `@${name} can stake on mainnet.` };
+}
+
+export async function removeMoneyTeam(userId: string): Promise<ActionResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return fail(me.error);
+  const { error } = await db().from("money_team").delete().eq("user_id", userId);
+  if (error) return fail(error.message);
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: "remove_money_team", targetType: "user", targetId: userId, userId });
+  revalidatePath("/admin/settings");
+  return { ok: true };
 }
 
 export async function updateLimits(input: { maxStakeDollars: string; reason: string }): Promise<ActionResult> {

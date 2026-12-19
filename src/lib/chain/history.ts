@@ -12,7 +12,7 @@
 
 import { parseAbiItem, type Address, type Hex, type Log, type PublicClient } from "viem";
 import type { createAdminClient } from "@/lib/supabase/admin";
-import { HISTORY_FROM_BLOCK, type ChainConfig } from "./config.ts";
+import { historyFromBlock, type ChainConfig } from "./config.ts";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -42,7 +42,7 @@ async function transferLogs(reader: PublicClient, token: Address, args: { from: 
 
 /** Every transaction that changed `owner`'s Test USDC, as one net row each, newest first. */
 export async function readWalletMoves(reader: PublicClient, cfg: ChainConfig, owner: Address): Promise<WalletMove[]> {
-  const fromBlock = HISTORY_FROM_BLOCK[cfg.chain.id] ?? BigInt(0);
+  const fromBlock = historyFromBlock(cfg.chain.id) ?? BigInt(0);
   // cacheTime 0: viem otherwise reuses a block number for seconds, missing a move just made.
   const latest = await reader.getBlockNumber({ cacheTime: 0 });
   const [out, inn] = await Promise.all([

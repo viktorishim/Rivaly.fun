@@ -30,6 +30,8 @@ export interface WalletState {
   /** False until the first successful read. Keeps a not-yet-known balance
    *  from rendering as a confident "$0.00", which would be a lie. */
   hasLoaded: boolean;
+  /** Real USDC (mainnet) or test USDC (testnet). Null until the server has said which. */
+  realMoney: boolean | null;
   /** The Elysium wallet object that can actually sign — matched to `address`. */
   signingWallet: UserWallet | null;
   /**
@@ -59,10 +61,11 @@ const WalletContext = createContext<WalletState | null>(null);
 const ELYSIUM_POLL_MS = 6_000;
 
 // Through our server (it holds the chain settings).
-async function readBalance(address: string): Promise<number> {
+async function readBalance(address: string): Promise<{ usdc: number; realMoney: boolean }> {
   const res = await fetch(`/api/wallet/balance?address=${encodeURIComponent(address)}`, { cache: "no-store" });
   if (!res.ok) throw new Error("balance unavailable");
-  return ((await res.json()) as { usdc: number }).usdc;
+  const body = (await res.json()) as { usdc: number; network?: string };
+  return { usdc: body.usdc, realMoney: body.network === "mainnet" };
 }
 
 // One balance read for the whole app. Every wallet surface (top bar chip,
@@ -202,10 +205,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   // its owner, so switching accounts on the same page (sign out, sign in as
   // someone else — no reload) can never show the previous account's money,
   // and a slow read for the old wallet landing late is simply ignored.
-  const [read, setRead] = useState<{ owner: string; usdc: number } | null>(null);
+  const [read, setRead] = useState<{ owner: string; usdc: number; realMoney: boolean } | null>(null);
   const current = read && read.owner === balanceAddress ? read : null;
   const usdcBalance = current?.usdc ?? 0;
   const hasLoaded = current !== null;
+  const realMoney = current?.realMoney ?? null;
 
   // Signing needs the wallet object, and it must be this account's Elysium
   // wallet — never just whichever wallet Dynamic considers primary.
@@ -231,8 +235,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     async function attemptRead(attempt: number): Promise<void> {
       window.clearTimeout(retryTimer.current);
       try {
-        const usdc = await readBalance(owner);
-        if (liveAddress.current === owner) setRead({ owner, usdc });
+        const balance = await readBalance(owner);
+        if (liveAddress.current === owner) setRead({ owner, ...balance });
       } catch {
         if (attempt < 4 && liveAddress.current === owner) retryTimer.current = window.setTimeout(() => void attemptRead(attempt + 1), 2000 * 2 ** attempt);
       }
@@ -341,13 +345,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       address,
       usdcBalance,
       hasLoaded,
+      realMoney,
       signingWallet,
       status,
       connectedAddress,
       reconnect,
       refresh,
     }),
-    [chain, balanceAddress, address, usdcBalance, hasLoaded, signingWallet, status, connectedAddress, reconnect, refresh],
+    [chain, balanceAddress, address, usdcBalance, hasLoaded, realMoney, signingWallet, status, connectedAddress, reconnect, refresh],
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

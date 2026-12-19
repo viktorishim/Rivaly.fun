@@ -1,9 +1,10 @@
 import { atLeast, requireAdmin } from "@/lib/admin/guard";
 import { db, displayName } from "@/lib/admin/data";
 import { PageHeader, Section, Tabs, when } from "@/components/admin/ui";
-import { AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
-import { addAdmin, removeAdmin, setFeatureFlag, setMoneyPaused, switchNetwork, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
+import { AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, MoneyTeamForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
+import { addAdmin, addMoneyTeam, removeAdmin, removeMoneyTeam, setFeatureFlag, setMoneyPaused, setTeamOnly, switchNetwork, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
 import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
+import { isMoneyFlag, teamOnly } from "@/lib/chain/team";
 import { elysiumWelcomeStatus } from "@/lib/grants/signup-elysium";
 import { chainConfig } from "@/lib/chain/config";
 
@@ -47,7 +48,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Tabs tabs={TABS} active={tab} base="/admin/settings" />
         <p className="mb-3 text-label text-secondary">Each switch is enforced by the app and the database — turning one on takes effect immediately for everyone.</p>
         <div className="rounded-card bg-surface edge">
-          {((flags ?? []) as { key: string; enabled: boolean; description: string; updated_at: string }[]).map((f) =>
+          {((flags ?? []) as { key: string; enabled: boolean; description: string; updated_at: string }[]).filter((f) => !isMoneyFlag(f.key)).map((f) =>
             atLeast(me.role, "admin") ? (
               <FlagSwitch key={f.key} label={f.key} description={`${f.description} · changed ${when(f.updated_at)}`} enabled={f.enabled} action={setFeatureFlag.bind(null, f.key)} />
             ) : (
@@ -64,12 +65,20 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   if (tab === "network") {
     const network = await syncNetwork(true);
     const target = network === "mainnet" ? "testnet" : "mainnet";
-    const [pause, checks, blockers] = await Promise.all([moneyPaused(), networkChecks(target), switchBlockers()]);
+    const [pause, checks, blockers, limited, { data: team }] = await Promise.all([
+      moneyPaused(),
+      networkChecks(target),
+      switchBlockers(),
+      teamOnly(admin),
+      admin.from("money_team").select("user_id, profile:profiles!money_team_user_id_fkey(username)").order("added_at"),
+    ]);
+    const members = ((team ?? []) as unknown as { user_id: string; profile: { username: string } | null }[]).map((m) => ({ id: m.user_id, username: m.profile?.username ?? "?" }));
     return (
       <div>
         <PageHeader title="Settings" subtitle="Testnet or mainnet: one switch, slow on purpose" />
         <Tabs tabs={TABS} active={tab} base="/admin/settings" />
         {atLeast(me.role, "owner") ? (
+          <div className="flex flex-col gap-4">
           <NetworkForm
             network={network}
             paused={pause.paused}
@@ -79,6 +88,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             pauseAction={setMoneyPaused}
             switchAction={switchNetwork}
           />
+          <MoneyTeamForm teamOnly={limited} members={members} setAction={setTeamOnly} addAction={addMoneyTeam} removeAction={removeMoneyTeam} />
+          </div>
         ) : (
           <p className="text-label text-secondary">Rivaly is on {network}. Only an owner can pause money or switch networks.</p>
         )}

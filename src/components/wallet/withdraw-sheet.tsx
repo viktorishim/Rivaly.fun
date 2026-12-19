@@ -365,7 +365,7 @@ export function WithdrawSheet({
             </p>
           </div>
 
-          <p className="text-caption text-secondary">No network fee — Rivaly covers it.</p>
+          <p className="text-caption text-secondary">No network fee — Rivaly covers it. The address has to accept USDC on Elysium: money sent to one that doesn&apos;t can be lost.</p>
           {!walletReady && (
             <p className="text-caption text-secondary">Getting your wallet ready… this can take a few seconds.</p>
           )}

@@ -22,7 +22,8 @@ import { createPublicClient, getAddress, http, type Address, type Hex } from "vi
 import { privateKeyToAccount } from "viem/accounts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rivalyRoomsAbi } from "./abi.ts";
-import { ENV_PREFIX, activeNetwork, networkConfig, setActiveNetwork, type Network } from "./config.ts";
+import { stakeBlockedFor } from "./team.ts";
+import { ENV_PREFIX, NETWORK_CHAIN, activeNetwork, networkConfig, historyFromBlock, setActiveNetwork, type Network } from "./config.ts";
 
 const FRESH_MS = 30_000;
 const STALE_MS = 5 * 60_000;
@@ -78,6 +79,11 @@ export async function moneyBlocked(): Promise<string | null> {
   return null;
 }
 
+/** For new stakes, once we know who's asking: limited to the chosen group while mainnet opens (team.ts). */
+export async function stakeBlocked(userId: string): Promise<string | null> {
+  return stakeBlockedFor(createAdminClient(), await syncNetwork(), userId);
+}
+
 export interface Check {
   label: string;
   ok: boolean;
@@ -101,6 +107,10 @@ export async function networkChecks(network: Network): Promise<Check[]> {
   const relayer = keyAddress(network, "RELAYER_KEY");
   const resolver = keyAddress(network, "RESOLVER_KEY");
   add("Server keys", relayer !== null && resolver !== null, relayer && resolver ? "relayer and resolver set" : `${ENV_PREFIX[network]}RELAYER_KEY and RESOLVER_KEY must be set`);
+  if (network === "mainnet") {
+    const from = historyFromBlock(NETWORK_CHAIN.mainnet.id);
+    add("Wallet history", from !== null, from !== null ? `starts at block ${from}` : "ELYSIUM_MAINNET_FROM_BLOCK must be the block the contract was deployed in");
+  }
   if (!cfg || !relayer || !resolver) return checks;
 
   const reader = createPublicClient({ chain: cfg.chain, transport: http(cfg.rpcUrl, { retryCount: 1, timeout: 10_000 }) });

@@ -23,6 +23,7 @@ export const elysium = defineChain({
   name: "Elysium",
   nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
   rpcUrls: { default: { http: ["https://rpc.elysium.kinetiq.xyz"] } },
+  blockExplorers: { default: { name: "Elysium Explorer", url: "https://elysium.kinetiq.xyz" } },
 });
 
 const CHAINS: Record<number, Chain> = { [elysiumTestnet.id]: elysiumTestnet, [elysium.id]: elysium };
@@ -30,8 +31,14 @@ const CHAINS: Record<number, Chain> = { [elysiumTestnet.id]: elysiumTestnet, [el
 /**
  * Where wallet history starts reading on each chain: the block Rivaly's
  * contracts (and Test USDC) were deployed in. Nothing of ours exists before it.
+ * Mainnet's is set with the contract addresses (ELYSIUM_MAINNET_FROM_BLOCK);
+ * the Admin switch refuses to go live without it.
  */
-export const HISTORY_FROM_BLOCK: Record<number, bigint> = { [elysiumTestnet.id]: BigInt(34_755_508) };
+export function historyFromBlock(chainId: number): bigint | null {
+  if (chainId === elysiumTestnet.id) return BigInt(34_755_508);
+  const raw = process.env.ELYSIUM_MAINNET_FROM_BLOCK?.trim() ?? "";
+  return chainId === elysium.id && /^[1-9]\d*$/.test(raw) ? BigInt(raw) : null;
+}
 
 /** The chain the browser talks to (NEXT_PUBLIC_ELYSIUM_CHAIN_ID; testnet unless it names mainnet). */
 export const publicElysiumChain: Chain = Number(process.env.NEXT_PUBLIC_ELYSIUM_CHAIN_ID) === elysium.id ? elysium : elysiumTestnet;
@@ -41,7 +48,7 @@ export function elysiumTxUrl(hash: string): string | null {
   return /^0x[0-9a-fA-F]{64}$/.test(hash) ? `/tx/${hash}` : null;
 }
 
-/** Each network's explorer. Mainnet's comes from ELYSIUM_MAINNET_EXPLORER_URL until it's confirmed. */
+/** Each network's explorer (ELYSIUM_MAINNET_EXPLORER_URL overrides mainnet's). */
 export function explorerBase(chainId: number): string | null {
   if (chainId === elysium.id) return process.env.ELYSIUM_MAINNET_EXPLORER_URL?.trim() || elysium.blockExplorers?.default.url || null;
   return elysiumTestnet.blockExplorers?.default.url ?? null;

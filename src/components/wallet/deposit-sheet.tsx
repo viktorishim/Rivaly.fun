@@ -14,11 +14,12 @@ import { AddressQr } from "./address-qr";
 const POLL_MS = 6000;
 
 // V1 deposit is "receive" only — show the wallet's own Elysium address and
-// let the user send test USDC to it (the faucet, or another wallet). No
+// let the user send USDC to it: test USDC from the faucet on testnet, real
+// USDC on mainnet. No
 // exchange-linking or connect-external-wallet picker: pasting this address
 // already covers "fund from a wallet you're already holding."
 export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { balanceAddress: address, usdcBalance, hasLoaded, refresh } = useWallet();
+  const { balanceAddress: address, usdcBalance, hasLoaded, realMoney, refresh } = useWallet();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -54,10 +55,12 @@ export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => 
     <BottomSheet open={open} onClose={onClose} title="Deposit">
       <div className="flex flex-col gap-4">
         <p className="text-body text-secondary">
-          Send test USDC on the Elysium testnet to your Rivaly wallet address. It shows up here a few seconds after it confirms.
+          {realMoney === null
+            ? "Checking your wallet…"
+            : `Send ${realMoney ? "USDC on the Elysium network" : "test USDC on the Elysium testnet"} to your Rivaly wallet address. It shows up here a few seconds after it confirms.`}
         </p>
 
-        {address ? (
+        {address && realMoney === null ? null : address ? (
           <>
             <div className="flex justify-center">
               <div className="rounded-card bg-white p-3">
@@ -74,6 +77,12 @@ export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => 
             >
               {copied ? "Copied" : "Copy address"}
             </button>
+            {realMoney ? (
+              <p className="text-caption text-secondary">
+                Send only USDC, and only on Elysium. Other tokens won&apos;t show up here, and money sent on another network, such as Base
+                or Solana, can be lost.
+              </p>
+            ) : (
             <p className="text-caption text-secondary">
               Testing on the Elysium testnet. Only Rivaly&apos;s test USDC works here — anything
               else sent to this address won&apos;t show up. Free test USDC:{" "}
@@ -82,6 +91,7 @@ export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => 
               </a>
               .
             </p>
+            )}
           </>
         ) : (
           // Only reachable when the profile genuinely has no wallet address

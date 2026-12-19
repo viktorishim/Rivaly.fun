@@ -3,7 +3,7 @@ import { chainConfig } from "@/lib/chain/config";
 import { chainReader } from "@/lib/chain/server";
 import { usdcCents } from "@/lib/chain/stakes";
 
-// Balance reads for the browser: an Elysium wallet's Test USDC, read on the
+// Balance reads for the browser: an Elysium wallet's USDC, read on the
 // server (it holds the chain settings). Deliberately narrow — one question,
 // "what does this address hold?", never a general RPC pass-through — and
 // rate-limited per visitor. Balances are public on-chain anyway.
@@ -24,7 +24,7 @@ function limited(ip: string): boolean {
   return h.count > PER_MINUTE;
 }
 
-// Its Test USDC, read from the chain. It never needs gas of its own (the
+// Its USDC, read from the chain. It never needs gas of its own (the
 // relayer pays), so there's no second balance to show.
 async function read(address: string) {
   const cfg = chainConfig();
@@ -39,19 +39,20 @@ export async function GET(request: Request) {
 
   const address = new URL(request.url).searchParams.get("address") ?? "";
   if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return Response.json({ error: "not a wallet address" }, { status: 400 });
-  await syncNetwork();
+  const network = await syncNetwork();
   if (!chainConfig()) return Response.json({ error: "not available" }, { status: 400 });
 
   // Several parts of a page asking at once share one read.
-  let pending = inFlight.get(address);
+  const key = `${network}:${address}`;
+  let pending = inFlight.get(key);
   if (!pending) {
-    pending = read(address).finally(() => inFlight.delete(address));
-    inFlight.set(address, pending);
+    pending = read(address).finally(() => inFlight.delete(key));
+    inFlight.set(key, pending);
   }
   try {
     const balances = await pending;
     // Balances move with every stake and payout — never cached.
-    return Response.json(balances, { headers: { "cache-control": "no-store" } });
+    return Response.json({ ...balances, network }, { headers: { "cache-control": "no-store" } });
   } catch {
     return Response.json({ error: "balance unavailable" }, { status: 502 });
   }
