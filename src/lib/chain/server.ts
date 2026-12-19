@@ -62,6 +62,22 @@ export function chainReader(): PublicClient {
   return r;
 }
 
+const logReaders = new Map<number, PublicClient>();
+
+/**
+ * Reads a wallet's history. Always the network's own endpoint: providers cap how
+ * many blocks one search may cover, and a wallet's history spans millions.
+ */
+export function chainLogReader(): PublicClient {
+  const { chain } = config();
+  let r = logReaders.get(chain.id);
+  if (!r) {
+    r = createPublicClient({ chain, transport: http(chain.rpcUrls.default.http[0], { retryCount: 3, timeout: 15_000 }) }) as PublicClient;
+    logReaders.set(chain.id, r);
+  }
+  return r;
+}
+
 function account(role: Role): PrivateKeyAccount {
   const name = keyEnv(role);
   const raw = process.env[name]?.trim();

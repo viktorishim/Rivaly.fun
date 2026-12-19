@@ -9,7 +9,7 @@ import { syncNetwork } from "@/lib/chain/network";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { chainConfig } from "@/lib/chain/config";
-import { chainReader } from "@/lib/chain/server";
+import { chainLogReader } from "@/lib/chain/server";
 import { evmAddress } from "@/lib/chain/stake-flow";
 import { historyLabel, syncElysiumHistory, type HistoryLabel } from "@/lib/chain/history";
 
@@ -37,7 +37,7 @@ export async function elysiumWalletHistory(): Promise<ElysiumHistoryRow[]> {
   if (!wallet) return [];
 
   try {
-    await syncElysiumHistory(admin, chainReader(), cfg, user.id, wallet);
+    await syncElysiumHistory(admin, chainLogReader(), cfg, user.id, wallet);
   } catch (e) {
     // The network was slow or refused: the list shows what's logged and catches up next time.
     console.error("[history] elysium sync failed", e);
