@@ -1,5 +1,6 @@
 "use server";
 
+import { syncNetwork } from "@/lib/chain/network";
 import { createClient } from "@/lib/supabase/server";
 import { chainConfig } from "@/lib/chain/config";
 
@@ -8,6 +9,7 @@ import { chainConfig } from "@/lib/chain/config";
  * deployment has Elysium's chain settings and someone is signed in.
  */
 export async function elysiumWalletWanted(): Promise<boolean> {
+  await syncNetwork();
   if (!chainConfig()) return false;
   const supabase = await createClient();
   const {

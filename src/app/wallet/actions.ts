@@ -1,5 +1,6 @@
 "use server";
 
+import { moneyBlocked } from "@/lib/chain/network";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { claimElysiumHostFees } from "@/lib/chain/fees";
@@ -17,6 +18,8 @@ export type ClaimResult =
   | { ok: false; error: string };
 
 export async function claimHostEarnings(): Promise<ClaimResult> {
+  const blocked = await moneyBlocked();
+  if (blocked) return { ok: false, error: blocked };
   const supabase = await createClient();
   const {
     data: { user },

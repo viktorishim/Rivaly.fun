@@ -30,6 +30,11 @@ export const rivalyRoomsAbi = [
         "internalType": "address"
       },
       {
+        "name": "guardian_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
         "name": "treasury_",
         "type": "address",
         "internalType": "address"
@@ -80,6 +85,19 @@ export const rivalyRoomsAbi = [
   {
     "type": "function",
     "name": "CORRECTION_WINDOW",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "HOLD_WINDOW",
     "inputs": [],
     "outputs": [
       {
@@ -190,6 +208,19 @@ export const rivalyRoomsAbi = [
         "name": "",
         "type": "address",
         "internalType": "contract ISignatureTransfer"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "REFUND_WINDOW",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -370,6 +401,19 @@ export const rivalyRoomsAbi = [
   },
   {
     "type": "function",
+    "name": "closeStakes",
+    "inputs": [
+      {
+        "name": "roomId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "collectTreasury",
     "inputs": [],
     "outputs": [
@@ -401,6 +445,32 @@ export const rivalyRoomsAbi = [
   },
   {
     "type": "function",
+    "name": "guardian",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "holdResult",
+    "inputs": [
+      {
+        "name": "roomId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "hostBalanceCents",
     "inputs": [
       {
@@ -414,6 +484,25 @@ export const rivalyRoomsAbi = [
         "name": "cents",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "isHeld",
+    "inputs": [
+      {
+        "name": "roomId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -467,6 +556,13 @@ export const rivalyRoomsAbi = [
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pauseResults",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -547,6 +643,11 @@ export const rivalyRoomsAbi = [
             "name": "amountCents",
             "type": "uint64",
             "internalType": "uint64"
+          },
+          {
+            "name": "stakedAt",
+            "type": "uint40",
+            "internalType": "uint40"
           }
         ]
       }
@@ -586,10 +687,36 @@ export const rivalyRoomsAbi = [
   },
   {
     "type": "function",
+    "name": "releaseHold",
+    "inputs": [
+      {
+        "name": "roomId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "renounceOwnership",
     "inputs": [],
     "outputs": [],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "reopenRoom",
+    "inputs": [
+      {
+        "name": "roomId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -618,6 +745,19 @@ export const rivalyRoomsAbi = [
         "name": "",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "resultsPaused",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -773,6 +913,19 @@ export const rivalyRoomsAbi = [
             "internalType": "uint256"
           }
         ]
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setGuardian",
+    "inputs": [
+      {
+        "name": "guardian_",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "outputs": [],
@@ -1180,6 +1333,13 @@ export const rivalyRoomsAbi = [
   },
   {
     "type": "function",
+    "name": "unpauseResults",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "unpauseStakes",
     "inputs": [],
     "outputs": [],
@@ -1222,6 +1382,38 @@ export const rivalyRoomsAbi = [
       },
       {
         "name": "maxTotalHeldCents",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "GuardianSet",
+    "inputs": [
+      {
+        "name": "guardian",
+        "type": "address",
+        "indexed": false,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "HoldReleased",
+    "inputs": [
+      {
+        "name": "roomId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "payableAt",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -1395,6 +1587,37 @@ export const rivalyRoomsAbi = [
   },
   {
     "type": "event",
+    "name": "ResultHeld",
+    "inputs": [
+      {
+        "name": "roomId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "payableAt",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ResultsPaused",
+    "inputs": [],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "ResultsUnpaused",
+    "inputs": [],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "RoomOpened",
     "inputs": [
       {
@@ -1432,6 +1655,19 @@ export const rivalyRoomsAbi = [
         "type": "uint40",
         "indexed": false,
         "internalType": "uint40"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "RoomReopened",
+    "inputs": [
+      {
+        "name": "roomId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
       }
     ],
     "anonymous": false
@@ -1555,6 +1791,25 @@ export const rivalyRoomsAbi = [
   },
   {
     "type": "event",
+    "name": "StakesClosed",
+    "inputs": [
+      {
+        "name": "roomId",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "lockAt",
+        "type": "uint40",
+        "indexed": false,
+        "internalType": "uint40"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "StakesPaused",
     "inputs": [],
     "anonymous": false
@@ -1636,6 +1891,11 @@ export const rivalyRoomsAbi = [
   },
   {
     "type": "error",
+    "name": "AlreadyHeld",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "AlreadyResolved",
     "inputs": []
   },
@@ -1711,7 +1971,22 @@ export const rivalyRoomsAbi = [
   },
   {
     "type": "error",
+    "name": "NotAllowed",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NotExpired",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotGuardian",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "NotHeld",
     "inputs": []
   },
   {
@@ -1778,7 +2053,17 @@ export const rivalyRoomsAbi = [
   },
   {
     "type": "error",
+    "name": "RefundWindowClosed",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "RenounceDisabled",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "ResultsArePaused",
     "inputs": []
   },
   {

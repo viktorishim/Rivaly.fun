@@ -17,6 +17,8 @@ import { sendDraftFromJson, signSendDraft } from "./sends.ts";
 import { usdcCents } from "./stakes.ts";
 import { hashPin } from "../withdraw-pin/hash.ts";
 
+// The emergency-stop key: only has to differ from the others here.
+const GUARDIAN = "0x00000000000000000000000000000000000000Ad";
 const URL = process.env.ANVIL_URL;
 const root = new globalThis.URL("../../../", import.meta.url);
 const artifact = (name: string) =>
@@ -77,7 +79,7 @@ describe("Elysium withdrawals on a local chain", { skip: !URL && "ANVIL_URL not 
     await test.setCode({ address: PERMIT2_ADDRESS, bytecode: readFileSync(new globalThis.URL("contracts/test/fixtures/permit2.runtime.hex", root), "utf8").trim() as Hex });
     const token = await deploy("TestUSDC", [owner.address]);
     const caps = { minStakeCents: BigInt(100), maxStakeCents: BigInt(100_000_000), maxPoolCents: BigInt(10_000_000_000), maxTotalHeldCents: (BigInt(1) << BigInt(64)) - BigInt(1) };
-    const rooms = await deploy("RivalyRooms", [token, PERMIT2_ADDRESS, owner.address, relayer.address, someone(), owner.address, caps]);
+    const rooms = await deploy("RivalyRooms", [token, PERMIT2_ADDRESS, owner.address, relayer.address, someone(), GUARDIAN, owner.address, caps]);
     const transfers = await deploy("RivalyTransfers", [token, PERMIT2_ADDRESS, rooms]);
     cfg = { chain: foundry, rpcUrl: URL!, usdc: token, rooms, transfers };
 

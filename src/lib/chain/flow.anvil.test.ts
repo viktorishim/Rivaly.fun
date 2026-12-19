@@ -40,6 +40,8 @@ import { payElysiumRoom } from "../settlement/settle-elysium.ts";
 import { MemoryAdmin } from "./testing/memory-admin.ts";
 import { signStakeDraft } from "./sign-stake.ts";
 
+// The emergency-stop key: only has to differ from the others here.
+const GUARDIAN = "0x00000000000000000000000000000000000000Ad";
 const URL = process.env.ANVIL_URL;
 const root = new globalThis.URL("../../../", import.meta.url);
 const artifact = (name: string) =>
@@ -152,7 +154,7 @@ describe("Elysium flows with the database (in memory) and a local chain", { skip
     await test.setCode({ address: PERMIT2_ADDRESS, bytecode: readFileSync(new globalThis.URL("contracts/test/fixtures/permit2.runtime.hex", root), "utf8").trim() as Hex });
     const token = await deploy("TestUSDC", [owner.address]);
     const caps = { minStakeCents: BigInt(100), maxStakeCents: BigInt(100_000_000), maxPoolCents: BigInt(10_000_000_000), maxTotalHeldCents: (BigInt(1) << BigInt(64)) - BigInt(1) };
-    const rooms = await deploy("RivalyRooms", [token, PERMIT2_ADDRESS, owner.address, relayer.address, resolver.address, owner.address, caps]);
+    const rooms = await deploy("RivalyRooms", [token, PERMIT2_ADDRESS, owner.address, relayer.address, resolver.address, GUARDIAN, owner.address, caps]);
     cfg = { chain: foundry, rpcUrl: URL!, usdc: token, rooms, transfers: owner.address };
 
     // The app's own wiring, pointed at the local chain and the in-memory queue.

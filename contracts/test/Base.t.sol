@@ -31,6 +31,7 @@ abstract contract Base is Test {
     address internal owner = makeAddr("owner");
     address internal relayer = makeAddr("relayer");
     address internal resolver = makeAddr("resolver");
+    address internal guardian = makeAddr("guardian");
     address internal treasury = makeAddr("treasury");
     address internal host;
     uint256 internal hostKey;
@@ -45,7 +46,7 @@ abstract contract Base is Test {
         vm.etch(PERMIT2_ADDR, vm.parseBytes(vm.readFile("test/fixtures/permit2.runtime.hex")));
 
         usdc = new TestUSDC(address(this));
-        rooms = new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, resolver, treasury, appCaps());
+        rooms = new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, resolver, guardian, treasury, appCaps());
         transfers = new RivalyTransfers(IERC20(address(usdc)), permit2, address(rooms));
         (host, hostKey) = makeAddrAndKey("host");
         lockAt = uint40(block.timestamp + 2 days);

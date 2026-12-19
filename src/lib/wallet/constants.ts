@@ -1,14 +1,13 @@
 // Test USDC (Elysium) has 6 decimals, like real USDC.
 export const USDC_DECIMALS = 6;
 
-// Elysium transactions (0x… hashes) open on Elysium's explorer; testnet until
-// NEXT_PUBLIC_ELYSIUM_EXPLORER_URL says otherwise.
-const ELYSIUM_EXPLORER = process.env.NEXT_PUBLIC_ELYSIUM_EXPLORER_URL ?? "https://test-explorer.elysium.kinetiq.xyz";
+// Elysium transactions (0x… hashes) go through /tx/<hash>, which looks up
+// which network the transaction was on and opens that network's explorer.
 
 // Rooms settled before the move to Elysium (December 2026) have Solana devnet
 // receipts; they still open on Solana's explorer.
 export function explorerTxUrl(signature: string): string {
-  if (/^0x[0-9a-fA-F]{64}$/.test(signature)) return `${ELYSIUM_EXPLORER}/tx/${signature}`;
+  if (/^0x[0-9a-fA-F]{64}$/.test(signature)) return `/tx/${signature}`;
   return `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
 }
 

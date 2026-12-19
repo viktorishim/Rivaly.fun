@@ -1,0 +1,170 @@
+// Server-only. Which network Rivaly runs on (testnet or mainnet), and the
+// switch between them (Admin → Settings → Network).
+//
+// The database holds the answer (platform_settings.network); every server
+// instance reads it at most every 30 seconds (syncNetwork) and every money
+// entry point calls syncNetwork first. Fails closed: if the database can't be
+// read for 5 minutes, the network is "unknown" and nothing touches a chain.
+//
+// The switch is safe because it's slow on purpose:
+//   1. Pause money (feature flag money_paused): no stakes, sends, withdrawals,
+//      claims, faucet or grants. Wait at least 2 minutes, so every server has
+//      re-read the flag and the network.
+//   2. Nothing may be in flight: no open rooms, no unsent or unconfirmed
+//      transactions, no unexpired stake drafts, no pending claims or grants.
+//   3. The target network passes its checks (networkChecks), read live from
+//      the chain: contract owned by a Safe, the server keys are the contract's,
+//      the caps are no higher than the opening limits, keys have gas.
+//   4. Flip, with a reason, in admin_audit. Money stays paused until the owner
+//      turns it back on, after looking at the new network in Admin.
+
+import { createPublicClient, getAddress, http, type Address, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { rivalyRoomsAbi } from "./abi.ts";
+import { ENV_PREFIX, activeNetwork, networkConfig, setActiveNetwork, type Network } from "./config.ts";
+
+const FRESH_MS = 30_000;
+const STALE_MS = 5 * 60_000;
+/** How long money must have been paused before the network can change. */
+export const PAUSE_BEFORE_SWITCH_MS = 2 * 60_000;
+
+/** Mainnet opening limits: $100 a stake, $2,000 a room, $20,000 in all. */
+export const MAINNET_CAPS = { maxStakeCents: 10_000, maxPoolCents: 200_000, maxTotalHeldCents: 2_000_000 } as const;
+const MIN_GAS_HYPE = 0.005;
+
+let syncedAt = 0;
+let inflight: Promise<Network | "unknown"> | null = null;
+
+/** Re-reads the active network if the last answer is over 30 seconds old. */
+export async function syncNetwork(force = false): Promise<Network | "unknown"> {
+  if (!force && syncedAt > 0 && Date.now() - syncedAt < FRESH_MS) return activeNetwork();
+  inflight ??= (async () => {
+    try {
+      const { data, error } = await createAdminClient().from("platform_settings").select("network").eq("id", true).maybeSingle();
+      if (error && error.code === "42703") {
+        // The column isn't there yet (migration not applied): this deployment predates mainnet.
+        setActiveNetwork("testnet");
+        syncedAt = Date.now();
+      } else if (error || !data) {
+        if (Date.now() - syncedAt > STALE_MS) setActiveNetwork("unknown");
+      } else {
+        setActiveNetwork((data as { network?: string }).network === "mainnet" ? "mainnet" : "testnet");
+        syncedAt = Date.now();
+      }
+    } catch {
+      if (Date.now() - syncedAt > STALE_MS) setActiveNetwork("unknown");
+    } finally {
+      inflight = null;
+    }
+    return activeNetwork();
+  })();
+  return inflight;
+}
+
+/** Whether money is paused (feature flag money_paused). Unreadable counts as paused. */
+export async function moneyPaused(): Promise<{ paused: boolean; since: string | null }> {
+  const { data, error } = await createAdminClient().from("feature_flags").select("enabled, updated_at").eq("key", "money_paused").maybeSingle();
+  if (error) return { paused: true, since: null };
+  const row = data as { enabled: boolean; updated_at: string } | null;
+  return { paused: row?.enabled === true, since: row?.enabled ? row.updated_at : null };
+}
+
+/** For money entry points: an error message to show, or null when money can move. */
+export async function moneyBlocked(): Promise<string | null> {
+  const n = await syncNetwork();
+  if (n === "unknown") return "Payments are unavailable for a moment. Try again soon.";
+  if ((await moneyPaused()).paused) return "Payments are paused for a moment. Try again soon.";
+  return null;
+}
+
+export interface Check {
+  label: string;
+  ok: boolean;
+  detail: string;
+}
+
+function keyAddress(network: Network, role: "RELAYER_KEY" | "RESOLVER_KEY" | "WELCOME_KEY"): Address | null {
+  const raw = process.env[`${ENV_PREFIX[network]}${role}`]?.trim();
+  if (!raw) return null;
+  const hex = (raw.startsWith("0x") ? raw : `0x${raw}`) as Hex;
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) return null;
+  return privateKeyToAccount(hex).address;
+}
+
+/** Everything that must hold before `network` can go live. Read live; changes nothing. */
+export async function networkChecks(network: Network): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = (label: string, ok: boolean, detail: string) => checks.push({ label, ok, detail });
+  const cfg = networkConfig(network);
+  add("Settings", cfg !== null, cfg ? `${cfg.chain.name}, contract ${cfg.rooms}` : `${ENV_PREFIX[network]}USDC, ROOMS and TRANSFERS must be set on Vercel`);
+  const relayer = keyAddress(network, "RELAYER_KEY");
+  const resolver = keyAddress(network, "RESOLVER_KEY");
+  add("Server keys", relayer !== null && resolver !== null, relayer && resolver ? "relayer and resolver set" : `${ENV_PREFIX[network]}RELAYER_KEY and RESOLVER_KEY must be set`);
+  if (!cfg || !relayer || !resolver) return checks;
+
+  const reader = createPublicClient({ chain: cfg.chain, transport: http(cfg.rpcUrl, { retryCount: 1, timeout: 10_000 }) });
+  try {
+    const chainId = await reader.getChainId();
+    add("Right chain", chainId === cfg.chain.id, `the RPC serves chain ${chainId}`);
+    const read = <T>(functionName: string) =>
+      reader.readContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName } as never) as Promise<T>;
+    const [owner, onRelayer, onResolver, guardian, caps, stakesPaused, resultsPaused] = await Promise.all([
+      read<Address>("owner"),
+      read<Address>("relayer"),
+      read<Address>("resolver"),
+      read<Address>("guardian"),
+      read<readonly [bigint, bigint, bigint, bigint]>("caps"),
+      read<boolean>("stakesPaused"),
+      read<boolean>("resultsPaused"),
+    ]);
+    add("Server keys match the contract", getAddress(onRelayer) === relayer && getAddress(onResolver) === resolver, `contract relayer ${onRelayer}, resolver ${onResolver}`);
+    const ownerCode = await reader.getCode({ address: owner });
+    add("Owned by a Safe", Boolean(ownerCode && ownerCode !== "0x"), `owner ${owner}${ownerCode && ownerCode !== "0x" ? "" : " is a plain key, not a Safe"}`);
+    add("Guardian set", getAddress(guardian) !== relayer && getAddress(guardian) !== resolver, `guardian ${guardian}`);
+    if (network === "mainnet") {
+      const [, maxStake, maxPool, maxTotal] = caps;
+      const capsOk =
+        maxStake <= BigInt(MAINNET_CAPS.maxStakeCents) && maxPool <= BigInt(MAINNET_CAPS.maxPoolCents) && maxTotal <= BigInt(MAINNET_CAPS.maxTotalHeldCents);
+      add("Limits", capsOk, `$${Number(maxStake) / 100} a stake, $${Number(maxPool) / 100} a room, $${Number(maxTotal) / 100} in all`);
+    }
+    if (network === "mainnet") {
+      const { data: s } = await createAdminClient().from("platform_settings").select("*").eq("id", true).maybeSingle();
+      const perPerson = (s as { max_open_cents_per_user?: number | null } | null)?.max_open_cents_per_user ?? null;
+      add("Per-person limit", perPerson !== null && perPerson > 0, perPerson ? `$${perPerson / 100} open at once per person` : "set max_open_cents_per_user so nobody can fill the total cap alone");
+    }
+    add("Contract running", !stakesPaused && !resultsPaused, stakesPaused || resultsPaused ? "stakes or results are paused on the contract" : "stakes and results open");
+    const gas = await Promise.all([relayer, resolver].map((a) => reader.getBalance({ address: a })));
+    const low = gas.map((g) => Number(g) / 1e18).filter((h) => h < MIN_GAS_HYPE).length;
+    add("Gas", low === 0, low === 0 ? "both keys have HYPE for gas" : `${low} key(s) below ${MIN_GAS_HYPE} HYPE`);
+  } catch (e) {
+    add("Chain reachable", false, e instanceof Error ? e.message.slice(0, 160) : String(e));
+  }
+  return checks;
+}
+
+/** What still blocks a switch on the database side (empty when nothing does). */
+export async function switchBlockers(): Promise<string[]> {
+  const db = createAdminClient();
+  const out: string[] = [];
+  const pause = await moneyPaused();
+  if (!pause.paused) out.push("Pause money first.");
+  else if (pause.since && Date.now() - Date.parse(pause.since) < PAUSE_BEFORE_SWITCH_MS) out.push("Money has to stay paused for 2 minutes before switching.");
+  const now = new Date().toISOString();
+  const count = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
+  const [rooms, txs, intents, claims, grants, faucet] = await Promise.all([
+    count(db.from("rooms").select("id", { count: "exact", head: true }).in("status", ["open", "live"])),
+    count(db.from("chain_txs").select("id", { count: "exact", head: true }).in("status", ["queued", "sent"])),
+    count(db.from("stake_intents").select("id", { count: "exact", head: true }).eq("status", "prepared").gt("expires_at", now)),
+    count(db.from("fee_claims").select("id", { count: "exact", head: true }).not("status", "in", "(confirmed,failed)")),
+    count(db.from("signup_grants").select("user_id", { count: "exact", head: true }).not("status", "in", "(confirmed,failed)")),
+    count(db.from("faucet_claims").select("id", { count: "exact", head: true }).not("status", "in", "(confirmed,failed)")),
+  ]);
+  if (rooms) out.push(`${rooms} room(s) still open or live: let them settle.`);
+  if (txs) out.push(`${txs} transaction(s) still being sent.`);
+  if (intents) out.push(`${intents} stake(s) being signed right now.`);
+  if (claims) out.push(`${claims} host or Rivaly claim(s) still being paid.`);
+  if (grants) out.push(`${grants} sign-up grant(s) still being sent.`);
+  if (faucet) out.push(`${faucet} faucet claim(s) still being sent.`);
+  return out;
+}

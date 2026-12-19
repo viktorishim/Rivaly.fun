@@ -19,7 +19,7 @@
 
 import type { Address, Hex } from "viem";
 import type { createAdminClient } from "@/lib/supabase/admin";
-import { chainConfig, UNITS_PER_CENT } from "./config.ts";
+import { chainConfig, PERMIT2_ADDRESS, UNITS_PER_CENT } from "./config.ts";
 import { settleJob } from "./queue.ts";
 import { chainReader, verifyUserSignature } from "./server.ts";
 import { queueDeps } from "./stake-flow.ts";
@@ -142,7 +142,27 @@ export async function submitSend(admin: Admin, userId: string, wallet: Address, 
   });
   if (row.status === "confirmed" && row.tx_hash) return { ok: true, txHash: row.tx_hash };
   if (row.status === "reverted" || row.status === "cancelled") {
-    return { ok: false, error: "The withdrawal didn't go through — nothing left your wallet. Try again." };
+    // Only say nothing moved if the signed permit is still unused: a copy of
+    // this withdrawal may have landed before this one was refused.
+    const used = await permitUsed(wallet, t.nonce).catch(() => true);
+    if (!used) return { ok: false, error: "The withdrawal didn't go through — nothing left your wallet. Try again." };
+    return { ok: false, pending: true, error: "Your withdrawal is still confirming — your balance will update in a moment." };
   }
   return { ok: false, pending: true, error: "Your withdrawal is still confirming — your balance will update in a moment." };
+}
+
+const nonceBitmapAbi = [
+  {
+    type: "function",
+    name: "nonceBitmap",
+    stateMutability: "view",
+    inputs: [{ type: "address" }, { type: "uint256" }],
+    outputs: [{ type: "uint256" }],
+  },
+] as const;
+
+/** Has Permit2 spent this signed nonce (so the transfer it signed happened)? */
+async function permitUsed(wallet: Address, nonce: bigint): Promise<boolean> {
+  const word = await chainReader().readContract({ address: PERMIT2_ADDRESS, abi: nonceBitmapAbi, functionName: "nonceBitmap", args: [wallet, nonce >> BigInt(8)] });
+  return ((word >> (nonce & BigInt(255))) & BigInt(1)) === BigInt(1);
 }

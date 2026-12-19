@@ -9,7 +9,6 @@
 export type ReplyFlags = { officialCa: string; mainnetLive: boolean };
 
 export const TOKEN_DATE = "18 December";
-export const MAINNET_DATE = "23 December";
 
 const LINKS = `Website: rivaly.fun
 How it works: rivaly.fun/docs
@@ -111,7 +110,7 @@ Reply to any message I forward here and I'll post your reply in the group, under
 export function statusReply(f: ReplyFlags): string {
   const money = f.mainnetLive
     ? "Rivaly is live with real money."
-    : `Rivaly is in beta and uses test money for now. Real money goes live on ${MAINNET_DATE}.`;
+    : "Rivaly is in beta and uses test money for now. Real money comes once it has been tested and checked, and we'll announce the date here first.";
   const token = f.officialCa
     ? "The Rivaly token is live: use /token for the official address."
     : `The Rivaly token launches on ${TOKEN_DATE}.`;

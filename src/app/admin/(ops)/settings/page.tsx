@@ -1,8 +1,9 @@
 import { atLeast, requireAdmin } from "@/lib/admin/guard";
 import { db, displayName } from "@/lib/admin/data";
 import { PageHeader, Section, Tabs, when } from "@/components/admin/ui";
-import { AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
-import { addAdmin, removeAdmin, setFeatureFlag, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
+import { AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
+import { addAdmin, removeAdmin, setFeatureFlag, setMoneyPaused, switchNetwork, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
+import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
 import { elysiumWelcomeStatus } from "@/lib/grants/signup-elysium";
 import { chainConfig } from "@/lib/chain/config";
 
@@ -30,6 +31,7 @@ const TABS = [
   { id: "platform", label: "Fees & limits" },
   { id: "flags", label: "Feature flags" },
   { id: "admins", label: "Admins" },
+  { id: "network", label: "Network" },
 ];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
@@ -55,6 +57,34 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             ),
           )}
         </div>
+      </div>
+    );
+  }
+
+  if (tab === "network") {
+    const network = await syncNetwork(true);
+    const target = network === "mainnet" ? "testnet" : "mainnet";
+    const [pause, checks, blockers] = await Promise.all([moneyPaused(), networkChecks(target), switchBlockers()]);
+    return (
+      <div>
+        <PageHeader title="Settings" subtitle="Testnet or mainnet: one switch, slow on purpose" />
+        <Tabs tabs={TABS} active={tab} base="/admin/settings" />
+        {atLeast(me.role, "owner") ? (
+          <NetworkForm
+            network={network}
+            paused={pause.paused}
+            pausedSince={pause.since}
+            checks={checks}
+            blockers={blockers}
+            pauseAction={setMoneyPaused}
+            switchAction={switchNetwork}
+          />
+        ) : (
+          <p className="text-label text-secondary">Rivaly is on {network}. Only an owner can pause money or switch networks.</p>
+        )}
+        <p className="mt-3 text-caption text-secondary">
+          To switch: pause money, wait 2 minutes, let every open room settle, then switch. Money stays paused on the new network until you resume it.
+        </p>
       </div>
     );
   }

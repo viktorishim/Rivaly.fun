@@ -5,6 +5,7 @@
 // the signed-in user's own saved wallet; every row comes off the chain
 // (lib/chain/history.ts).
 
+import { syncNetwork } from "@/lib/chain/network";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { chainConfig } from "@/lib/chain/config";
@@ -22,6 +23,7 @@ export interface ElysiumHistoryRow {
 }
 
 export async function elysiumWalletHistory(): Promise<ElysiumHistoryRow[]> {
+  await syncNetwork();
   const cfg = chainConfig();
   if (!cfg) return [];
   const supabase = await createClient();

@@ -22,6 +22,7 @@ import {
 } from "@/lib/chain/stake-flow";
 import { StakeError, type RoomTerms } from "@/lib/chain/stakes";
 import type { Hex } from "viem";
+import { moneyBlocked, syncNetwork } from "@/lib/chain/network";
 
 // Every stake is a gasless stake into RivalyRooms on Elysium, signed by the
 // user's own embedded wallet, in two steps:
@@ -115,6 +116,8 @@ interface Validated {
 }
 
 async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated | Fail> {
+  const blocked = await moneyBlocked();
+  if (blocked) return { ok: false, error: blocked };
   const supabase = await createClient();
   const {
     data: { user },
@@ -136,13 +139,22 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
       .from("feature_flags")
       .select("key, enabled")
       .in("key", ["stakes_paused", "room_creation_paused"]),
-    admin.from("platform_settings").select("max_stake_cents, fees_enabled, rivaly_fee_bps, host_fee_bps").eq("id", true).maybeSingle(),
+    admin.from("platform_settings").select("*").eq("id", true).maybeSingle(),
   ]);
   if (restricted) return { ok: false, error: "Your account can't stake right now. Contact support if you think this is a mistake." };
   const flagOn = (k: string) => ((flags ?? []) as { key: string; enabled: boolean }[]).some((f) => f.key === k && f.enabled);
   if (flagOn("stakes_paused")) return { ok: false, error: "Stakes are paused for a moment — try again soon." };
   if (req.kind === "create" && flagOn("room_creation_paused")) return { ok: false, error: "New rooms are paused for a moment — try again soon." };
   const platformMax = (settings?.max_stake_cents as number | null | undefined) ?? null;
+  // One person's open stakes across all rooms (platform_settings.max_open_cents_per_user).
+  const openLimit = (settings as { max_open_cents_per_user?: number | null } | null)?.max_open_cents_per_user ?? null;
+  if (openLimit !== null) {
+    const { data: open } = await admin.rpc("open_stake_cents", { p_user: user.id });
+    const amount = req.kind === "create" ? req.room.stakeCents : req.amountCents;
+    if (Number(open ?? 0) + amount > openLimit) {
+      return { ok: false, error: `You can have up to $${(openLimit / 100).toFixed(0)} in open rooms at once. This stake would go over it.` };
+    }
+  }
   if (!elysiumReady()) return PAUSED;
   if (!evmWallet) return NO_WALLET;
   let result: Omit<Validated, "userId" | "wallet">;
@@ -329,6 +341,8 @@ export async function submitElysiumStake(
 ): Promise<SubmitResult> {
   // Measures each step (server log only); changes nothing about the stake.
   const timer = stepTimer("stake-submit");
+  const blocked = await moneyBlocked();
+  if (blocked) return { ok: false, error: blocked };
   const supabase = await createClient();
   const {
     data: { user },

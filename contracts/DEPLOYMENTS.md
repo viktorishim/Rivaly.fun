@@ -1,6 +1,20 @@
 # Deployments
 
-Every Rivaly contract on a live chain. The source of each is published (Sourcify, shown in the explorer), so anyone can read exactly what it does. Built from this folder with the settings in `foundry.toml` (solc 0.8.30, `cancun`, optimizer 10,000 runs) by `script/Deploy.s.sol`.
+Every Rivaly contract on a live chain. The source of each one the app uses is published (Sourcify, shown in the explorer), so anyone can read exactly what it does. Built from this folder with the settings in `foundry.toml` (solc 0.8.30, `cancun`, optimizer 800 runs since 18 December 2026; 10,000 before) by `script/Deploy.s.sol`.
+
+## Elysium testnet rehearsal (chain 99801), 2026-12-18
+
+The next version of the contract (guardian, 24-hour holds, per-side caps, refund window, reopen and early close), deployed beside the live testnet contract to rehearse it. The app doesn't use it yet, and its source is published when it does. Test money only.
+
+| Contract | Address |
+|---|---|
+| Test USDC (`tUSDC`, 6 decimals) | [`0x21F760B4f6e35d02D41Ddc77ee3e364D33236C47`](https://test-explorer.elysium.kinetiq.xyz/address/0x21F760B4f6e35d02D41Ddc77ee3e364D33236C47) |
+| RivalyRooms (escrow) | [`0xCe58b5Ba59AcB90ef9c2D611a7A064480c813eB5`](https://test-explorer.elysium.kinetiq.xyz/address/0xCe58b5Ba59AcB90ef9c2D611a7A064480c813eB5) |
+| RivalyTransfers (gasless sends) | [`0x7AdA04fB973B508340715fD5894fb75d7e1E2E0B`](https://test-explorer.elysium.kinetiq.xyz/address/0x7AdA04fB973B508340715fD5894fb75d7e1E2E0B) |
+
+Roles as below, plus a guardian, `0xe14e21C32FfEE2761EF1F06fE4A242E2aD9b1682`, which can only stop things: pause stakes or results, hold one result for 24 hours, close a room's stakes early.
+
+**End-to-end run 101:** stakes and a refund before kick-off; results, a correction; a guardian hold refused to a stranger, then held (payout moved to 24 hours) and released by the owner (back to 30 minutes); payouts and fees; and a room nobody resolved, voided after it expired. Every stage passed on 19 December 2026.
 
 ## Elysium testnet (chain 99801), 2026-12-07
 

@@ -55,38 +55,38 @@ contract RivalyRoomsTest is Base {
     function test_constructor_refusesWrongToken() public {
         EighteenDecimals bad = new EighteenDecimals();
         vm.expectRevert(RivalyRooms.BadToken.selector);
-        new RivalyRooms(IERC20(address(bad)), permit2, owner, relayer, resolver, treasury, appCaps());
+        new RivalyRooms(IERC20(address(bad)), permit2, owner, relayer, resolver, guardian, treasury, appCaps());
         vm.expectRevert(RivalyRooms.BadToken.selector);
-        new RivalyRooms(IERC20(makeAddr("nocode")), permit2, owner, relayer, resolver, treasury, appCaps());
+        new RivalyRooms(IERC20(makeAddr("nocode")), permit2, owner, relayer, resolver, guardian, treasury, appCaps());
     }
 
     function test_constructor_refusesPermit2WithoutCode() public {
         vm.expectRevert(RivalyRooms.BadAddress.selector);
-        new RivalyRooms(IERC20(address(usdc)), ISignatureTransfer(makeAddr("x")), owner, relayer, resolver, treasury, appCaps());
+        new RivalyRooms(IERC20(address(usdc)), ISignatureTransfer(makeAddr("x")), owner, relayer, resolver, guardian, treasury, appCaps());
     }
 
     function test_constructor_refusesSharedOrZeroKeys() public {
         vm.expectRevert(RivalyRooms.KeysNotDistinct.selector);
-        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, relayer, treasury, appCaps());
+        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, relayer, guardian, treasury, appCaps());
         vm.expectRevert(RivalyRooms.KeysNotDistinct.selector);
-        new RivalyRooms(IERC20(address(usdc)), permit2, owner, owner, resolver, treasury, appCaps());
+        new RivalyRooms(IERC20(address(usdc)), permit2, owner, owner, resolver, guardian, treasury, appCaps());
         vm.expectRevert(RivalyRooms.KeysNotDistinct.selector);
-        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, owner, treasury, appCaps());
+        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, owner, guardian, treasury, appCaps());
         vm.expectRevert(RivalyRooms.BadAddress.selector);
-        new RivalyRooms(IERC20(address(usdc)), permit2, owner, address(0), resolver, treasury, appCaps());
+        new RivalyRooms(IERC20(address(usdc)), permit2, owner, address(0), resolver, guardian, treasury, appCaps());
         vm.expectRevert(RivalyRooms.BadAddress.selector);
-        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, address(0), treasury, appCaps());
+        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, address(0), guardian, treasury, appCaps());
         vm.expectRevert(RivalyRooms.BadAddress.selector);
-        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, resolver, address(0), appCaps());
+        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, resolver, guardian, address(0), appCaps());
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableInvalidOwner.selector, address(0)));
-        new RivalyRooms(IERC20(address(usdc)), permit2, address(0), relayer, resolver, treasury, appCaps());
+        new RivalyRooms(IERC20(address(usdc)), permit2, address(0), relayer, resolver, guardian, treasury, appCaps());
     }
 
     function test_constructor_refusesBadCaps() public {
         RivalyRooms.Caps memory c = appCaps();
         c.minStakeCents = 99;
         vm.expectRevert(RivalyRooms.CapOutOfBounds.selector);
-        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, resolver, treasury, c);
+        new RivalyRooms(IERC20(address(usdc)), permit2, owner, relayer, resolver, guardian, treasury, c);
     }
 
     // ── Stakes ───────────────────────────────────────────────────────────
@@ -179,10 +179,12 @@ contract RivalyRoomsTest is Base {
 
     function test_stake_poolAndTotalCaps() public {
         vm.prank(owner);
-        rooms.setCaps(RivalyRooms.Caps({minStakeCents: 100, maxStakeCents: 1_000, maxPoolCents: 1_500, maxTotalHeldCents: 2_500}));
+        rooms.setCaps(RivalyRooms.Caps({minStakeCents: 100, maxStakeCents: 1_000, maxPoolCents: 2_000, maxTotalHeldCents: 2_500}));
         doStake(alice, R, YES, 1_000);
-        _expectStakeRevert(bob, terms(R, NO, 600), RivalyRooms.PoolCapReached.selector);
+        // YES has its half: no more YES, but every rival still has room.
+        _expectStakeRevert(bob, terms(R, YES, 100), RivalyRooms.PoolCapReached.selector);
         doStake(bob, R, NO, 500);
+        _expectStakeRevert(carol, terms(R, NO, 600), RivalyRooms.PoolCapReached.selector);
         bytes32 r2 = roomId(2);
         doStake(carol, r2, YES, 1_000);
         _expectStakeRevert(dave, terms(r2, NO, 100), RivalyRooms.TotalCapReached.selector);
@@ -422,6 +424,27 @@ contract RivalyRoomsTest is Base {
         rooms.refundStake(R, alice.addr);
     }
 
+    function test_refundStake_onlySoonAfterTheStake() public {
+        doStake(alice, R, YES, 1_000);
+        doStake(bob, R, YES, 1_000);
+        uint256 at = block.timestamp;
+        vm.warp(at + 15 minutes);
+        vm.prank(relayer);
+        rooms.refundStake(R, alice.addr);
+        vm.warp(at + 15 minutes + 1);
+        vm.prank(relayer);
+        vm.expectRevert(RivalyRooms.RefundWindowClosed.selector);
+        rooms.refundStake(R, bob.addr);
+    }
+
+    function test_settle_hugeStepCountNeverOverflows() public {
+        _threePeople();
+        finish(R, RivalyRooms.Outcome.Yes);
+        assertFalse(rooms.settle(R, 1));
+        assertTrue(rooms.settle(R, type(uint256).max));
+        assertEq(rooms.stakers(R, 1, type(uint256).max).length, 2);
+    }
+
     function test_refundStake_refusals() public {
         vm.prank(relayer);
         vm.expectRevert(RivalyRooms.NoRoom.selector);
@@ -613,7 +636,9 @@ contract RivalyRoomsTest is Base {
         vm.expectRevert(RivalyRooms.NothingOwed.selector);
         rooms.claim(R, alice.addr);
 
+        vm.prank(host);
         rooms.claimHostFees(host);
+        vm.prank(relayer);
         rooms.collectTreasury();
         assertEq(bal(host), 100 * UNITS);
         assertEq(bal(treasury), 150 * UNITS);
@@ -791,10 +816,12 @@ contract RivalyRoomsTest is Base {
         submit(bob, signStake(bob, s));
         finish(R, RivalyRooms.Outcome.No);
         assertEq(rooms.claim(R, bob.addr), 2_000);
+        vm.startPrank(relayer);
         vm.expectRevert(RivalyRooms.NothingOwed.selector);
         rooms.claimHostFees(host);
         vm.expectRevert(RivalyRooms.NothingOwed.selector);
         rooms.collectTreasury();
+        vm.stopPrank();
     }
 
     // ── Fees and stray money ─────────────────────────────────────────────
@@ -811,9 +838,13 @@ contract RivalyRoomsTest is Base {
         rooms.settle(r2, 10);
         // R: profit 5000 -> host 100. r2: profit 2000 -> host 40.
         assertEq(rooms.hostBalanceCents(host), 140);
+        // A stranger can't empty a host's balance behind the app's back.
+        vm.prank(makeAddr("anyone"));
+        vm.expectRevert(RivalyRooms.NotAllowed.selector);
+        rooms.claimHostFees(host);
         vm.expectEmit(address(rooms));
         emit RivalyRooms.HostFeesClaimed(host, 140);
-        vm.prank(makeAddr("anyone"));
+        vm.prank(relayer);
         rooms.claimHostFees(host);
         assertEq(bal(host), 140 * UNITS);
     }
@@ -825,6 +856,10 @@ contract RivalyRoomsTest is Base {
         address t2 = makeAddr("treasury2");
         vm.prank(owner);
         rooms.setTreasury(t2);
+        vm.prank(makeAddr("anyone"));
+        vm.expectRevert(RivalyRooms.NotAllowed.selector);
+        rooms.collectTreasury();
+        vm.prank(t2);
         rooms.collectTreasury();
         assertEq(bal(t2), 150 * UNITS);
     }
@@ -894,7 +929,7 @@ contract RivalyRoomsTest is Base {
         rooms.setCaps(c);
         c = appCaps();
         c.maxStakeCents = 1_000;
-        c.maxPoolCents = 999;
+        c.maxPoolCents = 1_999; // half of it can't hold one largest stake
         vm.expectRevert(RivalyRooms.CapOutOfBounds.selector);
         rooms.setCaps(c);
         c = appCaps();

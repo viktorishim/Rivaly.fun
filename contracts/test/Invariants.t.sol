@@ -16,6 +16,7 @@ contract Handler is Test {
     address internal relayer;
     address internal resolver;
     address internal owner;
+    address internal guardian;
     address internal host;
 
     uint256 internal constant UNITS = 10_000;
@@ -43,18 +44,23 @@ contract Handler is Test {
     uint256 public okResolves;
     uint256 public okCorrections;
     uint256 public okExpiryVoids;
+    uint256 internal expireCalls;
     uint256 public okSettles;
     uint256 public okClaims;
     uint256 public okHostClaims;
     uint256 public okSweeps;
+    uint256 public okHolds;
+    uint256 public okReleases;
+    uint256 public settledInsideWindow; // must stay 0
 
-    constructor(Base b, RivalyRooms r, TestUSDC u, address rel, address res, address own, address h) {
+    constructor(Base b, RivalyRooms r, TestUSDC u, address rel, address res, address own, address g, address h) {
         base = b;
         rooms = r;
         usdc = u;
         relayer = rel;
         resolver = res;
         owner = own;
+        guardian = g;
         host = h;
     }
 
@@ -168,6 +174,33 @@ contract Handler is Test {
         } catch {}
     }
 
+    function hold(uint256 roomSeed) external {
+        bytes32 id = _pick(roomSeed, _isResolvedUnsettled);
+        vm.prank(guardian);
+        try rooms.holdResult(id) {
+            okHolds++;
+        } catch {}
+    }
+
+    function release(uint256 roomSeed) external {
+        bytes32 id = _pick(roomSeed, _isHeldRoom);
+        vm.prank(owner);
+        try rooms.releaseHold(id) {
+            okReleases++;
+        } catch {}
+    }
+
+    /// The guardian freezes results; the owner restarts them in the same step or a later one.
+    function freeze(bool on) external {
+        if (on) {
+            vm.prank(guardian);
+            rooms.pauseResults();
+        } else {
+            vm.prank(owner);
+            rooms.unpauseResults();
+        }
+    }
+
     function warp(uint256 secs) external {
         vm.warp(block.timestamp + bound(secs, 1, 8 hours));
     }
@@ -183,9 +216,28 @@ contract Handler is Test {
         }
     }
 
+    /// Expiry voids need a room nobody resolved for days; plain warps rarely get
+    /// there before a result, so this jumps straight to one room's expiry.
+    function expireAndVoid(uint256 roomSeed) external {
+        // A jump of days closes every open window in the run, so it waits for the
+        // run's last stretch (about 1 call in 30 lands here, of 500 per run).
+        if (++expireCalls < 12) return;
+        bytes32 id = _pick(roomSeed, _isUnresolvedStarted);
+        RivalyRooms.RoomView memory v = rooms.room(id);
+        if (v.lockAt == 0 || v.outcome != RivalyRooms.Outcome.None) return;
+        if (block.timestamp < v.expiresAt) vm.warp(v.expiresAt);
+        try rooms.voidExpired(id) {
+            okExpiryVoids++;
+        } catch {
+            voidExpiredFailures++;
+        }
+    }
+
     function settle(uint256 roomSeed, uint256 steps) external {
         bytes32 id = _pick(roomSeed, _isResolvedUnsettled);
+        uint256 payable_ = rooms.payableAt(id);
         try rooms.settle(id, bound(steps, 1, 4)) returns (bool done) {
+            if (block.timestamp < payable_) settledInsideWindow++;
             if (done) okSettles++;
         } catch {}
     }
@@ -214,13 +266,26 @@ contract Handler is Test {
     }
 
     function claimHost() external {
+        vm.prank(relayer);
         try rooms.claimHostFees(host) {
             okHostClaims++;
         } catch {}
     }
 
     function collect() external {
+        vm.prank(relayer);
         try rooms.collectTreasury() {} catch {}
+    }
+
+    function reopen(uint256 roomSeed) external {
+        vm.prank(owner);
+        try rooms.reopenRoom(roomIds[roomSeed % roomIds.length]) {} catch {}
+    }
+
+    function closeEarly(uint256 roomSeed) external {
+        if (roomSeed % 8 != 0) return; // rarely: a closed room takes no more stakes
+        vm.prank(guardian);
+        try rooms.closeStakes(roomIds[(roomSeed / 8) % roomIds.length]) {} catch {}
     }
 
     function donate(uint256 amount) external {
@@ -267,6 +332,10 @@ contract Handler is Test {
 
     function _isResolvedUnsettled(RivalyRooms.RoomView memory v) internal pure returns (bool) {
         return v.outcome != RivalyRooms.Outcome.None && !v.settled;
+    }
+
+    function _isHeldRoom(RivalyRooms.RoomView memory v) internal pure returns (bool) {
+        return v.outcome != RivalyRooms.Outcome.None && !v.settled && !v.expiryVoid;
     }
 
     function _isOpenWithStakes(RivalyRooms.RoomView memory v) internal view returns (bool) {
@@ -321,14 +390,15 @@ contract InvariantsTest is Base {
         string memory row = string.concat(
             vm.toString(h.okStakes()), ",", vm.toString(h.okRefunds()), ",", vm.toString(h.okResolves()), ",",
             vm.toString(h.okCorrections()), ",", vm.toString(h.okExpiryVoids()), ",", vm.toString(h.okSettles()), ",",
-            vm.toString(h.okClaims()), ",", vm.toString(h.okHostClaims()), ",", vm.toString(h.okSweeps())
+            vm.toString(h.okClaims()), ",", vm.toString(h.okHostClaims()), ",", vm.toString(h.okSweeps()), ",",
+            vm.toString(h.okHolds()), ",", vm.toString(h.okReleases())
         );
         vm.writeLine("cache/invariant-stats.csv", row);
     }
 
     function setUp() public override {
         super.setUp();
-        h = new Handler(this, rooms, usdc, relayer, resolver, owner, host);
+        h = new Handler(this, rooms, usdc, relayer, resolver, owner, guardian, host);
         usdc.transferOwnership(address(h)); // the handler mints users' money and stray deposits
         h.init();
         targetContract(address(h));
@@ -392,6 +462,7 @@ contract InvariantsTest is Base {
         assertEq(h.stakesAfterLock(), 0, "no stake after lock");
         assertEq(h.refundsAfterLock(), 0, "no refund after lock");
         assertEq(h.voidExpiredFailures(), 0, "expired rooms voidable");
+        assertEq(h.settledInsideWindow(), 0, "no settlement inside the window or a hold");
     }
 
     /// 8. No path out: every unit minted is with a staker, the host, the treasury or the escrow.
@@ -414,7 +485,7 @@ contract InvariantsTest is Base {
             assertEq(v.host, hst);
             assertEq(v.rivalyBps, rb);
             assertEq(v.hostBps, hb);
-            assertEq(v.lockAt, la);
+            assertLe(v.lockAt, la); // only ever earlier (closeStakes)
             assertEq(v.expiresAt, ea);
         }
     }

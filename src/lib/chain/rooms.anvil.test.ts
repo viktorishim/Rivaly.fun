@@ -23,7 +23,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { PERMIT2_ADDRESS, type ChainConfig } from "./config.ts";
 import { MemoryQueueStore } from "./queue-store.ts";
 import { settleJob, type QueueDeps, type Signer } from "./queue.ts";
-import { draftStake, encodeStakeCall, ROOM_EXPIRY_SECONDS, stakeMessages, usdcCents } from "./stakes.ts";
+import { chainRoomId, draftStake, encodeStakeCall, ROOM_EXPIRY_SECONDS, stakeMessages, usdcCents } from "./stakes.ts";
 import { payRoomOnChain, readRoom } from "./rooms.ts";
 import { planSettlement } from "../settlement/payouts.ts";
 
@@ -39,6 +39,7 @@ describe("settling rooms on a local chain", { skip: !URL && "ANVIL_URL not set" 
   const owner = privateKeyToAccount(generatePrivateKey());
   const relayer = privateKeyToAccount(generatePrivateKey());
   const resolver = privateKeyToAccount(generatePrivateKey());
+  const guardian = privateKeyToAccount(generatePrivateKey());
   const host = privateKeyToAccount(generatePrivateKey()).address;
   let cfg: ChainConfig;
   let deps: QueueDeps;
@@ -75,14 +76,14 @@ describe("settling rooms on a local chain", { skip: !URL && "ANVIL_URL not set" 
 
   before(async () => {
     await test.setAutomine(true);
-    for (const a of [owner, relayer, resolver]) await test.setBalance({ address: a.address, value: parseEther("10") });
+    for (const a of [owner, relayer, resolver, guardian]) await test.setBalance({ address: a.address, value: parseEther("10") });
     await test.setCode({ address: PERMIT2_ADDRESS, bytecode: readFileSync(new globalThis.URL("contracts/test/fixtures/permit2.runtime.hex", root), "utf8").trim() as Hex });
     const usdc = await deploy("TestUSDC", [owner.address]);
     const caps = { minStakeCents: BigInt(100), maxStakeCents: BigInt(100_000_000), maxPoolCents: BigInt(10_000_000_000), maxTotalHeldCents: (BigInt(1) << BigInt(64)) - BigInt(1) };
-    const rooms = await deploy("RivalyRooms", [usdc, PERMIT2_ADDRESS, owner.address, relayer.address, resolver.address, owner.address, caps]);
+    const rooms = await deploy("RivalyRooms", [usdc, PERMIT2_ADDRESS, owner.address, relayer.address, resolver.address, guardian.address, owner.address, caps]);
     cfg = { chain: foundry, rpcUrl: URL!, usdc, rooms, transfers: owner.address };
     const signer = (a: PrivateKeyAccount) => createWalletClient({ account: a, chain: foundry, transport }) as unknown as Signer;
-    deps = { store: new MemoryQueueStore(), reader, signers: { relayer: signer(relayer), resolver: signer(resolver) }, chainId: foundry.id, maxPreflightAttempts: 1 };
+    deps = { store: new MemoryQueueStore(), reader, signers: { relayer: signer(relayer), resolver: signer(resolver), guardian: signer(guardian) }, chainId: foundry.id, maxPreflightAttempts: 1 };
   });
 
   it("pays winners exactly what planSettlement says, after the 30-minute window, once", async () => {
@@ -182,6 +183,65 @@ describe("settling rooms on a local chain", { skip: !URL && "ANVIL_URL not set" 
     assert.equal(await usdcCents(reader, cfg, a.address), 10_000);
     assert.equal(await usdcCents(reader, cfg, b.address), 10_000);
     assert.equal((await readRoom(reader, cfg, room)).rivalyFeeCents, 0);
+  });
+
+  it("holds a result that isn't ours, and pays by the owner's correction", async () => {
+    const room = crypto.randomUUID();
+    const lockAt = (await now()) + 3600;
+    const [a, b] = [await newUser(), await newUser()];
+    await stake(room, lockAt, a, "yes", 1_000);
+    await stake(room, lockAt, b, "no", 1_000);
+    await warp(3700);
+    const abi = artifact("RivalyRooms").abi;
+    const id = chainRoomId(room);
+    const isHeld = () => reader.readContract({ address: cfg.rooms, abi, functionName: "isHeld", args: [id] });
+
+    // "no" lands on chain, but we decided "yes".
+    assert.equal((await payRoomOnChain(deps, cfg, room, "no", await now())).state, "waiting");
+    // Without the guardian key the server only raises the alarm.
+    const noKey = { ...deps, signers: { ...deps.signers, guardian: undefined } };
+    const alarm = await payRoomOnChain(noKey, cfg, room, "yes", await now());
+    assert.equal(alarm.state === "waiting" && alarm.mismatch, true);
+    assert.equal(await isHeld(), false);
+    // With it, the room is held, once.
+    for (let i = 0; i < 2; i++) {
+      const res = await payRoomOnChain(deps, cfg, room, "yes", await now());
+      assert.equal(res.state === "waiting" && res.mismatch, true);
+      assert.equal(await isHeld(), true);
+    }
+    // Still nobody paid once the normal 30 minutes are over.
+    await warp(31 * 60);
+    assert.equal((await payRoomOnChain(deps, cfg, room, "yes", await now())).state, "waiting");
+    assert.equal(await usdcCents(reader, cfg, b.address), 9_000);
+
+    const wallet = createWalletClient({ account: owner, chain: foundry, transport });
+    for (const [functionName, args] of [["correctResult", [id, 1]], ["releaseHold", [id]]] as const) {
+      const hash = await wallet.writeContract({ address: cfg.rooms, abi, functionName, args });
+      assert.equal((await reader.waitForTransactionReceipt({ hash })).status, "success", functionName);
+    }
+    const paid = await payRoomOnChain(deps, cfg, room, "yes", await now());
+    assert.equal(paid.state === "paid" && paid.outcome, "yes");
+    assert.ok((await usdcCents(reader, cfg, a.address)) > 10_000, "the right side won");
+    assert.equal(await usdcCents(reader, cfg, b.address), 9_000);
+  });
+
+  it("doesn't hold a room the owner corrected", async () => {
+    const room = crypto.randomUUID();
+    const lockAt = (await now()) + 3600;
+    const [a, b] = [await newUser(), await newUser()];
+    await stake(room, lockAt, a, "yes", 1_000);
+    await stake(room, lockAt, b, "no", 1_000);
+    await warp(3700);
+    await payRoomOnChain(deps, cfg, room, "yes", await now());
+    const abi = artifact("RivalyRooms").abi;
+    const wallet = createWalletClient({ account: owner, chain: foundry, transport });
+    const hash = await wallet.writeContract({ address: cfg.rooms, abi, functionName: "correctResult", args: [chainRoomId(room), 2] });
+    await reader.waitForTransactionReceipt({ hash });
+    const res = await payRoomOnChain(deps, cfg, room, "yes", await now());
+    assert.equal(res.state === "waiting" && !res.mismatch, true);
+    await warp(31 * 60);
+    const paid = await payRoomOnChain(deps, cfg, room, "yes", await now());
+    assert.equal(paid.state === "paid" && paid.outcome, "no", "the owner's correction is what's paid");
   });
 
   it("says so when there's no room on chain", async () => {

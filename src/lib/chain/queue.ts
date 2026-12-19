@@ -30,7 +30,7 @@ import {
   type WalletClient,
 } from "viem";
 
-export type Role = "relayer" | "resolver" | "welcome";
+export type Role = "relayer" | "resolver" | "welcome" | "guardian";
 export type TxStatus = "queued" | "sent" | "confirmed" | "reverted" | "cancelled";
 
 export interface TxRow {

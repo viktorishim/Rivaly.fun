@@ -3,6 +3,7 @@
 // can run twice, crash half-way, or race another run, and nobody is paid
 // twice or skipped.
 
+import { syncNetwork } from "@/lib/chain/network";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { MarketSideDefinition, MatchStatus } from "@/lib/types";
 import { decideSettlement, eventFact, resolveMarket, type MatchEventFact, type MatchFacts, type Pending } from "./resolve";
@@ -186,6 +187,8 @@ export interface SettleRunResult {
 
 /** One settlement pass over every room that could need attention, within a time budget. */
 export async function settleDueRooms(budgetMs = 45_000): Promise<SettleRunResult> {
+  // Payouts keep running while money is paused: that's how a network empties before a switch.
+  await syncNetwork();
   if (!elysiumReady()) return { rooms: [], recovered: 0 };
   const started = Date.now();
   const admin = createAdminClient();

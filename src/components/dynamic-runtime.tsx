@@ -83,10 +83,11 @@ const SolanaConnectorsWithoutLedgerStep = (props: unknown): ConnectorClass[] =>
 const walletConnectors = [SolanaConnectorsWithoutLedgerStep, EthereumWalletConnectors];
 const walletsFilter = FilterChain("SOL");
 
-// Elysium isn't in Dynamic's network list, so it's added here: testnet unless
-// NEXT_PUBLIC_ELYSIUM_CHAIN_ID names mainnet.
+// Elysium isn't in Dynamic's network list, so it's added here. Both networks
+// are listed (the default first): which one Rivaly runs on is switched in
+// Admin, and every signature uses the chain the server's draft names.
 const ELYSIUM = Number(process.env.NEXT_PUBLIC_ELYSIUM_CHAIN_ID) === elysium.id ? elysium : elysiumTestnet;
-const evmNetworks = [
+const evmNetworks = [ELYSIUM, ELYSIUM.id === elysium.id ? elysiumTestnet : elysium].map((ELYSIUM) => (
   {
     chainId: ELYSIUM.id,
     networkId: ELYSIUM.id,
@@ -96,8 +97,8 @@ const evmNetworks = [
     nativeCurrency: { ...ELYSIUM.nativeCurrency },
     rpcUrls: [...ELYSIUM.rpcUrls.default.http],
     blockExplorerUrls: ELYSIUM.blockExplorers ? [ELYSIUM.blockExplorers.default.url] : [],
-  },
-];
+  }
+));
 
 // Covers the case onAuthSuccess alone can't: Dynamic already considers
 // this browser authenticated (a previous attempt got past Dynamic but
@@ -225,7 +226,9 @@ function DynamicPublisher() {
           isEmbedded: Boolean(w.connector?.isEmbeddedWallet),
           signTypedData: isEthereumWallet(w)
             ? async (data) => {
-                const client = await w.getWalletClient(String(ELYSIUM.id));
+                // The chain the server's draft was made for, never a guess.
+                const chainId = Number((data as { domain?: { chainId?: number | bigint } }).domain?.chainId ?? ELYSIUM.id);
+                const client = await w.getWalletClient(String(chainId));
                 return client.signTypedData({ ...data, account: client.account } as Parameters<typeof client.signTypedData>[0]);
               }
             : undefined,

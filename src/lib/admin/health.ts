@@ -3,6 +3,8 @@ import { chainConfig } from "@/lib/chain/config";
 import { chainReader, roleAddress, roleConfigured, type Role } from "@/lib/chain/server";
 import { contractBooks } from "@/lib/chain/fees";
 import { readRoom } from "@/lib/chain/rooms";
+import { rivalyRoomsAbi } from "@/lib/chain/abi";
+import { moneyPaused, syncNetwork } from "@/lib/chain/network";
 
 /** Below this a key can't keep sending (a stake costs ~0.00003 HYPE at 0.1 gwei). */
 const ELYSIUM_MIN_GAS = 0.005;
@@ -100,7 +102,7 @@ export async function runChecks(): Promise<{ checks: Check[]; worker: WorkerHeal
     }),
     timed("Elysium gas (HYPE)", async () => {
       if (!chainConfig()) return ELYSIUM_OFF;
-      const roles = (["relayer", "resolver", "welcome"] as Role[]).filter((r) => roleConfigured(r));
+      const roles = (["relayer", "resolver", "welcome", "guardian"] as Role[]).filter((r) => roleConfigured(r));
       if (!roles.length) return "no Elysium keys on this deployment yet";
       const balances = await Promise.all(
         roles.map(async (r) => ({ r, hype: Number(await chainReader().getBalance({ address: roleAddress(r) })) / 1e18 })),
@@ -113,13 +115,45 @@ export async function runChecks(): Promise<{ checks: Check[]; worker: WorkerHeal
     timed("Elysium transaction queue", async () => {
       const since = new Date(Date.now() - 10 * 60_000).toISOString();
       const day = new Date(Date.now() - 24 * 3_600_000).toISOString();
-      const [{ count: open }, { data: stuck }, { count: reverted }] = await Promise.all([
+      const [{ count: open }, { data: stuck }, { count: reverted }, { count: cancelled }] = await Promise.all([
         db().from("chain_txs").select("id", { count: "exact", head: true }).in("status", ["queued", "sent"]),
         db().from("chain_txs").select("idempotency_key, status").in("status", ["queued", "sent"]).lt("created_at", since).limit(5),
         db().from("chain_txs").select("id", { count: "exact", head: true }).eq("status", "reverted").gt("created_at", day),
+        db().from("chain_txs").select("id", { count: "exact", head: true }).eq("status", "cancelled").gt("created_at", day),
       ]);
-      const detail = `${open ?? 0} in flight · ${reverted ?? 0} reverted in 24h`;
+      const detail = `${open ?? 0} in flight · ${reverted ?? 0} reverted · ${cancelled ?? 0} refused before sending, in 24h`;
       if (stuck?.length) throw new Error(`${stuck.length}+ waiting over 10 min (${stuck.map((s) => `${s.idempotency_key} ${s.status}`).join(", ")}) · ${detail}`);
+      return detail;
+    }),
+    timed("Network and money", async () => {
+      const [n, pause] = await Promise.all([syncNetwork(), moneyPaused()]);
+      if (n === "unknown") throw new Error("the active network can't be read: nothing touches a chain");
+      const cfg = chainConfig();
+      if (!cfg) return `${n} · not set up on this deployment`;
+      const read = <T>(functionName: string, args?: unknown[]) =>
+        chainReader().readContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName, args } as never) as Promise<T>;
+      const [stakesPaused, resultsPaused, caps, owed] = await Promise.all([
+        read<boolean>("stakesPaused").catch(() => false),
+        read<boolean>("resultsPaused").catch(() => false),
+        read<readonly [bigint, bigint, bigint, bigint]>("caps").catch(() => null),
+        read<bigint>("liabilitiesCents").catch(() => null),
+      ]);
+      const { count: mismatches } = await db()
+        .from("platform_events")
+        .select("id", { count: "exact", head: true })
+        .eq("type", "SYSTEM_ERROR")
+        .contains("metadata", { kind: "result_mismatch" })
+        .gt("at", new Date(Date.now() - 24 * 3_600_000).toISOString());
+      const total = caps ? Number(caps[3]) : 0;
+      const used = owed !== null && total > 0 ? Number(owed) / total : 0;
+      const detail = `${n}${pause.paused ? " · money PAUSED" : ""} · contract holds ${Math.round(used * 100)}% of its total cap`;
+      const alarms = [
+        mismatches ? `${mismatches} result mismatch alert(s) in 24h: check Settlement` : null,
+        stakesPaused ? "stakes paused on the contract" : null,
+        resultsPaused ? "results paused on the contract (rooms refund at expiry unless unpaused)" : null,
+        used >= 0.8 ? "total cap over 80% full" : null,
+      ].filter(Boolean);
+      if (alarms.length) throw new Error(`${alarms.join(" · ")} · ${detail}`);
       return detail;
     }),
     timed("Elysium rooms", async () => {

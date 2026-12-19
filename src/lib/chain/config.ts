@@ -36,10 +36,30 @@ export const HISTORY_FROM_BLOCK: Record<number, bigint> = { [elysiumTestnet.id]:
 /** The chain the browser talks to (NEXT_PUBLIC_ELYSIUM_CHAIN_ID; testnet unless it names mainnet). */
 export const publicElysiumChain: Chain = Number(process.env.NEXT_PUBLIC_ELYSIUM_CHAIN_ID) === elysium.id ? elysium : elysiumTestnet;
 
-/** A transaction on the Elysium explorer, or null if this chain has none listed. */
+/** A transaction's receipt link: /tx/<hash> opens the explorer of the network it was on. */
 export function elysiumTxUrl(hash: string): string | null {
-  const base = publicElysiumChain.blockExplorers?.default.url;
-  return base ? `${base}/tx/${hash}` : null;
+  return /^0x[0-9a-fA-F]{64}$/.test(hash) ? `/tx/${hash}` : null;
+}
+
+/** Each network's explorer. Mainnet's comes from ELYSIUM_MAINNET_EXPLORER_URL until it's confirmed. */
+export function explorerBase(chainId: number): string | null {
+  if (chainId === elysium.id) return process.env.ELYSIUM_MAINNET_EXPLORER_URL?.trim() || elysium.blockExplorers?.default.url || null;
+  return elysiumTestnet.blockExplorers?.default.url ?? null;
+}
+
+/**
+ * The two networks Rivaly can run on. Exactly one is active at a time; which
+ * one lives in the database (platform_settings.network) and is switched from
+ * Admin → Settings (network.ts). Each has its own settings:
+ *   testnet  ELYSIUM_CHAIN_ID, ELYSIUM_USDC, ELYSIUM_ROOMS, … (as before)
+ *   mainnet  ELYSIUM_MAINNET_USDC, ELYSIUM_MAINNET_ROOMS, … (chain id fixed)
+ */
+export type Network = "testnet" | "mainnet";
+export const NETWORK_CHAIN: Record<Network, Chain> = { testnet: elysiumTestnet, mainnet: elysium };
+export const ENV_PREFIX: Record<Network, string> = { testnet: "ELYSIUM_", mainnet: "ELYSIUM_MAINNET_" };
+
+export function networkOfChain(chainId: number): Network | null {
+  return chainId === elysium.id ? "mainnet" : chainId === elysiumTestnet.id ? "testnet" : null;
 }
 
 export interface ChainConfig {
@@ -57,25 +77,53 @@ function address(env: Env, name: string): Address | null {
   return value && isAddress(value) ? getAddress(value) : null;
 }
 
-/** Reads and checks the settings; null if any is missing or malformed. */
-export function readChainConfig(env: Env): ChainConfig | null {
-  const chain = CHAINS[Number(env.ELYSIUM_CHAIN_ID)];
+/**
+ * Reads and checks one network's settings; null if any is missing or malformed.
+ * Without `network`, the testnet names are read and ELYSIUM_CHAIN_ID may name
+ * either chain (as before). With it, the chain must be that network's: mainnet
+ * settings pointing at testnet, or the reverse, are refused.
+ */
+export function readChainConfig(env: Env, network?: Network): ChainConfig | null {
+  const p = network ? ENV_PREFIX[network] : "ELYSIUM_";
+  const chain = network === "mainnet" ? CHAINS[Number(env[`${p}CHAIN_ID`] ?? elysium.id)] : CHAINS[Number(env[`${p}CHAIN_ID`])];
   if (!chain) return null;
-  const usdc = address(env, "ELYSIUM_USDC");
-  const rooms = address(env, "ELYSIUM_ROOMS");
-  const transfers = address(env, "ELYSIUM_TRANSFERS");
+  if (network && chain.id !== NETWORK_CHAIN[network].id) return null;
+  const usdc = address(env, `${p}USDC`);
+  const rooms = address(env, `${p}ROOMS`);
+  const transfers = address(env, `${p}TRANSFERS`);
   if (!usdc || !rooms || !transfers) return null;
   if (new Set([usdc, rooms, transfers, PERMIT2_ADDRESS]).size !== 4) return null;
-  const rpcUrl = env.ELYSIUM_RPC_URL?.trim() || chain.rpcUrls.default.http[0];
+  const rpcUrl = env[`${p}RPC_URL`]?.trim() || chain.rpcUrls.default.http[0];
   if (!/^https:\/\//.test(rpcUrl)) return null;
   return { chain, rpcUrl, usdc, rooms, transfers };
 }
 
-let cached: ChainConfig | null | undefined;
+// The active network, as last read from the database by network.ts. Until it
+// has been read, testnet (what every deployment ran before the switch existed):
+// mainnet is only ever used after the database said so. "unknown" means the
+// database couldn't be read and the last answer is too old: nothing runs.
+let active: Network | "unknown" = "testnet";
+const configs = new Map<Network, ChainConfig | null>();
+let testOverride: ChainConfig | null | undefined;
 
+export function activeNetwork(): Network | "unknown" {
+  return active;
+}
+
+/** network.ts only: records what the database says. */
+export function setActiveNetwork(n: Network | "unknown"): void {
+  active = n;
+}
+
+export function networkConfig(network: Network): ChainConfig | null {
+  if (!configs.has(network)) configs.set(network, readChainConfig(process.env, network));
+  return configs.get(network)!;
+}
+
+/** The active network's settings, or null when it isn't set up (or unknown). */
 export function chainConfig(): ChainConfig | null {
-  if (cached === undefined) cached = readChainConfig(process.env);
-  return cached;
+  if (testOverride !== undefined) return testOverride;
+  return active === "unknown" ? null : networkConfig(active);
 }
 
 /**
@@ -85,7 +133,7 @@ export function chainConfig(): ChainConfig | null {
  */
 export function setChainConfigForTests(c: ChainConfig | null | undefined): void {
   if (process.env.NODE_ENV === "production") throw new Error("setChainConfigForTests is for tests only.");
-  cached = c;
+  testOverride = c;
 }
 
 export function chainConfigured(): boolean {

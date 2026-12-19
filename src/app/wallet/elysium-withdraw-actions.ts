@@ -6,6 +6,7 @@
 // Any account with an Elysium wallet can withdraw from it, even if the Elysium
 // switch is later turned off for them: it's their money.
 
+import { moneyBlocked } from "@/lib/chain/network";
 import type { Address } from "viem";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -30,6 +31,8 @@ async function ownWallet(): Promise<{ userId: string; wallet: Address } | { erro
 }
 
 export async function prepareElysiumWithdraw(to: string, amountCents: number, pin?: string): Promise<PrepareSendResult> {
+  const blocked = await moneyBlocked();
+  if (blocked) return { ok: false, error: blocked };
   if (!elysiumReady()) return { ok: false, error: SEND_UNAVAILABLE };
   const me = await ownWallet();
   if ("error" in me) return { ok: false, error: me.error };
@@ -37,6 +40,8 @@ export async function prepareElysiumWithdraw(to: string, amountCents: number, pi
 }
 
 export async function submitElysiumWithdraw(draftJson: unknown, sigs: SendSignatures): Promise<SendResult> {
+  const blocked = await moneyBlocked();
+  if (blocked) return { ok: false, error: blocked };
   if (!elysiumReady()) return { ok: false, error: SEND_UNAVAILABLE };
   const me = await ownWallet();
   if ("error" in me) return { ok: false, error: me.error };

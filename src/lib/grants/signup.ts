@@ -8,6 +8,7 @@
 // Fails closed: no key → nothing sends. Low welcome-wallet balance → the
 // reservation is released and the settle cron retries later.
 
+import { moneyPaused, syncNetwork } from "@/lib/chain/network";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { chainConfig } from "@/lib/chain/config";
 import { elysiumGrantsReady, recoverElysiumGrants, sendElysiumGrant } from "./signup-elysium";
@@ -60,10 +61,12 @@ async function grantOnElysium(userId: string, wallet: string, cents: number): Pr
  * retries after a failure or a low-balance pause.
  */
 export async function runSignupGrants(): Promise<{ recovered: number; sent: number; skipped: string | null }> {
+  await syncNetwork();
   if (!elysiumGrantsReady()) return { recovered: 0, sent: 0, skipped: "no welcome key set" };
   const recovered = (await recoverElysiumGrants(db())) + (await recoverFaucetClaims(db()).catch(() => 0));
   const { data: s } = await db().from("platform_settings").select("signup_grant_enabled, signup_grant_since").eq("id", true).maybeSingle();
   if (!s?.signup_grant_enabled) return { recovered, sent: 0, skipped: "switched off" };
+  if ((await moneyPaused()).paused) return { recovered, sent: 0, skipped: "money paused" };
 
   const { data: due } = await db()
     .from("profiles")

@@ -8,6 +8,8 @@ import { db, eventContext, loadEvents } from "@/lib/admin/data";
 import { describeEvent, type EventLine } from "@/lib/admin/events";
 import { settleRoom } from "@/lib/settlement/settle";
 import { collectElysiumTreasury } from "@/lib/chain/fees";
+import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
+import type { Network } from "@/lib/chain/config";
 
 // Every admin action: the role is re-checked here on the server, a reason
 // is required for anything that affects a person or money, and each one is
@@ -219,6 +221,55 @@ export async function updateFees(input: { enabled: boolean; rivalyBps: number; h
   await recordAdminAction({ adminId: me.userId, via: me.via, action: "update_fees", targetType: "fees", targetId: "platform", reason: input.reason, before, after });
   revalidatePath("/admin/settings");
   return { ok: true, message: "Saved. Applies to rooms created from now on." };
+}
+
+// ── Network (testnet ↔ mainnet) ──────────────────────────────────────
+// Owner only. See src/lib/chain/network.ts for why the switch is slow.
+
+export async function setMoneyPaused(input: { paused: boolean; reason: string }): Promise<ActionResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return fail(me.error);
+  if (needReason(input.reason)) return fail("Add a reason.");
+  const before = await moneyPaused();
+  if (!input.paused) {
+    const n = await syncNetwork(true);
+    if (n === "unknown") return fail("The network can't be read right now, so money stays paused.");
+    const failing = (await networkChecks(n)).filter((c) => !c.ok);
+    if (failing.length) return fail(`Money stays paused: ${failing.map((c) => c.label).join(", ")} failing on ${n}.`);
+  }
+  const { error } = await db()
+    .from("feature_flags")
+    .upsert({ key: "money_paused", enabled: input.paused, description: "Stops stakes, sends, withdrawals, claims, faucet and grants", updated_by: me.userId, updated_at: new Date().toISOString() });
+  if (error) return fail(error.message);
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: input.paused ? "pause_money" : "resume_money", targetType: "setting", targetId: "money_paused", reason: input.reason, before, after: { paused: input.paused } });
+  revalidatePath("/admin/settings");
+  return { ok: true, message: input.paused ? "Money is paused." : "Money is moving again." };
+}
+
+export async function switchNetwork(input: { to: Network; confirm: string; reason: string }): Promise<ActionResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return fail(me.error);
+  if (needReason(input.reason)) return fail("Add a reason.");
+  if (input.to !== "testnet" && input.to !== "mainnet") return fail("Pick a network.");
+  if (input.confirm.trim().toUpperCase() !== input.to.toUpperCase()) return fail(`Type ${input.to.toUpperCase()} to confirm.`);
+  const from = await syncNetwork(true);
+  if (from === input.to) return fail(`Already on ${input.to}.`);
+  const blockers = await switchBlockers();
+  if (input.to === "mainnet") {
+    const { data: s } = await db().from("platform_settings").select("faucet_enabled, signup_grant_enabled").eq("id", true).maybeSingle();
+    const row = s as { faucet_enabled?: boolean; signup_grant_enabled?: boolean } | null;
+    if (row?.faucet_enabled) blockers.push("Turn the faucet off: it hands out test money.");
+    if (row?.signup_grant_enabled) blockers.push("Turn the sign-up grant off: on mainnet it would give away real money.");
+  }
+  const failing = (await networkChecks(input.to)).filter((c) => !c.ok);
+  for (const c of failing) blockers.push(`${c.label}: ${c.detail}`);
+  if (blockers.length) return fail(blockers.join(" "));
+  const { error } = await db().from("platform_settings").update({ network: input.to, updated_at: new Date().toISOString() }).eq("id", true);
+  if (error) return fail(error.message);
+  await syncNetwork(true);
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: "switch_network", targetType: "setting", targetId: "network", reason: input.reason, before: { network: from }, after: { network: input.to } });
+  revalidatePath("/admin/settings");
+  return { ok: true, message: `Rivaly is on ${input.to}. Money stays paused: check Admin, then resume it.` };
 }
 
 export async function updateLimits(input: { maxStakeDollars: string; reason: string }): Promise<ActionResult> {

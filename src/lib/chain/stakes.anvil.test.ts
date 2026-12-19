@@ -35,6 +35,8 @@ import {
   type RoomTerms,
 } from "./stakes.ts";
 
+// The emergency-stop key: only has to differ from the others here.
+const GUARDIAN = "0x00000000000000000000000000000000000000Ad";
 const URL = process.env.ANVIL_URL;
 const root = new globalThis.URL("../../../", import.meta.url);
 const artifact = (name: string) =>
@@ -101,7 +103,7 @@ describe("stakes on a local chain", { skip: !URL && "ANVIL_URL not set" }, () =>
       maxTotalHeldCents: (BigInt(1) << BigInt(64)) - BigInt(1),
     };
     const resolver = privateKeyToAccount(generatePrivateKey()).address;
-    const rooms = await deploy("RivalyRooms", [usdc, PERMIT2_ADDRESS, owner.address, relayer.address, resolver, owner.address, caps]);
+    const rooms = await deploy("RivalyRooms", [usdc, PERMIT2_ADDRESS, owner.address, relayer.address, resolver, GUARDIAN, owner.address, caps]);
     cfg = { chain: foundry, rpcUrl: URL!, usdc, rooms, transfers: owner.address };
     const signer = createWalletClient({ account: relayer, chain: foundry, transport }) as unknown as Signer;
     deps = { store: new MemoryQueueStore(), reader, signers: { relayer: signer }, chainId: foundry.id, maxPreflightAttempts: 1 };

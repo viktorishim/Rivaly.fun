@@ -70,6 +70,8 @@ export function queueDeps(admin: Admin): QueueDeps {
       ...(roleConfigured("resolver") ? { resolver: signerFor("resolver") as unknown as Signer } : {}),
       // Sign-up grants on Elysium (grants/signup-elysium.ts).
       ...(roleConfigured("welcome") ? { welcome: signerFor("welcome") as unknown as Signer } : {}),
+      // Holding a room whose result on chain isn't ours (rooms.ts): optional.
+      ...(roleConfigured("guardian") ? { guardian: signerFor("guardian") as unknown as Signer } : {}),
     },
     chainId: cfg().chain.id,
   };

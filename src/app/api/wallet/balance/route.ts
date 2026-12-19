@@ -1,3 +1,4 @@
+import { syncNetwork } from "@/lib/chain/network";
 import { chainConfig } from "@/lib/chain/config";
 import { chainReader } from "@/lib/chain/server";
 import { usdcCents } from "@/lib/chain/stakes";
@@ -38,6 +39,7 @@ export async function GET(request: Request) {
 
   const address = new URL(request.url).searchParams.get("address") ?? "";
   if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return Response.json({ error: "not a wallet address" }, { status: 400 });
+  await syncNetwork();
   if (!chainConfig()) return Response.json({ error: "not available" }, { status: 400 });
 
   // Several parts of a page asking at once share one read.

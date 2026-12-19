@@ -5,12 +5,16 @@
 //
 //   result   resolve(yes|no|void) by the resolver, once; or voidExpired by the
 //            relayer if the room passed its expiry with no result
-//   window   payable 30 minutes after the result (the owner's one correction)
+//   window   payable when the contract says (payableAt): 30 minutes after the
+//            result, or later if the guardian put the room on hold
 //   pay      settle in steps, then claimMany over EVERY staker on chain, so a
 //            stake the database never recorded (an orphan) is paid too
 //
 // Every send goes through the queue with a fixed key, so a re-run or a racing
 // run never sends twice: the contract pays each position at most once anyway.
+// A job the chain refused (reverted, or cancelled after failing its checks)
+// is tried again under the next key (liveKey), so a pause or a hold that has
+// since ended never leaves a room stuck.
 
 import { encodeFunctionData, keccak256, toHex, type Address, type Hex, type PublicClient } from "viem";
 import { rivalyRoomsAbi } from "./abi.ts";
@@ -29,6 +33,8 @@ export const CLAIMS_PER_TX = 60;
 export interface ChainRoom {
   exists: boolean;
   outcome: ChainOutcome | null;
+  /** The owner has corrected the result (allowed once). */
+  corrected: boolean;
   settled: boolean;
   expiryVoid: boolean;
   lockAt: number;
@@ -37,6 +43,7 @@ export interface ChainRoom {
   yesCents: number;
   noCents: number;
   stakerSlots: number;
+  settleCursor: number;
   rivalyFeeCents: number;
   hostFeeCents: number;
   rivalyBps: number;
@@ -48,6 +55,7 @@ export async function readRoom(reader: PublicClient, cfg: ChainConfig, roomUuid:
   return {
     exists: v.lockAt !== 0,
     outcome: OUTCOMES[v.outcome] ?? null,
+    corrected: v.corrected,
     settled: v.settled,
     expiryVoid: v.expiryVoid,
     lockAt: Number(v.lockAt),
@@ -56,6 +64,7 @@ export async function readRoom(reader: PublicClient, cfg: ChainConfig, roomUuid:
     yesCents: Number(v.yesCents),
     noCents: Number(v.noCents),
     stakerSlots: Number(v.stakerSlots),
+    settleCursor: Number(v.settleCursor),
     rivalyFeeCents: Number(v.rivalyFeeCents),
     hostFeeCents: Number(v.hostFeeCents),
     rivalyBps: Number(v.rivalyBps),
@@ -89,10 +98,27 @@ async function owedTo(reader: PublicClient, cfg: ChainConfig, roomUuid: string, 
 
 export type PayState =
   | { state: "no_room" } // nothing on chain (no stake ever landed)
-  | { state: "waiting"; outcome: ChainOutcome | null; payableAt: number | null; detail?: string }
+  | { state: "waiting"; outcome: ChainOutcome | null; payableAt: number | null; detail?: string; mismatch?: boolean }
   | { state: "paid"; outcome: ChainOutcome; room: ChainRoom; paid: Map<Address, { cents: number; tx: Hex }> };
 
 const done = (row: TxRow) => row.status === "confirmed";
+const failed = (row: TxRow) => row.status === "reverted" || row.status === "cancelled";
+
+/** Retries per step before a room is left for a person (Admin health shows it). */
+export const MAX_RETRIES = 20;
+
+/**
+ * The key to use for a job: `base` until the chain refuses it, then `base#2`,
+ * `base#3`… A refused job is final in the queue, so retrying needs a new key.
+ */
+export async function liveKey(deps: QueueDeps, base: string): Promise<string> {
+  for (let n = 1; n < MAX_RETRIES; n++) {
+    const key = n === 1 ? base : `${base}#${n}`;
+    const row = await deps.store.byKey(key);
+    if (!row || !failed(row)) return key;
+  }
+  return `${base}#${MAX_RETRIES}`;
+}
 
 /**
  * One pass at settling a room on chain. Safe to call every minute until it
@@ -115,16 +141,20 @@ export async function payRoomOnChain(
 
   // 1. The result, once.
   if (room.outcome === null) {
+    const expired = nowSeconds >= room.expiresAt;
+    if (!expired && (await reader.readContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName: "resultsPaused" }))) {
+      return { state: "waiting", outcome: null, payableAt: null, detail: "results paused" };
+    }
     const job =
-      nowSeconds >= room.expiresAt
+      expired
         ? {
-            key: `void_expired:${roomUuid}`,
+            key: await liveKey(deps, `void_expired:${roomUuid}`),
             role: "relayer" as const,
             kind: "void_expired",
             data: encodeFunctionData({ abi: rivalyRoomsAbi, functionName: "voidExpired", args: [id] }),
           }
         : {
-            key: `resolve:${roomUuid}`,
+            key: await liveKey(deps, `resolve:${roomUuid}`),
             role: "resolver" as const,
             kind: "resolve",
             data: encodeFunctionData({ abi: rivalyRoomsAbi, functionName: "resolve", args: [id, OUTCOME_CODE[decided]] }),
@@ -136,16 +166,42 @@ export async function payRoomOnChain(
   }
   const outcome = room.outcome;
 
-  // 2. The correction window (none after an expiry void).
-  const payableAt = room.expiryVoid ? room.resolvedAt : room.resolvedAt + 30 * 60;
-  if (!room.expiryVoid && nowSeconds < payableAt) return { state: "waiting", outcome, payableAt };
+  // The watch: a result on chain that isn't the one we decided is held for 24
+  // hours with the guardian key, if the server has it, so the owner can check
+  // it. Not after an expiry void (the contract decided that), not once the
+  // owner has corrected it (theirs is the last word), and only inside the first 30 minutes, when a hold
+  // is allowed. The caller raises the alarm from `mismatch`.
+  if (outcome !== decided && !room.corrected && !room.expiryVoid && !room.settled && nowSeconds < room.resolvedAt + 30 * 60) {
+    const held = await reader.readContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName: "isHeld", args: [id] });
+    if (!held && deps.signers.guardian) {
+      await settleJob(
+        deps,
+        {
+          key: await liveKey(deps, `hold:${roomUuid}`),
+          role: "guardian",
+          kind: "hold_result",
+          to: cfg.rooms,
+          data: encodeFunctionData({ abi: rivalyRoomsAbi, functionName: "holdResult", args: [id] }),
+          ref: { room: roomUuid, chain: outcome, ours: decided },
+        },
+        jobTimeoutMs,
+      );
+    }
+    return { state: "waiting", outcome, payableAt: null, detail: `mismatch: chain ${outcome}, ours ${decided}${held ? ", held" : deps.signers.guardian ? ", holding" : ", no guardian key"}`, mismatch: true };
+  }
+
+  // 2. The correction window (none after an expiry void), as the contract
+  //    counts it: a held room pays later than 30 minutes.
+  const payableAt = Number(await reader.readContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName: "payableAt", args: [id] }));
+  if (!room.settled && nowSeconds < payableAt) return { state: "waiting", outcome, payableAt, detail: "correction window" };
 
   // 3. Settle in steps (large rooms), then pay everyone the chain still owes.
   for (let step = 0; !room.settled && step < 20; step++) {
     const row = await settleJob(
       deps,
       {
-        key: `settle:${roomUuid}:${step}`,
+        // Keyed by where settling has got to on chain, never by this loop's count.
+        key: await liveKey(deps, `settle:${roomUuid}:${room.settleCursor}`),
         role: "relayer",
         kind: "settle",
         to: cfg.rooms,
@@ -190,7 +246,7 @@ export async function payRoomOnChain(
       const one = await settleJob(
         deps,
         {
-          key: `claim1:${roomUuid}:${a.toLowerCase()}`,
+          key: await liveKey(deps, `claim1:${roomUuid}:${a.toLowerCase()}`),
           role: "relayer",
           kind: "claim",
           to: cfg.rooms,

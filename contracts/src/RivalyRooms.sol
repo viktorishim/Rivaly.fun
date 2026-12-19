@@ -24,6 +24,12 @@ import {UsdcPermit} from "./interfaces/IUsdcPermit.sol";
 ///   winning stake (the earliest on a tie).
 /// - Results come from Rivaly's server through the resolver key and become
 ///   payable after a 30-minute window in which the owner can correct them once.
+/// - A separate guardian key can only stop things: pause new stakes, freeze new
+///   results, close one room's stakes early (its match started sooner), or hold
+///   one room's result for 24 hours so the owner has time to correct it. It
+///   can't move money, choose a result or restart anything.
+/// - Each side of a room may fill half its cap, so nobody can fill a room from
+///   one side and lock rivals out.
 /// - Unresolved past its expiry, anyone can void a room: full refunds.
 /// - Immutable: no proxy, no delegatecall, no selfdestruct, and no calls to
 ///   anything but the fixed USDC and Permit2 addresses.
@@ -41,6 +47,11 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
     uint256 public constant MIN_EXPIRY_AFTER_LOCK = 1 days;
     uint256 public constant MAX_EXPIRY_AFTER_LOCK = 21 days;
     uint256 public constant CORRECTION_WINDOW = 30 minutes;
+    /// @notice A held result's window, counted from when the result was posted (not from the hold).
+    uint256 public constant HOLD_WINDOW = 24 hours;
+    /// @notice How long after a stake the relayer can still send it back. Short, so a stolen
+    /// relayer key can't empty one side of a room just before kick-off.
+    uint256 public constant REFUND_WINDOW = 15 minutes;
     /// @notice Positions `claim` settles on its own before paying; larger rooms call `settle` first.
     uint256 public constant CLAIM_SETTLE_STEPS = 500;
 
@@ -95,6 +106,7 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         bool corrected;
         bool settled;
         bool expiryVoid;
+        bool held;
         uint40 resolvedAt;
         // The money.
         uint64 yesCents;
@@ -119,6 +131,7 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         Status status;
         uint32 seq;
         uint64 amountCents;
+        uint40 stakedAt;
     }
 
     struct Caps {
@@ -132,9 +145,11 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
 
     address public relayer;
     address public resolver;
+    address public guardian;
     address public treasury;
     Caps public caps;
     bool public stakesPaused;
+    bool public resultsPaused;
 
     /// @notice Everything the contract owes anyone, in cents.
     uint256 public liabilitiesCents;
@@ -151,6 +166,10 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
     event StakeRefunded(bytes32 indexed roomId, address indexed staker, uint64 amountCents);
     event Resolved(bytes32 indexed roomId, Outcome outcome, uint256 payableAt);
     event ResultCorrected(bytes32 indexed roomId, Outcome oldOutcome, Outcome newOutcome);
+    event ResultHeld(bytes32 indexed roomId, uint256 payableAt);
+    event HoldReleased(bytes32 indexed roomId, uint256 payableAt);
+    event RoomReopened(bytes32 indexed roomId);
+    event StakesClosed(bytes32 indexed roomId, uint40 lockAt);
     event Voided(bytes32 indexed roomId);
     event Settled(
         bytes32 indexed roomId,
@@ -168,16 +187,22 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
     event SurplusSwept(address indexed treasury, uint256 units);
     event RelayerSet(address relayer);
     event ResolverSet(address resolver);
+    event GuardianSet(address guardian);
     event TreasurySet(address treasury);
     event CapsSet(uint64 minStakeCents, uint64 maxStakeCents, uint64 maxPoolCents, uint256 maxTotalHeldCents);
     event StakesPaused();
     event StakesUnpaused();
+    event ResultsPaused();
+    event ResultsUnpaused();
 
     // ── Errors ───────────────────────────────────────────────────────────
 
     error NotRelayer();
     error NotResolver();
+    error NotGuardian();
+    error NotAllowed();
     error StakesArePaused();
+    error ResultsArePaused();
     error NoRoom();
     error RoomNotOpen();
     error TermsMismatch();
@@ -193,6 +218,7 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
     error TransferShort();
     error NoPosition();
     error RefundAfterLock();
+    error RefundWindowClosed();
     error AlreadyResolved();
     error NotResolved();
     error TooEarly();
@@ -203,6 +229,8 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
     error WindowOpen();
     error AlreadyCorrected();
     error SameOutcome();
+    error AlreadyHeld();
+    error NotHeld();
     error AlreadySettled();
     error NotSettled();
     error NothingOwed();
@@ -219,11 +247,13 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         IERC20 usdc,
         ISignatureTransfer permit2,
         address owner_,
-        // Zero is refused in _setKeys for both keys.
+        // Zero is refused in _checkKeys for all three keys.
         // forge-lint: disable-next-line(missing-zero-check)
         address relayer_,
         // forge-lint: disable-next-line(missing-zero-check)
         address resolver_,
+        // forge-lint: disable-next-line(missing-zero-check)
+        address guardian_,
         address treasury_,
         Caps memory caps_
     ) Ownable(owner_) {
@@ -231,11 +261,13 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         if (address(permit2).code.length == 0) revert BadAddress();
         USDC = usdc;
         PERMIT2 = permit2;
-        _setKeys(relayer_, resolver_, owner_);
+        _checkKeys(relayer_, resolver_, guardian_, owner_);
         relayer = relayer_;
         resolver = resolver_;
+        guardian = guardian_;
         emit RelayerSet(relayer_);
         emit ResolverSet(resolver_);
+        emit GuardianSet(guardian_);
         _setTreasury(treasury_);
         _setCaps(caps_);
     }
@@ -247,6 +279,12 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
 
     modifier onlyResolver() {
         if (msg.sender != resolver) revert NotResolver();
+        _;
+    }
+
+    /// The emergency stops: the guardian, or the owner.
+    modifier onlyGuardian() {
+        if (msg.sender != guardian && msg.sender != owner()) revert NotGuardian();
         _;
     }
 
@@ -302,7 +340,7 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         Position storage p = _positions[s.roomId][staker];
         if (p.status == Status.Active || p.status == Status.Paid) revert AlreadyStaked();
 
-        _checkCaps(r, s.amountCents);
+        _checkCaps(s.side == SIDE_YES ? r.yesCents : r.noCents, s.amountCents);
 
         uint32 seq = SafeCast.toUint32(r.stakers.length);
         r.stakers.push(staker);
@@ -310,6 +348,7 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         p.status = Status.Active;
         p.seq = seq;
         p.amountCents = s.amountCents;
+        p.stakedAt = SafeCast.toUint40(block.timestamp);
         if (s.side == SIDE_YES) r.yesCents += s.amountCents;
         else r.noCents += s.amountCents;
         r.positionCount += 1;
@@ -317,10 +356,12 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         emit Staked(s.roomId, staker, s.side, s.amountCents, seq);
     }
 
-    function _checkCaps(Room storage r, uint64 amountCents) internal view {
+    /// `sideCents` is what the staker's own side already holds. Each side has half
+    /// the room's cap, so the two together never pass it.
+    function _checkCaps(uint64 sideCents, uint64 amountCents) internal view {
         Caps memory c = caps;
         if (amountCents < c.minStakeCents || amountCents > c.maxStakeCents) revert StakeOutOfRange();
-        if (uint256(r.yesCents) + r.noCents + amountCents > c.maxPoolCents) revert PoolCapReached();
+        if (uint256(sideCents) + amountCents > c.maxPoolCents / 2) revert PoolCapReached();
         if (liabilitiesCents + amountCents > c.maxTotalHeldCents) revert TotalCapReached();
     }
 
@@ -369,15 +410,16 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         );
     }
 
-    /// @notice Before kick-off only: sends one stake straight back to its owner
-    /// (it landed on chain but the app couldn't record it). Never after kick-off:
-    /// a position must not leave the room once the match is under way.
+    /// @notice Sends one stake straight back to its owner (it landed on chain but the
+    /// app couldn't record it): within REFUND_WINDOW of the stake, and never after
+    /// kick-off. A position must not leave the room once others are counting on it.
     function refundStake(bytes32 roomId, address staker) external nonReentrant onlyRelayer {
         Room storage r = _room(roomId);
         if (r.outcome != Outcome.None) revert AlreadyResolved();
         if (block.timestamp >= r.lockAt) revert RefundAfterLock();
         Position storage p = _positions[roomId][staker];
         if (p.status != Status.Active) revert NoPosition();
+        if (block.timestamp > uint256(p.stakedAt) + REFUND_WINDOW) revert RefundWindowClosed();
 
         uint64 cents = p.amountCents;
         p.status = Status.Refunded;
@@ -396,6 +438,7 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
     /// or void at any time before expiry (e.g. a postponed match). Payable after
     /// the correction window.
     function resolve(bytes32 roomId, Outcome outcome) external onlyResolver {
+        if (resultsPaused) revert ResultsArePaused();
         Room storage r = _room(roomId);
         if (r.outcome != Outcome.None) revert AlreadyResolved();
         if (block.timestamp >= r.expiresAt) revert Expired();
@@ -405,6 +448,33 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         emit Resolved(roomId, outcome, block.timestamp + CORRECTION_WINDOW);
     }
 
+    /// @notice Stretches one room's window from 30 minutes to 24 hours from when its
+    /// result was posted, so the owner has time to check it. Only inside the first 30 minutes.
+    function holdResult(bytes32 roomId) external onlyGuardian {
+        Room storage r = _room(roomId);
+        if (r.outcome == Outcome.None) revert NotResolved();
+        if (r.settled) revert AlreadySettled();
+        if (r.held) revert AlreadyHeld();
+        if (block.timestamp >= _windowEnd(r)) revert WindowClosed();
+        r.held = true;
+        emit ResultHeld(roomId, _windowEnd(r));
+    }
+
+    /// @notice The owner checked a held result (or corrected it): back to the normal
+    /// window, so the room pays out now if its 30 minutes have passed.
+    function releaseHold(bytes32 roomId) external onlyOwner {
+        Room storage r = _room(roomId);
+        if (!r.held) revert NotHeld();
+        if (r.settled) revert AlreadySettled();
+        r.held = false;
+        emit HoldReleased(roomId, _windowEnd(r));
+    }
+
+    /// When a posted result becomes payable: the owner's corrections end at the same moment.
+    function _windowEnd(Room storage r) internal view returns (uint256) {
+        return uint256(r.resolvedAt) + (r.held ? HOLD_WINDOW : CORRECTION_WINDOW);
+    }
+
     /// @notice The owner's one correction of a room's result, inside its window.
     /// Doesn't restart the window.
     function correctResult(bytes32 roomId, Outcome newOutcome) external onlyOwner {
@@ -412,13 +482,36 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         Outcome old = r.outcome;
         if (old == Outcome.None) revert NotResolved();
         if (r.settled) revert AlreadySettled();
-        if (block.timestamp >= uint256(r.resolvedAt) + CORRECTION_WINDOW) revert WindowClosed();
+        if (block.timestamp >= _windowEnd(r)) revert WindowClosed();
         if (r.corrected) revert AlreadyCorrected();
         if (newOutcome == old) revert SameOutcome();
         _checkOutcome(r, newOutcome);
         r.outcome = newOutcome;
         r.corrected = true;
         emit ResultCorrected(roomId, old, newOutcome);
+    }
+
+    /// @notice The owner undoes a wrong void posted before kick-off, inside its window:
+    /// stakes open again and the room gets its result after the match as usual.
+    function reopenRoom(bytes32 roomId) external onlyOwner {
+        Room storage r = _room(roomId);
+        if (r.outcome != Outcome.Void) revert BadOutcome();
+        if (r.settled) revert AlreadySettled();
+        if (block.timestamp >= _windowEnd(r)) revert WindowClosed();
+        if (block.timestamp >= r.lockAt) revert RoomNotOpen();
+        r.outcome = Outcome.None;
+        r.resolvedAt = 0;
+        r.held = false;
+        emit RoomReopened(roomId);
+    }
+
+    /// @notice Closes one room's stakes and refunds now, for a match that kicks off
+    /// earlier than the room was opened with. Can't be undone, and never moves the lock later.
+    function closeStakes(bytes32 roomId) external onlyGuardian {
+        Room storage r = _room(roomId);
+        if (r.outcome != Outcome.None || block.timestamp >= r.lockAt) revert RoomNotOpen();
+        r.lockAt = SafeCast.toUint40(block.timestamp);
+        emit StakesClosed(roomId, r.lockAt);
     }
 
     function _checkOutcome(Room storage r, Outcome outcome) internal view {
@@ -453,7 +546,7 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
 
     function _settle(bytes32 roomId, Room storage r, uint256 maxSteps) internal returns (bool) {
         if (r.outcome == Outcome.None) revert NotResolved();
-        if (block.timestamp < uint256(r.resolvedAt) + CORRECTION_WINDOW) revert WindowOpen();
+        if (block.timestamp < _windowEnd(r)) revert WindowOpen();
 
         uint64 winning = _winningCents(r);
         if (winning == 0) {
@@ -473,8 +566,8 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         }
 
         uint256 len = r.stakers.length;
-        uint256 end = uint256(r.settleCursor) + maxSteps;
-        if (end > len) end = len;
+        uint256 left = len - r.settleCursor;
+        uint256 end = maxSteps >= left ? len : r.settleCursor + maxSteps;
         _walk(roomId, r, winning, end);
         if (end < len) return false;
 
@@ -578,8 +671,11 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
 
     // ── Fees ─────────────────────────────────────────────────────────────
 
-    /// @notice Sends a host their fees from settled rooms. Anyone may call; the money only goes to the host.
+    /// @notice Sends a host their fees from settled rooms. The money only goes to the host.
+    /// The host, the relayer (who pays the gas) or the owner may call: if strangers could,
+    /// they'd empty balances behind the app's back and its records would never match.
     function claimHostFees(address host) external nonReentrant returns (uint256 cents) {
+        if (msg.sender != host && msg.sender != relayer && msg.sender != owner()) revert NotAllowed();
         cents = hostBalanceCents[host];
         if (cents == 0) revert NothingOwed();
         hostBalanceCents[host] = 0;
@@ -588,8 +684,9 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         emit HostFeesClaimed(host, cents);
     }
 
-    /// @notice Sends Rivaly's collected fees to the treasury. Anyone may call.
+    /// @notice Sends Rivaly's collected fees to the treasury. The relayer, treasury or owner may call.
     function collectTreasury() external nonReentrant returns (uint256 cents) {
+        if (msg.sender != relayer && msg.sender != treasury && msg.sender != owner()) revert NotAllowed();
         cents = treasuryAccruedCents;
         if (cents == 0) revert NothingOwed();
         treasuryAccruedCents = 0;
@@ -611,17 +708,24 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
     // ── Owner settings ───────────────────────────────────────────────────
 
     // forge-lint: disable-next-line(missing-zero-check)
-    function setRelayer(address relayer_) external onlyOwner { // zero refused in _setKeys
-        _setKeys(relayer_, resolver, owner());
+    function setRelayer(address relayer_) external onlyOwner { // zero refused in _checkKeys
+        _checkKeys(relayer_, resolver, guardian, owner());
         relayer = relayer_;
         emit RelayerSet(relayer_);
     }
 
     // forge-lint: disable-next-line(missing-zero-check)
-    function setResolver(address resolver_) external onlyOwner { // zero refused in _setKeys
-        _setKeys(relayer, resolver_, owner());
+    function setResolver(address resolver_) external onlyOwner { // zero refused in _checkKeys
+        _checkKeys(relayer, resolver_, guardian, owner());
         resolver = resolver_;
         emit ResolverSet(resolver_);
+    }
+
+    // forge-lint: disable-next-line(missing-zero-check)
+    function setGuardian(address guardian_) external onlyOwner { // zero refused in _checkKeys
+        _checkKeys(relayer, resolver, guardian_, owner());
+        guardian = guardian_;
+        emit GuardianSet(guardian_);
     }
 
     function setTreasury(address treasury_) external onlyOwner {
@@ -632,7 +736,8 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         _setCaps(caps_);
     }
 
-    function pauseStakes() external onlyOwner {
+    /// @notice Stops new stakes. Never payouts, refunds or voids.
+    function pauseStakes() external onlyGuardian {
         stakesPaused = true;
         emit StakesPaused();
     }
@@ -642,26 +747,42 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         emit StakesUnpaused();
     }
 
+    /// @notice Stops new results (a resolver key that may be stolen). Results already
+    /// posted go on as normal. A room left without one can still be voided at expiry.
+    function pauseResults() external onlyGuardian {
+        resultsPaused = true;
+        emit ResultsPaused();
+    }
+
+    /// @notice Only the owner restarts results, once the resolver key is safe.
+    function unpauseResults() external onlyOwner {
+        resultsPaused = false;
+        emit ResultsUnpaused();
+    }
+
     /// @notice Disabled: without an owner, no result could ever be corrected.
     function renounceOwnership() public view override onlyOwner {
         revert RenounceDisabled();
     }
 
-    /// @dev The owner must never also be the relayer or resolver: checked when
+    /// @dev The owner must never also be the relayer, resolver or guardian: checked when
     /// a hand-over is proposed and again when it's accepted.
     function transferOwnership(address newOwner) public override onlyOwner {
-        if (newOwner == relayer || newOwner == resolver) revert KeysNotDistinct();
+        if (newOwner == relayer || newOwner == resolver || newOwner == guardian) revert KeysNotDistinct();
         super.transferOwnership(newOwner);
     }
 
     function _transferOwnership(address newOwner) internal override {
-        if (newOwner == relayer || newOwner == resolver) revert KeysNotDistinct();
+        if (newOwner == relayer || newOwner == resolver || newOwner == guardian) revert KeysNotDistinct();
         super._transferOwnership(newOwner);
     }
 
-    function _setKeys(address relayer_, address resolver_, address owner_) internal pure {
-        if (relayer_ == address(0) || resolver_ == address(0)) revert BadAddress();
-        if (relayer_ == resolver_ || relayer_ == owner_ || resolver_ == owner_) revert KeysNotDistinct();
+    function _checkKeys(address relayer_, address resolver_, address guardian_, address owner_) internal pure {
+        if (relayer_ == address(0) || resolver_ == address(0) || guardian_ == address(0)) revert BadAddress();
+        if (
+            relayer_ == resolver_ || relayer_ == guardian_ || resolver_ == guardian_ || relayer_ == owner_
+                || resolver_ == owner_ || guardian_ == owner_
+        ) revert KeysNotDistinct();
     }
 
     function _setTreasury(address treasury_) internal {
@@ -673,7 +794,7 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
     function _setCaps(Caps memory c) internal {
         if (
             c.minStakeCents < MIN_STAKE_FLOOR_CENTS || c.maxStakeCents < c.minStakeCents
-                || c.maxStakeCents > MAX_STAKE_CEILING_CENTS || c.maxPoolCents < c.maxStakeCents
+                || c.maxStakeCents > MAX_STAKE_CEILING_CENTS || c.maxPoolCents / 2 < c.maxStakeCents
                 || c.maxPoolCents > MAX_POOL_CEILING_CENTS || c.maxTotalHeldCents < c.maxPoolCents
         ) revert CapOutOfBounds();
         caps = c;
@@ -748,18 +869,23 @@ contract RivalyRooms is Ownable2Step, ReentrancyGuardTransient {
         (cents,) = _owed(r, p, staker);
     }
 
+    /// @notice Whether a room's result is on hold (see `holdResult`).
+    function isHeld(bytes32 roomId) external view returns (bool) {
+        return _rooms[roomId].held;
+    }
+
     /// @notice When a room's result becomes payable (0 if it has none).
     function payableAt(bytes32 roomId) external view returns (uint256) {
         Room storage r = _rooms[roomId];
         if (r.outcome == Outcome.None) return 0;
-        return r.expiryVoid ? r.resolvedAt : uint256(r.resolvedAt) + CORRECTION_WINDOW;
+        return r.expiryVoid ? r.resolvedAt : _windowEnd(r);
     }
 
     /// @notice A page of a room's staker slots, in staking order.
     function stakers(bytes32 roomId, uint256 from, uint256 count) external view returns (address[] memory page) {
         address[] storage all = _rooms[roomId].stakers;
         if (from >= all.length) return new address[](0);
-        uint256 end = from + count > all.length ? all.length : from + count;
+        uint256 end = count >= all.length - from ? all.length : from + count;
         page = new address[](end - from);
         for (uint256 i = from; i < end; ++i) {
             page[i - from] = all[i];

@@ -22,7 +22,7 @@ import {
   type PrivateKeyAccount,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { chainConfig, type ChainConfig } from "./config.ts";
+import { activeNetwork, chainConfig, ENV_PREFIX, type ChainConfig } from "./config.ts";
 
 if (typeof window !== "undefined") {
   throw new Error("src/lib/chain/server.ts must never be bundled for the browser.");
@@ -30,13 +30,17 @@ if (typeof window !== "undefined") {
 
 export class ChainError extends Error {}
 
-export type Role = "relayer" | "resolver" | "welcome";
+export type Role = "relayer" | "resolver" | "welcome" | "guardian";
 
-const KEY_ENV: Record<Role, string> = {
-  relayer: "ELYSIUM_RELAYER_KEY",
-  resolver: "ELYSIUM_RESOLVER_KEY",
-  welcome: "ELYSIUM_WELCOME_KEY",
-};
+// guardian is optional: with it the server holds a room whose result on chain
+// isn't ours (the guardian can only stop things); without it, it only alerts.
+const KEY_NAME: Record<Role, string> = { relayer: "RELAYER_KEY", resolver: "RESOLVER_KEY", welcome: "WELCOME_KEY", guardian: "GUARDIAN_KEY" };
+
+/** The env var holding a role's key on the active network (mainnet keys are separate). */
+function keyEnv(role: Role): string {
+  const n = activeNetwork();
+  return `${ENV_PREFIX[n === "mainnet" ? "mainnet" : "testnet"]}${KEY_NAME[role]}`;
+}
 
 function config(): ChainConfig {
   const c = chainConfig();
@@ -44,21 +48,26 @@ function config(): ChainConfig {
   return c;
 }
 
-let publicCached: PublicClient | null = null;
+// One client per chain: switching networks never reuses the other chain's.
+const readers = new Map<number, PublicClient>();
 
 /** Reads only. Safe for any server code that needs chain state. */
 export function chainReader(): PublicClient {
-  if (publicCached) return publicCached;
   const c = config();
-  publicCached = createPublicClient({ chain: c.chain, transport: http(c.rpcUrl, { retryCount: 2, timeout: 15_000 }) });
-  return publicCached;
+  let r = readers.get(c.chain.id);
+  if (!r) {
+    r = createPublicClient({ chain: c.chain, transport: http(c.rpcUrl, { retryCount: 2, timeout: 15_000 }) }) as PublicClient;
+    readers.set(c.chain.id, r);
+  }
+  return r;
 }
 
 function account(role: Role): PrivateKeyAccount {
-  const raw = process.env[KEY_ENV[role]]?.trim();
-  if (!raw) throw new ChainError(`${KEY_ENV[role]} isn't set.`);
+  const name = keyEnv(role);
+  const raw = process.env[name]?.trim();
+  if (!raw) throw new ChainError(`${name} isn't set.`);
   const hex = (raw.startsWith("0x") ? raw : `0x${raw}`) as Hex;
-  if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) throw new ChainError(`${KEY_ENV[role]} isn't a valid private key.`);
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) throw new ChainError(`${name} isn't a valid private key.`);
   return privateKeyToAccount(hex);
 }
 
@@ -76,22 +85,23 @@ export function roleAddress(role: Role): Address {
   return account(role).address;
 }
 
-const walletCache = new Map<Role, WalletClient<HttpTransport, Chain, PrivateKeyAccount>>();
+const walletCache = new Map<string, WalletClient<HttpTransport, Chain, PrivateKeyAccount>>();
 
 /**
  * A signer for one role. Only the transaction queue (Phase 4 step 3) should send
  * with it: one sender per key, so nonces never collide across server instances.
  */
 export function signerFor(role: Role): WalletClient<HttpTransport, Chain, PrivateKeyAccount> {
-  const hit = walletCache.get(role);
-  if (hit) return hit;
   const c = config();
+  const cacheKey = `${c.chain.id}:${role}`;
+  const hit = walletCache.get(cacheKey);
+  if (hit) return hit;
   const client = createWalletClient({
     account: account(role),
     chain: c.chain,
     transport: http(c.rpcUrl, { retryCount: 0, timeout: 20_000 }),
   });
-  walletCache.set(role, client);
+  walletCache.set(cacheKey, client);
   return client;
 }
 

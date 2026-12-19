@@ -50,6 +50,16 @@ export async function payElysiumRoom(admin: Admin, room: ElysiumRoom, decided: "
     return "paying";
   }
 
+  if (res.state === "waiting" && res.mismatch) {
+    // Loud: someone or something posted a result we didn't decide.
+    console.error(`[settlement] elysium room ${room.id}: RESULT MISMATCH ${res.detail}`);
+    await admin
+      .from("platform_events")
+      .insert({ type: "SYSTEM_ERROR", room_id: room.id, source: "settlement", status: "failed", metadata: { kind: "result_mismatch", detail: res.detail } })
+      .then(() => undefined, () => undefined);
+    return "paying";
+  }
+
   // The chain's outcome is the one that's paid (void at expiry, or the owner's
   // correction); the database follows it.
   if (res.outcome && res.outcome !== decided) {

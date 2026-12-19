@@ -481,3 +481,62 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
     </button>
   );
 }
+
+/** Testnet ↔ mainnet (owner only). The server re-checks everything; see src/lib/chain/network.ts. */
+export function NetworkForm({
+  network,
+  paused,
+  pausedSince,
+  checks,
+  blockers,
+  pauseAction,
+  switchAction,
+}: {
+  network: string;
+  paused: boolean;
+  pausedSince: string | null;
+  checks: { label: string; ok: boolean; detail: string }[];
+  blockers: string[];
+  pauseAction: (v: { paused: boolean; reason: string }) => Promise<ActionResult>;
+  switchAction: (v: { to: "testnet" | "mainnet"; confirm: string; reason: string }) => Promise<ActionResult>;
+}) {
+  const target = network === "mainnet" ? "testnet" : "mainnet";
+  return (
+    <div className="flex flex-col gap-4 rounded-card bg-surface p-4 edge">
+      <p className="text-label text-foreground">
+        Rivaly is on <strong>{network}</strong>. Money is {paused ? <strong className="text-no-ink">paused</strong> : "moving"}
+        {paused && pausedSince ? <span className="text-secondary"> since {new Date(pausedSince).toLocaleTimeString()}</span> : null}.
+      </p>
+      <ActionButton
+        label={paused ? "Resume money" : "Pause money"}
+        danger={!paused}
+        action={(reason) => pauseAction({ paused: !paused, reason })}
+      />
+      <div>
+        <p className="mb-2 text-caption text-secondary">Checks for {target}, read live from the chain:</p>
+        <ul className="flex flex-col gap-1">
+          {checks.map((c) => (
+            <li key={c.label} className="text-caption">
+              <span className={c.ok ? "text-money-ink" : "text-no-ink"}>{c.ok ? "✓" : "✗"}</span> {c.label}: <span className="text-secondary">{c.detail}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {blockers.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {blockers.map((b) => (
+            <li key={b} className="text-caption text-no-ink">
+              {b}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ActionButton
+        label={`Switch to ${target}`}
+        danger
+        confirmWord={target.toUpperCase()}
+        action={(reason) => switchAction({ to: target, confirm: target.toUpperCase(), reason })}
+      />
+    </div>
+  );
+}

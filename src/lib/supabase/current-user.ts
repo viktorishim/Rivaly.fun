@@ -1,3 +1,4 @@
+import { syncNetwork } from "@/lib/chain/network";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { chainConfig } from "@/lib/chain/config";
@@ -72,6 +73,7 @@ export const getCurrentProfile = cache(async function getCurrentProfile(): Promi
   const row = data as ProfileRow & { username_is_placeholder: boolean | null; evm_wallet_address: string | null };
   // Everyone's money is on Elysium; only a deployment without its chain
   // settings (a local build) has no wallet to show.
+  await syncNetwork();
   const elysium = chainConfig() !== null;
   return {
     ...mapProfileRow(row),

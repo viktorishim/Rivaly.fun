@@ -98,6 +98,33 @@ contract AttacksTest is Base {
         rooms.refundStake(R, bob.addr);
     }
 
+    /// Emptying your own side just before kick-off would hand you the whole losing pool.
+    function test_stolenRelayer_cannotClearRivalsOffOneSide() public {
+        User memory carol = user("carol", 10_000);
+        doStake(carol, R, 1, 1_000); // the thief's own stake
+        doStake(alice, R, 1, 1_000);
+        doStake(bob, R, 2, 2_000);
+        vm.warp(lockAt - 1);
+        vm.prank(relayer);
+        vm.expectRevert(RivalyRooms.RefundWindowClosed.selector);
+        rooms.refundStake(R, alice.addr);
+        assertEq(rooms.room(R).yesCents, 2_000);
+    }
+
+    /// The mainnet caps, filled from one side: rivals can still join.
+    function test_oneSidedFill_neverLocksRivalsOut() public {
+        vm.prank(owner);
+        rooms.setCaps(RivalyRooms.Caps({minStakeCents: 100, maxStakeCents: 10_000, maxPoolCents: 200_000, maxTotalHeldCents: 2_000_000}));
+        for (uint256 i; i < 10; ++i) doStake(user(string.concat("sybil", vm.toString(i)), 1_000), R, 1, 10_000);
+        User memory more = user("sybil-more", 1_000);
+        Signed memory st = signStake(more, terms(R, 1, 100));
+        vm.prank(relayer);
+        vm.expectRevert(RivalyRooms.PoolCapReached.selector);
+        rooms.stake(st.s, more.addr, st.permit, st.sig);
+        doStake(bob, R, 2, 10_000);
+        assertEq(rooms.room(R).noCents, 10_000);
+    }
+
     function test_stolenRelayer_refundOnlyPaysTheStaker() public {
         doStake(alice, R, 1, 1_000);
         uint256 before = bal(alice.addr);
@@ -154,6 +181,7 @@ contract AttacksTest is Base {
         // Pointing the treasury at itself doesn't touch stakes either.
         vm.prank(owner);
         rooms.setTreasury(owner);
+        vm.prank(owner);
         vm.expectRevert(RivalyRooms.NothingOwed.selector);
         rooms.collectTreasury();
         assertEq(bal(address(rooms)), 2_000 * UNITS);
@@ -163,7 +191,7 @@ contract AttacksTest is Base {
 
     function test_reenteringToken_isStoppedByTheGuard() public {
         ReenteringToken evil = new ReenteringToken();
-        RivalyRooms r = new RivalyRooms(IERC20(address(evil)), permit2, owner, relayer, resolver, treasury, appCaps());
+        RivalyRooms r = new RivalyRooms(IERC20(address(evil)), permit2, owner, relayer, resolver, guardian, treasury, appCaps());
         (address a, uint256 ak) = makeAddrAndKey("evilAlice");
         (address b, uint256 bk) = makeAddrAndKey("evilBob");
         evil.mint(a, 1e9);
@@ -196,7 +224,7 @@ contract AttacksTest is Base {
 
     function test_skimmingToken_stakeRefused() public {
         SkimmingToken skim = new SkimmingToken();
-        RivalyRooms r = new RivalyRooms(IERC20(address(skim)), permit2, owner, relayer, resolver, treasury, appCaps());
+        RivalyRooms r = new RivalyRooms(IERC20(address(skim)), permit2, owner, relayer, resolver, guardian, treasury, appCaps());
         (address a, uint256 ak) = makeAddrAndKey("skimAlice");
         skim.mint(a, 1e9);
         vm.prank(a);
