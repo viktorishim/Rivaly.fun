@@ -191,7 +191,7 @@ export function JoinPanel({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-card bg-surface p-4 edge">
+    <div className="flex flex-col gap-4 md:rounded-card md:bg-surface md:p-4 md:edge">
       <div>
         <p className="text-label font-semibold text-secondary">Take a side</p>
         <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Side">
@@ -201,14 +201,16 @@ export function JoinPanel({
         </div>
       </div>
 
-      <StakeInput valueDollars={stakeDollars} onChange={setStakeDollars} limits={limits} error={problem} side={side} />
-      {pool && !problem && <WinLine side={side} stakeCents={stakeCents} pool={pool} />}
-      <WalletLine
-        needCents={stakeCents}
-        signedIn={Boolean(currentUser)}
-        availableCents={stakeable.availableCents}
-        hasLoaded={stakeable.hasLoaded}
-      />
+      <StakeInput valueDollars={stakeDollars} onChange={setStakeDollars} limits={limits} error={problem} side={side} hint={pool && !problem ? <WinLine side={side} stakeCents={stakeCents} pool={pool} /> : undefined} />
+      {/* One thing at a time: the code first, then the money. */}
+      {!needsCode && (
+        <WalletLine
+          needCents={stakeCents}
+          signedIn={Boolean(currentUser)}
+          availableCents={stakeable.availableCents}
+          hasLoaded={stakeable.hasLoaded}
+        />
+      )}
 
       {error && (
         <p role="alert" className="text-caption text-no-ink">
@@ -220,7 +222,7 @@ export function JoinPanel({
           <Button variant={side} size="cta" onClick={submit}>
             Enter your access code
           </Button>
-          <p className="mt-2 text-center text-caption text-secondary">Rivaly is in private beta. A code unlocks staking, and your pick is kept.</p>
+          <p className="mt-2 text-center text-caption text-secondary">Staking is in private beta. Your pick is kept.</p>
         </div>
       ) : currentUser ? (
         <>
@@ -242,7 +244,7 @@ export function JoinPanel({
           <Button variant={side} size="cta" onClick={submit}>
             Sign in to join
           </Button>
-          {needsCode && <p className="mt-2 text-center text-caption text-secondary">Private beta: you&rsquo;ll need an access code to stake.</p>}
+          {needsCode && <p className="mt-2 text-center text-caption text-secondary">Staking is in private beta, so you&rsquo;ll need an access code.</p>}
         </div>
       )}
     </div>
@@ -263,12 +265,12 @@ function WinLine({
   const win = estimateWin({ stakeCents, side, ...pool });
   const totalBps = pool.feeBps + pool.hostFeeBps;
   if (!win) {
-    return <p className="-mt-1 text-caption text-secondary">Nobody&rsquo;s on the other side yet — if nobody joins it, you get your stake back.</p>;
+    return <>Nobody&rsquo;s on the other side yet. If nobody joins it, you get your stake back.</>;
   }
   return (
-    <p className="-mt-1 text-caption text-secondary">
+    <>
       If {SIDE[side].label} wins right now: <span className="font-semibold tabular-nums text-foreground">{formatMoney(win.payoutCents)}</span>
       {totalBps > 0 && win.feeCents > 0 && <> · after a {pct(totalBps)} fee on winnings ({formatMoney(win.feeCents)})</>}
-    </p>
+    </>
   );
 }

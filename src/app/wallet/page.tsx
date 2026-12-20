@@ -28,7 +28,7 @@ export default async function WalletPage() {
     <main className="mx-auto max-w-4xl px-4 pb-12 pt-4 md:px-6 md:pt-12 lg:max-w-[688px]">
       <WalletActions />
       <BetaNotice from="wallet" className="mt-4">
-        You need an access code before you can stake. Withdrawing never needs one.
+        You need an access code to stake, never to withdraw.
       </BetaNotice>
       {/* The faucet only exists on testnet. */}
       {me.elysium && testMoney && (

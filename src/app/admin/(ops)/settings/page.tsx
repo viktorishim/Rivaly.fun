@@ -1,8 +1,8 @@
 import { atLeast, requireAdmin } from "@/lib/admin/guard";
 import { db, displayName } from "@/lib/admin/data";
 import { PageHeader, Section, Tabs, when } from "@/components/admin/ui";
-import { ActionButton, AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, MoneyTeamForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
-import { BetaCodes, type BetaCodeRow } from "@/components/admin/beta-codes";
+import { ActionButton, AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
+import { PrivateBeta, type BetaCodeRow } from "@/components/admin/beta-codes";
 import { codePath, codeState } from "@/lib/beta/code";
 import { siteUrl } from "@/lib/site";
 import { addAdmin, addMoneyTeam, cancelBetaCode, makeBetaCodes, removeAdmin, removeMoneyTeam, setFeatureFlag, setMoneyPaused, setTeamOnly, switchNetwork, testResultAlert, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
@@ -40,19 +40,19 @@ const TABS = [
 ];
 
 /** The newest 200 access codes, with who used each. */
-async function betaCodes(): Promise<BetaCodeRow[]> {
+async function betaCodes(): Promise<(BetaCodeRow & { usedById: string | null })[]> {
   const { data, error } = await db()
     .from("beta_codes")
-    .select("id, code, note, created_at, expires_at, cancelled_at, used_at, user:profiles!beta_codes_used_by_fkey(username)")
+    .select("id, code, note, created_at, expires_at, cancelled_at, used_at, used_by, user:profiles!beta_codes_used_by_fkey(username)")
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) throw new Error(error.message);
-  type Row = { id: string; code: string; note: string | null; expires_at: string; cancelled_at: string | null; used_at: string | null; user: { username: string } | null };
+  type Row = { id: string; code: string; note: string | null; expires_at: string; cancelled_at: string | null; used_at: string | null; used_by: string | null; user: { username: string } | null };
   const now = new Date().getTime();
   return (data as unknown as Row[]).map((c) => {
     const state = codeState(c, now);
     const at = state === "used" ? c.used_at! : state === "cancelled" ? c.cancelled_at! : c.expires_at;
-    return { id: c.id, code: c.code, link: siteUrl(codePath(c.code)), note: c.note, state, usedBy: c.user?.username ?? null, when: state === "unused" ? `works until ${when(at)}` : when(at) };
+    return { id: c.id, code: c.code, link: siteUrl(codePath(c.code)), note: c.note, state, usedBy: c.user?.username ?? null, usedById: c.used_by, when: state === "unused" ? `Until ${when(at)}` : when(at) };
   });
 }
 
@@ -139,18 +139,27 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       admin.from("money_team").select("user_id, profile:profiles!money_team_user_id_fkey(username)").order("added_at"),
       betaCodes(),
     ]);
-    const members = ((team ?? []) as unknown as { user_id: string; profile: { username: string } | null }[]).map((m) => ({ id: m.user_id, username: m.profile?.username ?? "?" }));
+    const people = ((team ?? []) as unknown as { user_id: string; profile: { username: string } | null }[]).map((m) => {
+      const code = codes.find((c) => c.usedById === m.user_id);
+      return { id: m.user_id, username: m.profile?.username ?? "?", how: code ? `Used ${code.code}, ${code.when}` : "Added by an admin" };
+    });
     return (
       <div>
-        <PageHeader title="Settings" subtitle="Who can stake real money while the beta is private" />
+        <PageHeader title="Settings" subtitle={limited ? "Only people you let in can stake" : "Everyone can stake"} />
         <Tabs tabs={TABS} active={tab} base="/admin/settings" />
         {network !== "mainnet" && (
-          <p className="mb-4 text-label text-secondary">Rivaly is on {network}, so nobody is asked for a code yet. You can make codes now: anyone who enters one is ready for mainnet.</p>
+          <p className="mb-6 text-label text-secondary">Not in effect yet: Rivaly is on {network}. Codes made now work from the day mainnet opens.</p>
         )}
-        <div className="flex flex-col gap-4">
-          <BetaCodes rows={codes} makeAction={makeBetaCodes} cancelAction={cancelBetaCode} />
-          <MoneyTeamForm teamOnly={limited} members={members} setAction={setTeamOnly} addAction={addMoneyTeam} removeAction={removeMoneyTeam} />
-        </div>
+        <PrivateBeta
+          limited={limited}
+          people={people}
+          codes={codes}
+          setLimited={setTeamOnly}
+          addPerson={addMoneyTeam}
+          removePerson={removeMoneyTeam}
+          makeCodes={makeBetaCodes}
+          cancelCode={cancelBetaCode}
+        />
       </div>
     );
   }

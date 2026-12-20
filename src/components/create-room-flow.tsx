@@ -389,9 +389,9 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
       <h1 className="mt-6 text-title-1 font-display text-foreground md:text-display">{STEPS[currentIndex].title}</h1>
 
       {/* Said on the first screen, not after four steps of picking. */}
-      {step !== "bet" && (
+      {step === "match" && (
         <BetaNotice from="create" className="mt-4">
-          You need an access code to open a room. You can enter it now or at the end.
+          You&rsquo;ll need an access code to open a room.
         </BetaNotice>
       )}
 
@@ -457,12 +457,14 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
           <div className="flex flex-col gap-6">
             <RoomPreviewCard match={match} claim={claim} side={side} onSide={setSide} meta={meta} />
             <StakeInput valueDollars={stakeDollars} onChange={setStakeDollars} limits={limits} error={stakeProblem} side={side} />
-            <WalletLine
-              needCents={stakeCents}
-              signedIn={Boolean(currentUser)}
-              availableCents={stakeable.availableCents}
-              hasLoaded={stakeable.hasLoaded}
-            />
+            {!needsCode && (
+              <WalletLine
+                needCents={stakeCents}
+                signedIn={Boolean(currentUser)}
+                availableCents={stakeable.availableCents}
+                hasLoaded={stakeable.hasLoaded}
+              />
+            )}
             {fees.live && fees.hostBps > 0 && <HostEarnLine hostBps={fees.hostBps} />}
           </div>
         )}
@@ -499,25 +501,25 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
                 Enter your access code
               </Button>
             ) : (
-            <StakeButton
-              phase={phase}
-              slow={slow}
-              onClick={submit}
-              onStart={warmUp}
-              disabled={currentUser ? (blocker ? queued : !ready) : Boolean(stakeProblem || limits.error)}
-              color={sideColor}
-              slide={Boolean(currentUser && !blocker && !stakeProblem)}
-            >
-              {currentUser && blocker?.label
-                ? blocker.label
-                : stakeProblem
-                  ? "Throw down →"
-                  : `Throw down ${formatMoney(stakeCents)} on ${side === "yes" ? "YES" : "NO"}`}
-            </StakeButton>
+              <StakeButton
+                phase={phase}
+                slow={slow}
+                onClick={submit}
+                onStart={warmUp}
+                disabled={currentUser ? (blocker ? queued : !ready) : Boolean(stakeProblem || limits.error)}
+                color={sideColor}
+                slide={Boolean(currentUser && !blocker && !stakeProblem)}
+              >
+                {currentUser && blocker?.label
+                  ? blocker.label
+                  : stakeProblem
+                    ? "Throw down →"
+                    : `Throw down ${formatMoney(stakeCents)} on ${side === "yes" ? "YES" : "NO"}`}
+              </StakeButton>
             )}
-            {currentUser && needsCode && <p className="text-center text-caption text-secondary">A code unlocks staking. Your picks are kept.</p>}
+            {currentUser && needsCode && <p className="text-center text-caption text-secondary">Staking is in private beta. Your picks are kept.</p>}
             {!currentUser && (
-              <p className="text-center text-caption text-secondary">One quick sign-in, then your room goes live — your picks are kept.</p>
+              <p className="text-center text-caption text-secondary">{needsCode ? "Staking is in private beta, so you\u2019ll need an access code. Your picks are kept." : "One quick sign-in, then your room goes live. Your picks are kept."}</p>
             )}
             {currentUser && !needsCode && blocker?.hint && <p className="text-center text-caption text-secondary">{blocker.hint}</p>}
           </div>

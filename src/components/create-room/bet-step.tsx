@@ -91,12 +91,15 @@ export function StakeInput({
   limits,
   error,
   side,
+  hint = "Win and you split the whole pool with everyone on your side.",
 }: {
   valueDollars: string;
   onChange: (v: string) => void;
   limits: StakeLimits;
   error: string | null;
   side: EntrySide;
+  /** One line under the amounts: what winning means, as exactly as it's known. */
+  hint?: React.ReactNode;
 }) {
   const inRange = QUICK_STAKES_DOLLARS.filter(
     (n) => n * 100 >= limits.minCents && (limits.maxCents === null || n * 100 <= limits.maxCents),
@@ -133,7 +136,8 @@ export function StakeInput({
         />
         <span className="rounded-tag px-1.5 py-0.5 text-micro font-semibold text-secondary edge-strong">USDC</span>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
+      {/* Always one row: equal widths, however many amounts fit the room. */}
+      <div className="mt-3 flex gap-2">
         {quick.map((n) => {
           const active = Number(valueDollars) === n;
           return (
@@ -141,7 +145,7 @@ export function StakeInput({
               key={n}
               type="button"
               onClick={() => onChange(String(n))}
-              className={`h-10 min-w-14 rounded-control px-3 text-label font-semibold tabular-nums outline -outline-offset-1 transition-[transform,background-color,outline-color,color] duration-100 ease-out active:scale-[0.96] ${
+              className={`h-10 min-w-0 max-w-24 flex-1 rounded-control px-1 text-label font-semibold tabular-nums outline -outline-offset-1 transition-[transform,background-color,outline-color,color] duration-100 ease-out active:scale-[0.96] ${
                 active ? `${accent.tint} ${accent.ink} outline-1 ${accent.ring}` : "bg-surface text-foreground outline-1 outline-line"
               }`}
             >
@@ -154,7 +158,7 @@ export function StakeInput({
         {showError ? (
           <span className="text-no-ink">{error}</span>
         ) : (
-          <span className="text-secondary">Win and you split the whole pool with everyone on your side.</span>
+          <span className="text-secondary">{hint}</span>
         )}
       </p>
     </div>

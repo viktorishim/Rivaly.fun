@@ -41,11 +41,8 @@ export function BetaCodeForm({ initial, onDone, onSignIn }: { initial?: string; 
 
   return (
     <form onSubmit={submit} noValidate>
-      <label htmlFor={id} className="block text-label font-semibold text-foreground">
-        Access code
-      </label>
       <input
-        id={id}
+        aria-label="Access code"
         value={text}
         onChange={(e) => {
           setText(e.target.value.toUpperCase());
@@ -59,15 +56,17 @@ export function BetaCodeForm({ initial, onDone, onSignIn }: { initial?: string; 
         enterKeyHint="go"
         maxLength={300}
         aria-invalid={error ? true : undefined}
-        aria-describedby={`${id}-help`}
-        className={`mt-2 h-14 w-full rounded-control bg-surface-elevated px-4 text-center text-title-3 tabular-nums text-foreground outline outline-[1.5px] -outline-offset-[1.5px] transition-[outline-color] duration-150 ease-out placeholder:text-tertiary ${
+        aria-describedby={error ? `${id}-error` : undefined}
+        className={`h-14 w-full rounded-control bg-surface-elevated px-4 text-center text-title-3 tabular-nums text-foreground outline outline-[1.5px] -outline-offset-[1.5px] transition-[outline-color] duration-150 ease-out placeholder:text-tertiary ${
           error ? "outline-no" : "outline-line-strong focus:outline-foreground"
         }`}
       />
-      <p id={`${id}-help`} role={error ? "alert" : undefined} className={`mt-2 text-caption ${error ? "text-no-ink" : "text-secondary"}`}>
-        {error ?? "It works once and stays with this account."}
-      </p>
-      <Button type="submit" variant="primary" size="cta" className="mt-4" pending={pending} disabled={!text.trim()}>
+      {error && (
+        <p id={`${id}-error`} role="alert" className="mt-2 text-center text-caption text-no-ink">
+          {error}
+        </p>
+      )}
+      <Button type="submit" variant="primary" size="cta" className="mt-3" pending={pending} disabled={!text.trim()}>
         {pending ? "Checking" : "Unlock staking"}
       </Button>
     </form>

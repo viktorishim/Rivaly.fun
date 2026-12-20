@@ -63,8 +63,7 @@ export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => 
         </p>
         {needsCode && realMoney && (
           <p className="rounded-control bg-surface-elevated px-4 py-3 text-caption text-secondary">
-            <span className="font-semibold text-foreground">You don&rsquo;t have an access code yet.</span> You can deposit and withdraw, but you can&rsquo;t stake until
-            you enter one.
+            <span className="font-semibold text-foreground">You&rsquo;ll need an access code to stake.</span> You can withdraw at any time.
           </p>
         )}
 
