@@ -13,6 +13,10 @@ import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/c
 import { holdPayout } from "@/lib/chain/hold-payout";
 import { sendTestAlert } from "@/lib/telegram/result-alert";
 import type { Network } from "@/lib/chain/config";
+import { randomInt } from "node:crypto";
+import { codePath, makeCode } from "@/lib/beta/code";
+import { siteUrl } from "@/lib/site";
+import type { MakeCodesResult } from "@/components/admin/beta-codes";
 
 // Every admin action: the role is re-checked here on the server, a reason
 // is required for anything that affects a person or money, and each one is
@@ -358,6 +362,38 @@ export async function removeMoneyTeam(userId: string): Promise<ActionResult> {
   const { error } = await db().from("money_team").delete().eq("user_id", userId);
   if (error) return fail(error.message);
   await recordAdminAction({ adminId: me.userId, via: me.via, action: "remove_money_team", targetType: "user", targetId: userId, userId });
+  revalidatePath("/admin/settings");
+  return { ok: true };
+}
+
+/** New access codes for the private beta. The codes themselves stay out of the audit log. */
+export async function makeBetaCodes(input: { count: number; days: number; note: string }): Promise<MakeCodesResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return { ok: false, error: me.error };
+  const { count, days } = input;
+  if (!Number.isInteger(count) || count < 1 || count > 50) return { ok: false, error: "Make 1 to 50 codes at a time." };
+  if (!Number.isInteger(days) || days < 1 || days > 30) return { ok: false, error: "Codes can work for 1 to 30 days." };
+  const note = String(input.note ?? "").trim().slice(0, 80) || null;
+  const codes = new Set<string>();
+  while (codes.size < count) codes.add(makeCode((n) => randomInt(n)));
+  const expires = new Date(Date.now() + days * 86_400_000).toISOString();
+  const { error } = await db()
+    .from("beta_codes")
+    .insert([...codes].map((code) => ({ code, note, created_by: me.userId, expires_at: expires })));
+  if (error) return { ok: false, error: error.message };
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: "make_beta_codes", targetType: "setting", targetId: "beta_codes", after: { count, days, note } });
+  revalidatePath("/admin/settings");
+  return { ok: true, codes: [...codes].map((code) => ({ code, link: siteUrl(codePath(code)) })) };
+}
+
+/** Stops a code nobody has used yet. Someone already in is removed from the group instead. */
+export async function cancelBetaCode(id: string): Promise<ActionResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return fail(me.error);
+  const { data, error } = await db().from("beta_codes").update({ cancelled_at: new Date().toISOString() }).eq("id", id).is("used_at", null).is("cancelled_at", null).select("id");
+  if (error) return fail(error.message);
+  if (!data?.length) return fail("That code was just used or is already cancelled. Refresh the page.");
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: "cancel_beta_code", targetType: "setting", targetId: id });
   revalidatePath("/admin/settings");
   return { ok: true };
 }

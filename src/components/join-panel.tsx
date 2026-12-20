@@ -19,6 +19,8 @@ import { estimateWin, pct } from "@/lib/fees";
 import { haptic } from "@/lib/haptics";
 import { SidePill } from "./ui/controls";
 import { Button } from "./ui/button";
+import { useBeta } from "./beta/beta-provider";
+import { openBetaSheet } from "@/lib/beta/sheet-store";
 
 const SIDE = {
   yes: { label: "YES", color: "var(--yes)", ink: "text-yes-ink", ring: "outline-yes" },
@@ -62,6 +64,7 @@ export function JoinPanel({
   const router = useRouter();
   const currentUser = useCurrentUser();
   const stakeable = useStakeable();
+  const { needsCode } = useBeta();
   // Never below the $1 floor, even on rooms made before it existed.
   const limits = { minCents: Math.max(MIN_STAKE_FLOOR_CENTS, minStakeCents), maxCents: maxStakeCents, error: null };
   const suggested = Math.max(minStakeCents, SUGGESTED_STAKE_CENTS);
@@ -106,7 +109,7 @@ export function JoinPanel({
   const [inUse, setInUse] = useState(warmOnOpen);
   const [firstChoice] = useState(`${side}:${stakeDollars}`);
   if (!inUse && `${side}:${stakeDollars}` !== firstChoice) setInUse(true);
-  const canWarm = inUse && Boolean(currentUser) && !blocker && !problem && !short && !pending && !entered;
+  const canWarm = inUse && Boolean(currentUser) && !needsCode && !blocker && !problem && !short && !pending && !entered;
   useEffect(() => {
     if (!canWarm) return;
     const t = window.setTimeout(() => warm({ kind: "join", roomId, side, amountCents: stakeCents }), WARM_SETTLE_MS);
@@ -144,13 +147,17 @@ export function JoinPanel({
 
   // The slide has started on a stake that's ready to go: prepare it now.
   function warmUp() {
-    if (!currentUser || blocker || problem || short || pending) return;
+    if (!currentUser || needsCode || blocker || problem || short || pending) return;
     warm({ kind: "join", roomId, side, amountCents: stakeCents });
   }
 
   function submit() {
     if (!currentUser) {
       openAuthModal({ next: comeBackTo });
+      return;
+    }
+    if (needsCode) {
+      openBetaSheet("room");
       return;
     }
     if (blocker?.busy) {
@@ -178,6 +185,7 @@ export function JoinPanel({
       } else {
         setError(res.error);
         if (res.code === "insufficient_balance") stakeable.refresh();
+        if (res.code === "needs_access_code") openBetaSheet("room");
       }
     })();
   }
@@ -207,7 +215,14 @@ export function JoinPanel({
           {error}
         </p>
       )}
-      {currentUser ? (
+      {currentUser && needsCode ? (
+        <div>
+          <Button variant={side} size="cta" onClick={submit}>
+            Enter your access code
+          </Button>
+          <p className="mt-2 text-center text-caption text-secondary">Rivaly is in private beta. A code unlocks staking, and your pick is kept.</p>
+        </div>
+      ) : currentUser ? (
         <>
           <StakeButton
             phase={phase}
@@ -223,9 +238,12 @@ export function JoinPanel({
           {blocker?.hint && <p className="-mt-2 text-center text-caption text-secondary">{blocker.hint}</p>}
         </>
       ) : (
-        <Button variant={side} size="cta" onClick={submit}>
-          Sign in to join
-        </Button>
+        <div>
+          <Button variant={side} size="cta" onClick={submit}>
+            Sign in to join
+          </Button>
+          {needsCode && <p className="mt-2 text-center text-caption text-secondary">Private beta: you&rsquo;ll need an access code to stake.</p>}
+        </div>
       )}
     </div>
   );

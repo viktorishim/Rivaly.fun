@@ -2,7 +2,10 @@ import { atLeast, requireAdmin } from "@/lib/admin/guard";
 import { db, displayName } from "@/lib/admin/data";
 import { PageHeader, Section, Tabs, when } from "@/components/admin/ui";
 import { ActionButton, AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, MoneyTeamForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
-import { addAdmin, addMoneyTeam, removeAdmin, removeMoneyTeam, setFeatureFlag, setMoneyPaused, setTeamOnly, switchNetwork, testResultAlert, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
+import { BetaCodes, type BetaCodeRow } from "@/components/admin/beta-codes";
+import { codePath, codeState } from "@/lib/beta/code";
+import { siteUrl } from "@/lib/site";
+import { addAdmin, addMoneyTeam, cancelBetaCode, makeBetaCodes, removeAdmin, removeMoneyTeam, setFeatureFlag, setMoneyPaused, setTeamOnly, switchNetwork, testResultAlert, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
 import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
 import { isMoneyFlag, teamOnly } from "@/lib/chain/team";
 import { elysiumWelcomeStatus } from "@/lib/grants/signup-elysium";
@@ -33,7 +36,25 @@ const TABS = [
   { id: "flags", label: "Feature flags" },
   { id: "admins", label: "Admins" },
   { id: "network", label: "Network" },
+  { id: "beta", label: "Private beta" },
 ];
+
+/** The newest 200 access codes, with who used each. */
+async function betaCodes(): Promise<BetaCodeRow[]> {
+  const { data, error } = await db()
+    .from("beta_codes")
+    .select("id, code, note, created_at, expires_at, cancelled_at, used_at, user:profiles!beta_codes_used_by_fkey(username)")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  type Row = { id: string; code: string; note: string | null; expires_at: string; cancelled_at: string | null; used_at: string | null; user: { username: string } | null };
+  const now = new Date().getTime();
+  return (data as unknown as Row[]).map((c) => {
+    const state = codeState(c, now);
+    const at = state === "used" ? c.used_at! : state === "cancelled" ? c.cancelled_at! : c.expires_at;
+    return { id: c.id, code: c.code, link: siteUrl(codePath(c.code)), note: c.note, state, usedBy: c.user?.username ?? null, when: state === "unused" ? `works until ${when(at)}` : when(at) };
+  });
+}
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const me = await requireAdmin();
@@ -65,14 +86,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   if (tab === "network") {
     const network = await syncNetwork(true);
     const target = network === "mainnet" ? "testnet" : "mainnet";
-    const [pause, checks, blockers, limited, { data: team }] = await Promise.all([
+    const [pause, checks, blockers] = await Promise.all([
       moneyPaused(),
       networkChecks(target),
       switchBlockers(),
-      teamOnly(admin),
-      admin.from("money_team").select("user_id, profile:profiles!money_team_user_id_fkey(username)").order("added_at"),
     ]);
-    const members = ((team ?? []) as unknown as { user_id: string; profile: { username: string } | null }[]).map((m) => ({ id: m.user_id, username: m.profile?.username ?? "?" }));
     return (
       <div>
         <PageHeader title="Settings" subtitle="Testnet or mainnet: one switch, slow on purpose" />
@@ -88,7 +106,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             pauseAction={setMoneyPaused}
             switchAction={switchNetwork}
           />
-          <MoneyTeamForm teamOnly={limited} members={members} setAction={setTeamOnly} addAction={addMoneyTeam} removeAction={removeMoneyTeam} />
           <div className="rounded-card bg-surface p-4 edge">
             <p className="mb-3 text-label text-foreground">
               Result alerts <span className="text-secondary">When a real-money room&apos;s result is posted, the private Telegram chat gets the score, the pool and a Hold button.</span>
@@ -102,6 +119,38 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <p className="mt-3 text-caption text-secondary">
           To switch: pause money, wait 2 minutes, let every open room settle, then switch. Money stays paused on the new network until you resume it.
         </p>
+      </div>
+    );
+  }
+
+  if (tab === "beta") {
+    if (!atLeast(me.role, "owner")) {
+      return (
+        <div>
+          <PageHeader title="Settings" />
+          <Tabs tabs={TABS} active={tab} base="/admin/settings" />
+          <p className="text-label text-secondary">Only an owner can decide who stakes while the beta is private.</p>
+        </div>
+      );
+    }
+    const [network, limited, { data: team }, codes] = await Promise.all([
+      syncNetwork(),
+      teamOnly(admin),
+      admin.from("money_team").select("user_id, profile:profiles!money_team_user_id_fkey(username)").order("added_at"),
+      betaCodes(),
+    ]);
+    const members = ((team ?? []) as unknown as { user_id: string; profile: { username: string } | null }[]).map((m) => ({ id: m.user_id, username: m.profile?.username ?? "?" }));
+    return (
+      <div>
+        <PageHeader title="Settings" subtitle="Who can stake real money while the beta is private" />
+        <Tabs tabs={TABS} active={tab} base="/admin/settings" />
+        {network !== "mainnet" && (
+          <p className="mb-4 text-label text-secondary">Rivaly is on {network}, so nobody is asked for a code yet. You can make codes now: anyone who enters one is ready for mainnet.</p>
+        )}
+        <div className="flex flex-col gap-4">
+          <BetaCodes rows={codes} makeAction={makeBetaCodes} cancelAction={cancelBetaCode} />
+          <MoneyTeamForm teamOnly={limited} members={members} setAction={setTeamOnly} addAction={addMoneyTeam} removeAction={removeMoneyTeam} />
+        </div>
       </div>
     );
   }

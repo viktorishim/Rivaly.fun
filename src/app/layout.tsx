@@ -5,6 +5,8 @@ import { Nav } from "@/components/nav";
 import { CurrentUserProvider } from "@/components/current-user-provider";
 import { DynamicProvider } from "@/components/dynamic-provider";
 import { WalletProvider } from "@/lib/wallet/wallet-context";
+import { BetaProvider } from "@/components/beta/beta-provider";
+import { betaAccess } from "@/lib/beta/access";
 import { getCurrentProfile } from "@/lib/supabase/current-user";
 import { AnalyticsTracker } from "@/components/analytics-tracker";
 import { UsernameGate } from "@/components/username-gate";
@@ -92,6 +94,7 @@ const themeInitScript = `(function(){try{if(localStorage.getItem('rivaly-theme')
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The crest map is cached server-side (10 min), so it adds no query to a normal page load.
   const [currentProfile, crests] = await Promise.all([getCurrentProfile(), getCrestMap()]);
+  const beta = await betaAccess(currentProfile?.id ?? null);
 
   return (
     <html
@@ -137,9 +140,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <WalletProvider>
               <AnalyticsTracker />
               <UsernameGate />
-              <CrestProvider map={crests}>
-                <Nav>{children}</Nav>
-              </CrestProvider>
+              <BetaProvider access={beta}>
+                <CrestProvider map={crests}>
+                  <Nav>{children}</Nav>
+                </CrestProvider>
+              </BetaProvider>
             </WalletProvider>
           </DynamicProvider>
         </CurrentUserProvider>

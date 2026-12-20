@@ -563,6 +563,7 @@ export function MoneyTeamForm({
       <p className="text-label text-foreground">
         On mainnet, <strong>{teamOnly ? "only this group" : "everyone"}</strong> can stake. Withdrawals and claims are always open to everyone.
       </p>
+      <p className="-mt-3 text-caption text-secondary">Entering a code adds a person here. You can also add someone without one. Removing a person stops new stakes; their open rooms still pay out.</p>
       <ul className="flex flex-col gap-1">
         {members.length === 0 && <li className="text-caption text-secondary">Nobody is in the group yet.</li>}
         {members.map((m) => (
