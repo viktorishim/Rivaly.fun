@@ -23,6 +23,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { activeNetwork, chainConfig, ENV_PREFIX, type ChainConfig } from "./config.ts";
+import { chainTransport } from "./transport.ts";
 
 if (typeof window !== "undefined") {
   throw new Error("src/lib/chain/server.ts must never be bundled for the browser.");
@@ -56,7 +57,7 @@ export function chainReader(): PublicClient {
   const c = config();
   let r = readers.get(c.chain.id);
   if (!r) {
-    r = createPublicClient({ chain: c.chain, transport: http(c.rpcUrl, { retryCount: 2, timeout: 15_000 }) }) as PublicClient;
+    r = createPublicClient({ chain: c.chain, transport: chainTransport(c) }) as PublicClient;
     readers.set(c.chain.id, r);
   }
   return r;
@@ -115,7 +116,7 @@ export function signerFor(role: Role): WalletClient<HttpTransport, Chain, Privat
   const client = createWalletClient({
     account: account(role),
     chain: c.chain,
-    transport: http(c.rpcUrl, { retryCount: 0, timeout: 20_000 }),
+    transport: chainTransport(c) as HttpTransport,
   });
   walletCache.set(cacheKey, client);
   return client;
