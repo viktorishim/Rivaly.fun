@@ -26,6 +26,7 @@ import { SideStands } from "@/components/room/side-stands";
 import { RoomTakeSide } from "@/components/room/room-take-side";
 import { RoomArenaCta } from "@/components/arena/arena-room-buttons";
 import { settleRoom } from "@/lib/settlement/settle";
+import { isTestRoom } from "@/lib/chain/test-room";
 import { explorerTxUrl, txNetwork } from "@/lib/wallet/constants";
 import { abbreviateClaim, teamIdentity } from "@/lib/team-identity";
 import type { EntrySide } from "@/lib/types";
@@ -81,7 +82,7 @@ export async function generateMetadata({
   const match = room ? await getMatchById(room.matchId) : undefined;
   if (!room || !match) return { title: "Room not found", robots: { index: false } };
   const { title, description } = roomSummary(room, match);
-  return pageMeta({ title, description, path: `/rooms/${room.id}`, noindex: room.visibility !== "public" || Boolean(code) });
+  return pageMeta({ title, description, path: `/rooms/${room.id}`, noindex: room.visibility !== "public" || Boolean(code) || (await isTestRoom(room.id)) });
 }
 
 export default async function RoomPage({
@@ -118,6 +119,7 @@ export default async function RoomPage({
   const creator = await getProfileById(room.creatorId);
   const myEntry = await getMyEntryForRoom(room.id);
   const viewer = await getCurrentProfile();
+  const testRoom = await isTestRoom(room.id);
   // Chat is for the people with money on it: the host and anyone who took a
   // side. Spectators (when the room allows them) read along; otherwise the
   // chat is blurred shut until they stake. The database enforces the same rule.
@@ -190,7 +192,7 @@ export default async function RoomPage({
   ];
   const sharePath = `/rooms/${room.id}${room.visibility === "private" ? `?code=${room.inviteCode}` : ""}`;
   // Your stake as a card to share (public rooms): on the position bar, the win moment and the result.
-  const shareAs = myEntry && viewer && room.visibility === "public" ? { roomId: room.id, username: viewer.username } : undefined;
+  const shareAs = myEntry && viewer && room.visibility === "public" && !testRoom ? { roomId: room.id, username: viewer.username } : undefined;
   // Your stake and what it'd win, live — only while the room is undecided.
   const position: PositionProps | null =
     myEntry && !outcome
@@ -232,7 +234,12 @@ export default async function RoomPage({
 
               <MatchTimeline match={match} initial={timeline} />
             </div>
-            {outcome && (
+            {testRoom && (
+              <p className="rounded-card bg-surface p-4 text-body text-secondary edge">
+                <span className="font-semibold text-foreground">Test money.</span> This room was played on testnet. No real money was won or lost.
+              </p>
+            )}
+            {outcome && !testRoom && (
               <RoomResultReveal
                 roomId={room.id}
                 outcome={outcome}

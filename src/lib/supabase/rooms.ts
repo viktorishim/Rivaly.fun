@@ -34,7 +34,7 @@ export async function getRoomByInviteCode(code: string): Promise<RoomWithTotals 
 export async function realRoomsByCreator(userId: string): Promise<Room[]> {
   const supabase = await createClient();
   const { data } = await supabase
-    .from("rooms")
+    .from("money_rooms")
     .select(ROOM_COLUMNS)
     .eq("creator_id", userId)
     .order("created_at", { ascending: false });

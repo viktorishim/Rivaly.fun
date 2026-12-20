@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { isTestRoom } from "@/lib/chain/test-room";
 import { getRoomById } from "@/lib/supabase/rooms";
 import { getMatchById } from "@/lib/supabase/matches";
 import { cardFonts } from "@/lib/og-fonts";
@@ -45,6 +46,7 @@ export default async function Image({ params }: { params: Promise<{ roomId: stri
     );
   }
 
+  const testRoom = await isTestRoom(room.id);
   const yes = room.yesTotalCents ?? 0;
   const no = room.noTotalCents ?? 0;
   const total = yes + no;
@@ -96,7 +98,7 @@ export default async function Image({ params }: { params: Promise<{ roomId: stri
             <div style={{ display: "flex", color: INK }}>{footer}</div>
             {total > 0 && (
               <div style={{ display: "flex", color: MONEY, fontWeight: 800 }}>
-                {usd(total)} pool · {room.participantCount} {room.participantCount === 1 ? "rival" : "rivals"}
+                {usd(total)} {testRoom ? "test pool" : "pool"} · {room.participantCount} {room.participantCount === 1 ? "rival" : "rivals"}
               </div>
             )}
           </div>

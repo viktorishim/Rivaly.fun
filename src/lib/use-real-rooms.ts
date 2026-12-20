@@ -79,7 +79,7 @@ export function fetchPublicRooms(): Promise<RoomWithMatch[]> {
   return promise;
 }
 
-/** Rooms a profile created, and rooms they entered without creating. */
+/** Rooms a profile created, and rooms they entered without creating. Only the active network's: test rooms never mix with real money. */
 export async function fetchRoomsForProfile(profileId: string): Promise<{ created: RoomWithMatch[]; joined: RoomWithMatch[] }> {
   if (!ROOM_UUID_RE.test(profileId)) return { created: [], joined: [] };
   try {
@@ -91,12 +91,15 @@ export async function fetchRoomsForProfile(profileId: string): Promise<{ created
 
 async function roomsForProfile(profileId: string): Promise<{ created: RoomWithMatch[]; joined: RoomWithMatch[] }> {
   const supabase = createClient();
+  const { data: chainId, error } = await supabase.rpc("active_chain_id");
+  if (error) throw new Error(error.message);
   const [createdRes, joinedRes] = await Promise.all([
-    supabase.from("rooms").select(ROOM_COLUMNS).eq("creator_id", profileId).order("created_at", { ascending: false }),
+    supabase.from("money_rooms").select(ROOM_COLUMNS).eq("creator_id", profileId).order("created_at", { ascending: false }),
     supabase
       .from("entries")
       .select(`room:rooms!inner(${ROOM_COLUMNS})`)
       .eq("user_id", profileId)
+      .eq("room.chain_id", chainId)
       .neq("room.creator_id", profileId),
   ]);
   const joinedRows = ((joinedRes.data ?? []) as unknown as { room: RoomRow | null }[]).flatMap((r) => (r.room ? [r.room] : []));
@@ -112,7 +115,7 @@ export async function fetchRoomsByIds(ids: string[]): Promise<RoomWithMatch[]> {
   const real = ids.filter((id) => ROOM_UUID_RE.test(id));
   if (real.length === 0) return [];
   try {
-    const { data } = await createClient().from("rooms").select(ROOM_COLUMNS).in("id", real);
+    const { data } = await createClient().from("money_rooms").select(ROOM_COLUMNS).in("id", real);
     const items = await withMatches((data ?? []) as RoomRow[]);
     return real.flatMap((id) => items.filter((i) => i.room.id === id));
   } catch {

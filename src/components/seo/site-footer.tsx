@@ -177,7 +177,7 @@ async function footerDataUncached(): Promise<{ rooms: { id: string; call: string
   try {
     const db = createClient(url, key, { auth: { persistSession: false } });
     const [{ data: latest }, { data: openRooms }] = await Promise.all([
-      db.from("rooms").select("id, prediction, match_id").eq("visibility", "public").order("created_at", { ascending: false }).limit(12),
+      db.from("money_rooms").select("id, prediction, match_id").eq("visibility", "public").order("created_at", { ascending: false }).limit(12),
       db.from("rooms").select("match_id").eq("visibility", "public").in("status", ["open", "live"]).limit(500),
     ]);
     const list = (latest ?? []) as { id: string; prediction: string; match_id: string }[];

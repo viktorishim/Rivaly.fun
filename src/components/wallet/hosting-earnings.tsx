@@ -46,12 +46,14 @@ export function HostingEarnings() {
   const load = useCallback(async () => {
     if (!me) return;
     const supabase = createClient();
+    const { data: chainId } = await supabase.rpc("active_chain_id");
     const [{ data: bal }, { data: fees }, { data: rooms }] = await Promise.all([
       supabase.rpc("my_host_balance"),
       supabase
         .from("room_fees")
-        .select("room_id, cents, created_at, room:rooms(prediction), claim:fee_claims(status, payout_tx_signature)")
+        .select("room_id, cents, created_at, room:rooms!inner(prediction), claim:fee_claims(status, payout_tx_signature)")
         .eq("kind", "host")
+        .eq("room.chain_id", chainId ?? 0)
         .order("created_at", { ascending: false })
         .limit(50),
       supabase

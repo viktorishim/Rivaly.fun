@@ -188,7 +188,7 @@ export async function fetchPost(id: string, viewerId: string | null): Promise<Po
   };
   const [match, room, reactions] = await Promise.all([
     r.match_id ? supabase.from("matches").select("id, home_team, away_team, competition, sport_id, status, home_score, away_score, kickoff_at").eq("id", r.match_id).maybeSingle() : null,
-    r.room_id ? supabase.from("rooms").select("id, prediction, status, pool_total_cents, yes_total_cents, no_total_cents, participant_count, resolved_outcome, match_id, settled_at").eq("id", r.room_id).maybeSingle() : null,
+    r.room_id ? supabase.from("money_rooms").select("id, prediction, status, pool_total_cents, yes_total_cents, no_total_cents, participant_count, resolved_outcome, match_id, settled_at").eq("id", r.room_id).maybeSingle() : null,
     supabase.from("arena_reactions").select("emoji, user_id").eq("target_kind", "post").eq("target_id", r.id),
   ]);
   const m = match?.data as Record<string, unknown> | null | undefined;
@@ -279,7 +279,7 @@ export async function fetchMatchRooms(matchIds: string[]): Promise<Record<string
   const missing = [...new Set(matchIds)].filter((id) => !roomsCache.has(id));
   if (missing.length > 0) {
     const { data } = await createClient()
-      .from("rooms")
+      .from("money_rooms")
       .select("id, prediction, status, resolved_outcome, pool_total_cents, participant_count, match_id, market_side_definition")
       .eq("visibility", "public")
       .in("match_id", missing)

@@ -32,7 +32,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const db = createClient(url, key, { auth: { persistSession: false } });
 
   const [rooms, profiles, posts] = await Promise.all([
-    db.from("rooms").select("id, created_at, settled_at").eq("visibility", "public").order("created_at", { ascending: false }).limit(LIMIT),
+    db.from("money_rooms").select("id, created_at, settled_at").eq("visibility", "public").order("created_at", { ascending: false }).limit(LIMIT),
     db.from("profiles").select("username, created_at").not("username", "is", null).order("created_at", { ascending: false }).limit(LIMIT),
     db.from("posts").select("id, created_at").is("parent_id", null).order("created_at", { ascending: false }).limit(LIMIT),
   ]);

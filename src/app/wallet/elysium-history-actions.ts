@@ -48,6 +48,8 @@ export async function elysiumWalletHistory(): Promise<ElysiumHistoryRow[]> {
     .from("wallet_transactions")
     .select("id, type, amount_micros, counterparty_address, tx_signature, created_at")
     .eq("user_id", user.id)
+    // Test moves stay out of a real-money history.
+    .eq("chain_id", cfg.chain.id)
     .like("tx_signature", "0x%")
     .order("created_at", { ascending: false })
     .limit(200);
