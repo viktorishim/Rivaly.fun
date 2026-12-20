@@ -10,6 +10,7 @@ import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/c
 import { isMoneyFlag, teamOnly } from "@/lib/chain/team";
 import { elysiumWelcomeStatus } from "@/lib/grants/signup-elysium";
 import { chainConfig } from "@/lib/chain/config";
+import { roomsWithMatches } from "@/lib/settlement/room-match";
 
 // The controls: fees (owner), limits, feature flags (real switches the app
 // enforces), and who can use this area. Every change asks for a reason and
@@ -38,6 +39,20 @@ const TABS = [
   { id: "network", label: "Network" },
   { id: "beta", label: "Private beta" },
 ];
+
+const dollars = (cents: number | null | undefined): string => (cents ? String(cents / 100) : "");
+
+/** Rooms that still hold a switch back, soonest match first. */
+async function openRooms(): Promise<{ id: string; title: string; detail: string }[]> {
+  const rooms = await roomsWithMatches(db(), { statuses: ["open", "live"] });
+  return rooms
+    .sort((a, b) => (a.match?.kickoff_at ?? "").localeCompare(b.match?.kickoff_at ?? ""))
+    .map((r) => ({
+      id: r.id,
+      title: r.prediction,
+      detail: [r.match && `${r.match.home_team} v ${r.match.away_team}, ${when(r.match.kickoff_at)}`, `${r.people} in`, r.resolvedOutcome && "paying out now"].filter(Boolean).join(" · "),
+    }));
+}
 
 /** The newest 200 access codes, with who used each. */
 async function betaCodes(): Promise<(BetaCodeRow & { usedById: string | null })[]> {
@@ -86,10 +101,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   if (tab === "network") {
     const network = await syncNetwork(true);
     const target = network === "mainnet" ? "testnet" : "mainnet";
-    const [pause, checks, blockers] = await Promise.all([
+    const [pause, checks, blockers, rooms] = await Promise.all([
       moneyPaused(),
       networkChecks(target),
-      switchBlockers(),
+      switchBlockers(target),
+      openRooms(),
     ]);
     return (
       <div>
@@ -103,6 +119,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             pausedSince={pause.since}
             checks={checks}
             blockers={blockers}
+            openRooms={rooms}
             pauseAction={setMoneyPaused}
             switchAction={switchNetwork}
           />
@@ -117,7 +134,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <p className="text-label text-secondary">Rivaly is on {network}. Only an owner can pause money or switch networks.</p>
         )}
         <p className="mt-3 text-caption text-secondary">
-          To switch: pause money, wait 2 minutes, let every open room settle, then switch. Money stays paused on the new network until you resume it.
+          To switch: pause money, wait 2 minutes, let every open room settle or refund it, then switch. Money stays paused on the new network until you resume it.
         </p>
       </div>
     );
@@ -197,7 +214,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     elysiumOn ? elysiumWelcomeStatus().catch(() => null) : Promise.resolve(null),
     elysiumOn ? faucetSentToday() : Promise.resolve(null),
   ]);
-  const { data: s } = await admin.from("platform_settings").select("fees_enabled, rivaly_fee_bps, host_fee_bps, fee_wallet, max_stake_cents, signup_grant_enabled, signup_grant_cents, signup_grant_daily_cap_cents, faucet_enabled, faucet_cents, faucet_cooldown_hours, faucet_daily_cap_cents, updated_at").eq("id", true).maybeSingle();
+  const { data: s } = await admin.from("platform_settings").select("fees_enabled, rivaly_fee_bps, host_fee_bps, fee_wallet, max_stake_cents, max_open_cents_per_user, signup_grant_enabled, signup_grant_cents, signup_grant_daily_cap_cents, faucet_enabled, faucet_cents, faucet_cooldown_hours, faucet_daily_cap_cents, updated_at").eq("id", true).maybeSingle();
   return (
     <div>
       <PageHeader title="Settings" subtitle={s?.updated_at ? `Last changed ${when(s.updated_at)}` : undefined} />
@@ -217,7 +234,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </Section>
         <Section title="Limits">
           {atLeast(me.role, "admin") ? (
-            <LimitsForm initialDollars={s?.max_stake_cents ? String(s.max_stake_cents / 100) : ""} action={updateLimits} />
+            <LimitsForm initial={{ stake: dollars(s?.max_stake_cents), open: dollars(s?.max_open_cents_per_user) }} action={updateLimits} />
           ) : (
             <p className="rounded-card bg-surface p-4 text-label edge">Largest stake: {s?.max_stake_cents ? `$${s.max_stake_cents / 100}` : "no cap"}.</p>
           )}

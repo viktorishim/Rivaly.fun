@@ -16,6 +16,7 @@ import {
 } from "viem";
 import { rivalyRoomsAbi, testUsdcAbi } from "./abi.ts";
 import { centsToUnits, PERMIT2_ADDRESS, UNITS_PER_CENT, type ChainConfig } from "./config.ts";
+import { positionAbi } from "./reads.ts";
 import {
   SIDE_NO,
   SIDE_YES,
@@ -212,7 +213,7 @@ const STATUSES: PositionStatus[] = ["none", "active", "refunded", "paid"];
 export async function readPosition(reader: PublicClient, cfg: ChainConfig, roomUuid: string, staker: Address) {
   const p = await reader.readContract({
     address: cfg.rooms,
-    abi: rivalyRoomsAbi,
+    abi: positionAbi,
     functionName: "position",
     args: [chainRoomId(roomUuid), staker],
   });

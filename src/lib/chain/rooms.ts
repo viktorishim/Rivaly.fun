@@ -20,6 +20,7 @@ import { encodeFunctionData, keccak256, toHex, type Address, type Hex, type Publ
 import { rivalyRoomsAbi } from "./abi.ts";
 import type { ChainConfig } from "./config.ts";
 import { settleJob, type QueueDeps, type TxRow } from "./queue.ts";
+import { readHeld, readResultsPaused } from "./reads.ts";
 import { chainRoomId } from "./stakes.ts";
 
 export type ChainOutcome = "yes" | "no" | "void";
@@ -142,7 +143,7 @@ export async function payRoomOnChain(
   // 1. The result, once.
   if (room.outcome === null) {
     const expired = nowSeconds >= room.expiresAt;
-    if (!expired && (await reader.readContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName: "resultsPaused" }))) {
+    if (!expired && (await readResultsPaused(reader, cfg.rooms))) {
       return { state: "waiting", outcome: null, payableAt: null, detail: "results paused" };
     }
     const job =
@@ -172,7 +173,7 @@ export async function payRoomOnChain(
   // owner has corrected it (theirs is the last word), and only inside the first 30 minutes, when a hold
   // is allowed. The caller raises the alarm from `mismatch`.
   if (outcome !== decided && !room.corrected && !room.expiryVoid && !room.settled && nowSeconds < room.resolvedAt + 30 * 60) {
-    const held = await reader.readContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName: "isHeld", args: [id] });
+    const held = await readHeld(reader, cfg.rooms, id);
     if (!held && deps.signers.guardian) {
       await settleJob(
         deps,

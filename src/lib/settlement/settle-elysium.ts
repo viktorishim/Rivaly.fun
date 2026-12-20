@@ -20,6 +20,7 @@ import { roleConfigured } from "../chain/server.ts";
 import { elysiumReady, queueDeps } from "../chain/stake-flow.ts";
 import { sendResultAlert } from "../telegram/result-alert.ts";
 import { planSettlement } from "./payouts.ts";
+import { roomsWithMatches } from "./room-match.ts";
 
 type Admin = ReturnType<typeof createAdminClient>;
 type State = "paying" | "settled" | "refunded";
@@ -47,11 +48,11 @@ async function alertTeam(admin: Admin, roomId: string, r: { outcome: "yes" | "no
   await sendResultAlert(
     admin,
     async () => {
-      const { data: room } = await admin.from("rooms").select("prediction, match:matches(home_team, away_team, home_score, away_score)").eq("id", roomId).maybeSingle();
-      const m = (room?.match ?? null) as unknown as { home_team: string; away_team: string; home_score: number | null; away_score: number | null } | null;
+      const [room] = await roomsWithMatches(admin, { id: roomId });
+      const m = room?.match ?? null;
       return {
         roomId,
-        prediction: (room as { prediction?: string } | null)?.prediction ?? "Room",
+        prediction: room?.prediction ?? "Room",
         match: m ? { home: m.home_team, away: m.away_team, homeScore: m.home_score, awayScore: m.away_score } : null,
         ...r,
       };

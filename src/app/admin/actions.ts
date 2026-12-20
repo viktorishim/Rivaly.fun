@@ -7,6 +7,7 @@ import { recordAdminAction } from "@/lib/admin/audit";
 import { db, eventContext, loadEvents } from "@/lib/admin/data";
 import { describeEvent, type EventLine } from "@/lib/admin/events";
 import { settleRoom } from "@/lib/settlement/settle";
+import { roomsWithMatches } from "@/lib/settlement/room-match";
 import { collectElysiumTreasury } from "@/lib/chain/fees";
 import { isMoneyFlag, teamOnly } from "@/lib/chain/team";
 import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
@@ -214,11 +215,11 @@ export interface RoomFacts {
 export async function roomFacts(roomId: string): Promise<RoomFacts | null> {
   const me = await adminForAction("moderator");
   if ("error" in me || !/^[0-9a-f-]{36}$/.test(roomId)) return null;
-  const { data } = await db().from("rooms").select("prediction, match:matches(home_team, away_team, home_score, away_score, status)").eq("id", roomId).maybeSingle();
-  if (!data) return null;
-  const m = data.match as unknown as { home_team: string; away_team: string; home_score: number | null; away_score: number | null; status: string } | null;
+  const [room] = await roomsWithMatches(db(), { id: roomId }).catch(() => []);
+  if (!room) return null;
+  const m = room.match;
   return {
-    prediction: data.prediction as string,
+    prediction: room.prediction,
     match: m ? `${m.home_team} v ${m.away_team}` : null,
     score: m && m.home_score !== null && m.away_score !== null ? `${m.home_score}–${m.away_score} (${m.status.replaceAll("_", " ")})` : null,
   };
@@ -303,13 +304,7 @@ export async function switchNetwork(input: { to: Network; confirm: string; reaso
   if (input.confirm.trim().toUpperCase() !== input.to.toUpperCase()) return fail(`Type ${input.to.toUpperCase()} to confirm.`);
   const from = await syncNetwork(true);
   if (from === input.to) return fail(`Already on ${input.to}.`);
-  const blockers = await switchBlockers();
-  if (input.to === "mainnet") {
-    const { data: s } = await db().from("platform_settings").select("faucet_enabled, signup_grant_enabled").eq("id", true).maybeSingle();
-    const row = s as { faucet_enabled?: boolean; signup_grant_enabled?: boolean } | null;
-    if (row?.faucet_enabled) blockers.push("Turn the faucet off: it hands out test money.");
-    if (row?.signup_grant_enabled) blockers.push("Turn the sign-up grant off: on mainnet it would give away real money.");
-  }
+  const blockers = await switchBlockers(input.to);
   const failing = (await networkChecks(input.to)).filter((c) => !c.ok);
   for (const c of failing) blockers.push(`${c.label}: ${c.detail}`);
   if (blockers.length) return fail(blockers.join(" "));
@@ -398,19 +393,21 @@ export async function cancelBetaCode(id: string): Promise<ActionResult> {
   return { ok: true };
 }
 
-export async function updateLimits(input: { maxStakeDollars: string; reason: string }): Promise<ActionResult> {
+const limitCents = (dollars: string): number | null => (dollars.trim() === "" ? null : Math.round(Number(dollars) * 100));
+
+export async function updateLimits(input: { maxStakeDollars: string; maxOpenDollars: string; reason: string }): Promise<ActionResult> {
   const me = await adminForAction("admin");
   if ("error" in me) return fail(me.error);
   if (needReason(input.reason)) return fail("Add a reason.");
-  const raw = input.maxStakeDollars.trim();
-  const cents = raw === "" ? null : Math.round(Number(raw) * 100);
-  if (cents !== null && (!Number.isFinite(cents) || cents <= 0)) return fail("Enter an amount, or leave it empty for no cap.");
-  const { data: before } = await db().from("platform_settings").select("max_stake_cents").eq("id", true).maybeSingle();
-  const { error } = await db().from("platform_settings").update({ max_stake_cents: cents, updated_at: new Date().toISOString() }).eq("id", true);
+  const after = { max_stake_cents: limitCents(input.maxStakeDollars), max_open_cents_per_user: limitCents(input.maxOpenDollars) };
+  if (Object.values(after).some((c) => c !== null && (!Number.isSafeInteger(c) || c <= 0))) return fail("Enter an amount, or leave it empty for no limit.");
+  if (after.max_open_cents_per_user === null && (await syncNetwork(true)) !== "testnet") return fail("On mainnet, each person needs a limit.");
+  const { data: before } = await db().from("platform_settings").select("max_stake_cents, max_open_cents_per_user").eq("id", true).maybeSingle();
+  const { error } = await db().from("platform_settings").update({ ...after, updated_at: new Date().toISOString() }).eq("id", true);
   if (error) return fail(error.message);
-  await recordAdminAction({ adminId: me.userId, via: me.via, action: "update_limits", targetType: "setting", targetId: "max_stake_cents", reason: input.reason, before, after: { max_stake_cents: cents } });
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: "update_limits", targetType: "setting", targetId: "limits", reason: input.reason, before, after });
   revalidatePath("/admin/settings");
-  return { ok: true, message: cents === null ? "No platform stake cap." : `Stakes capped at $${(cents / 100).toFixed(2)}.` };
+  return { ok: true, message: "Limits saved." };
 }
 
 export async function updateSignupGrant(input: { enabled: boolean; dollars: string; dailyCapDollars: string; reason: string }): Promise<ActionResult> {

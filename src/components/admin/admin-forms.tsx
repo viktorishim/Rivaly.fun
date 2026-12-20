@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import type { ActionResult } from "@/app/admin/actions";
 
 // Admin action controls. Anything that affects a person or money asks for
@@ -210,15 +211,20 @@ export function FeesForm({
   );
 }
 
-export function LimitsForm({ initialDollars, action }: { initialDollars: string; action: (v: { maxStakeDollars: string; reason: string }) => Promise<ActionResult> }) {
-  const [max, setMax] = useState(initialDollars);
+export function LimitsForm({ initial, action }: { initial: { stake: string; open: string }; action: (v: { maxStakeDollars: string; maxOpenDollars: string; reason: string }) => Promise<ActionResult> }) {
+  const [max, setMax] = useState(initial.stake);
+  const [open, setOpen] = useState(initial.open);
   return (
     <div className="flex flex-col gap-3 rounded-card bg-surface p-4 edge">
       <label className="text-caption text-secondary">
-        Largest single stake, in dollars (empty = no cap)
+        Largest single stake, in dollars (empty = no limit)
         <input value={max} onChange={(e) => setMax(e.target.value)} className={`${input} mt-1`} inputMode="decimal" />
       </label>
-      <ActionButton label="Save limit" action={(reason) => action({ maxStakeDollars: max, reason })} />
+      <label className="text-caption text-secondary">
+        Most one person can have staked at once, in dollars
+        <input value={open} onChange={(e) => setOpen(e.target.value)} className={`${input} mt-1`} inputMode="decimal" />
+      </label>
+      <ActionButton label="Save limits" action={(reason) => action({ maxStakeDollars: max, maxOpenDollars: open, reason })} />
     </div>
   );
 }
@@ -489,6 +495,7 @@ export function NetworkForm({
   pausedSince,
   checks,
   blockers,
+  openRooms,
   pauseAction,
   switchAction,
 }: {
@@ -497,6 +504,7 @@ export function NetworkForm({
   pausedSince: string | null;
   checks: { label: string; ok: boolean; detail: string }[];
   blockers: string[];
+  openRooms: { id: string; title: string; detail: string }[];
   pauseAction: (v: { paused: boolean; reason: string }) => Promise<ActionResult>;
   switchAction: (v: { to: "testnet" | "mainnet"; confirm: string; reason: string }) => Promise<ActionResult>;
 }) {
@@ -530,6 +538,21 @@ export function NetworkForm({
             </li>
           ))}
         </ul>
+      )}
+      {openRooms.length > 0 && (
+        <div>
+          <p className="mb-2 text-caption text-secondary">Rooms still open. To refund one now, open it and press “Void &amp; refund everyone”:</p>
+          <ul className="flex flex-col gap-1">
+            {openRooms.map((r) => (
+              <li key={r.id} className="text-caption">
+                <Link href={`/admin/rooms/${r.id}`} className="text-foreground underline underline-offset-2">
+                  {r.title}
+                </Link>{" "}
+                <span className="text-secondary">{r.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <ActionButton
         label={`Switch to ${target}`}

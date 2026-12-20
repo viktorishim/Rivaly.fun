@@ -18,10 +18,11 @@
 //   4. Flip, with a reason, in admin_audit. Money stays paused until the owner
 //      turns it back on, after looking at the new network in Admin.
 
-import { createPublicClient, getAddress, http, type Address, type Hex } from "viem";
+import { createPublicClient, getAddress, http, type Address, type Hex, type PublicClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { rivalyRoomsAbi } from "./abi.ts";
+import { readResultsPaused } from "./reads.ts";
 import { stakeBlockedFor } from "./team.ts";
 import { alertsConfigured } from "../telegram/result-alert.ts";
 import { ENV_PREFIX, NETWORK_CHAIN, activeNetwork, networkConfig, historyFromBlock, setActiveNetwork, type Network } from "./config.ts";
@@ -116,6 +117,7 @@ export async function networkChecks(network: Network): Promise<Check[]> {
   }
   if (!cfg || !relayer || !resolver) return checks;
 
+  const mainnet = network === "mainnet";
   const reader = createPublicClient({ chain: cfg.chain, transport: http(cfg.rpcUrl, { retryCount: 1, timeout: 10_000 }) });
   try {
     const chainId = await reader.getChainId();
@@ -126,16 +128,18 @@ export async function networkChecks(network: Network): Promise<Check[]> {
       read<Address>("owner"),
       read<Address>("relayer"),
       read<Address>("resolver"),
-      read<Address>("guardian"),
+      mainnet ? read<Address>("guardian") : null,
       read<readonly [bigint, bigint, bigint, bigint]>("caps"),
       read<boolean>("stakesPaused"),
-      read<boolean>("resultsPaused"),
+      readResultsPaused(reader as PublicClient, cfg.rooms),
     ]);
     add("Server keys match the contract", getAddress(onRelayer) === relayer && getAddress(onResolver) === resolver, `contract relayer ${onRelayer}, resolver ${onResolver}`);
-    const ownerCode = await reader.getCode({ address: owner });
-    add("Owned by a Safe", Boolean(ownerCode && ownerCode !== "0x"), `owner ${owner}${ownerCode && ownerCode !== "0x" ? "" : " is a plain key, not a Safe"}`);
-    add("Guardian set", getAddress(guardian) !== relayer && getAddress(guardian) !== resolver, `guardian ${guardian}`);
-    if (network === "mainnet") {
+    // Real money needs a Safe, a guardian and low limits. Testnet's first
+    // contract has none of them, and going back to it must stay possible.
+    if (guardian !== null) {
+      const ownerCode = await reader.getCode({ address: owner });
+      add("Owned by a Safe", Boolean(ownerCode && ownerCode !== "0x"), `owner ${owner}${ownerCode && ownerCode !== "0x" ? "" : " is a plain key, not a Safe"}`);
+      add("Guardian set", getAddress(guardian) !== relayer && getAddress(guardian) !== resolver, `guardian ${guardian}`);
       const can = guard !== null && getAddress(guardian) === guard;
       add("Payouts can be held", can, can ? "the server has the contract's guardian key" : `${ENV_PREFIX[network]}GUARDIAN_KEY must be the contract's guardian key`);
       const [, maxStake, maxPool, maxTotal] = caps;
@@ -146,7 +150,7 @@ export async function networkChecks(network: Network): Promise<Check[]> {
     if (network === "mainnet") {
       const { data: s } = await createAdminClient().from("platform_settings").select("*").eq("id", true).maybeSingle();
       const perPerson = (s as { max_open_cents_per_user?: number | null } | null)?.max_open_cents_per_user ?? null;
-      add("Per-person limit", perPerson !== null && perPerson > 0, perPerson ? `$${perPerson / 100} open at once per person` : "set max_open_cents_per_user so nobody can fill the total cap alone");
+      add("Per-person limit", perPerson !== null && perPerson > 0, perPerson ? `$${perPerson / 100} open at once per person` : "set it in Fees & limits, so nobody can fill the total limit alone");
     }
     add("Contract running", !stakesPaused && !resultsPaused, stakesPaused || resultsPaused ? "stakes or results are paused on the contract" : "stakes and results open");
     const gas = await Promise.all([relayer, resolver, ...(network === "mainnet" && guard ? [guard] : [])].map((a) => reader.getBalance({ address: a })));
@@ -158,8 +162,8 @@ export async function networkChecks(network: Network): Promise<Check[]> {
   return checks;
 }
 
-/** What still blocks a switch on the database side (empty when nothing does). */
-export async function switchBlockers(): Promise<string[]> {
+/** What still blocks a switch to `to` on the database side (empty when nothing does). */
+export async function switchBlockers(to: Network): Promise<string[]> {
   const db = createAdminClient();
   const out: string[] = [];
   const pause = await moneyPaused();
@@ -175,11 +179,18 @@ export async function switchBlockers(): Promise<string[]> {
     count(db.from("signup_grants").select("user_id", { count: "exact", head: true }).not("status", "in", "(confirmed,failed)")),
     count(db.from("faucet_claims").select("id", { count: "exact", head: true }).not("status", "in", "(confirmed,failed)")),
   ]);
-  if (rooms) out.push(`${rooms} room(s) still open or live: let them settle.`);
+  if (rooms) out.push(`${rooms} room(s) still open or live: let them settle, or refund them.`);
   if (txs) out.push(`${txs} transaction(s) still being sent.`);
   if (intents) out.push(`${intents} stake(s) being signed right now.`);
   if (claims) out.push(`${claims} host or Rivaly claim(s) still being paid.`);
   if (grants) out.push(`${grants} sign-up grant(s) still being sent.`);
   if (faucet) out.push(`${faucet} faucet claim(s) still being sent.`);
+  if (to === "mainnet") {
+    const { data, error } = await db.from("platform_settings").select("faucet_enabled, signup_grant_enabled").eq("id", true).maybeSingle();
+    const s = data as { faucet_enabled?: boolean; signup_grant_enabled?: boolean } | null;
+    if (error || !s) out.push("The settings can't be read. Try again.");
+    if (s?.faucet_enabled) out.push("Turn the faucet off: it hands out test money.");
+    if (s?.signup_grant_enabled) out.push("Turn the sign-up grant off: on mainnet it would give away real money.");
+  }
   return out;
 }

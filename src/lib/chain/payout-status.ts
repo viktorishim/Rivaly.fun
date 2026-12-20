@@ -3,6 +3,7 @@
 
 import type { Address, PublicClient } from "viem";
 import { rivalyRoomsAbi } from "./abi.ts";
+import { readHeld } from "./reads.ts";
 import { chainRoomId } from "./stakes.ts";
 
 const OUTCOMES = [null, "yes", "no", "void"] as const;
@@ -26,7 +27,7 @@ export async function payoutStatus(reader: PublicClient, rooms: Address, roomUui
   const at = { address: rooms, abi: rivalyRoomsAbi, args: [id] } as const;
   const [room, held, payableAt] = await Promise.all([
     reader.readContract({ ...at, functionName: "room" }),
-    reader.readContract({ ...at, functionName: "isHeld" }),
+    readHeld(reader, rooms, id),
     reader.readContract({ ...at, functionName: "payableAt" }),
   ]);
   if (room.lockAt === 0) return null;
