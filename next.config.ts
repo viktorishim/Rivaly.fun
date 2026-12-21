@@ -49,7 +49,7 @@ const nextConfig: NextConfig = {
       },
       // The landing page's pictures, clips and fonts: kept a week by browsers, so a second visit loads nothing.
       { source: "/landing/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=2592000" }] },
-      ...["/wallet", "/faucet", "/notifications", "/wishlist", "/rooms/create", "/beta", "/login", "/signup", "/invite", "/kit", "/auth/:path*", "/admin/:path*"].map((source) => ({
+      ...["/wallet", "/faucet", "/notifications", "/wishlist", "/rooms/create", "/login", "/signup", "/invite", "/kit", "/auth/:path*", "/admin/:path*"].map((source) => ({
         source,
         headers: noindex,
       })),

@@ -563,3 +563,64 @@ export function NetworkForm({
     </div>
   );
 }
+
+/** Who can stake while mainnet opens: a chosen group first, then everyone. */
+export function MoneyTeamForm({
+  teamOnly,
+  members,
+  setAction,
+  addAction,
+  removeAction,
+}: {
+  teamOnly: boolean;
+  members: { id: string; username: string }[];
+  setAction: (v: { on: boolean; confirm: string; reason: string }) => Promise<ActionResult>;
+  addAction: (username: string) => Promise<ActionResult>;
+  removeAction: (userId: string) => Promise<ActionResult>;
+}) {
+  const [username, setUsername] = useState("");
+  const [result, setResult] = useState<ActionResult | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex flex-col gap-4 rounded-card bg-surface p-4 edge">
+      <p className="text-label text-foreground">
+        On mainnet, <strong>{teamOnly ? "only this group" : "everyone"}</strong> can stake. Withdrawals and claims are always open to everyone.
+      </p>
+      <ul className="flex flex-col gap-1">
+        {members.length === 0 && <li className="text-caption text-secondary">Nobody is in the group yet.</li>}
+        {members.map((m) => (
+          <li key={m.id} className="flex items-center justify-between text-caption">
+            <span>@{m.username}</span>
+            <SmallAction label="remove" action={() => removeAction(m.id)} />
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-caption text-secondary">
+          Username
+          <input value={username} onChange={(e) => setUsername(e.target.value)} className={`${input} mt-1 w-48`} placeholder="@username" />
+        </label>
+        <button
+          type="button"
+          disabled={!username.trim() || pending}
+          onClick={() =>
+            start(async () => {
+              const r = await addAction(username);
+              setResult(r);
+              if (r.ok) setUsername("");
+            })
+          }
+          className={btn()}
+        >
+          Add
+        </button>
+        <Result r={result} />
+      </div>
+      {teamOnly ? (
+        <ActionButton key="open" label="Open to everyone" danger confirmWord="EVERYONE" action={(reason) => setAction({ on: false, confirm: "EVERYONE", reason })} />
+      ) : (
+        <ActionButton key="limit" label="Limit to the group" action={(reason) => setAction({ on: true, confirm: "", reason })} />
+      )}
+    </div>
+  );
+}

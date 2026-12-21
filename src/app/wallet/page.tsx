@@ -3,7 +3,6 @@ import { WalletActions } from "@/components/wallet-actions";
 import { WalletHistory } from "@/components/wallet/wallet-history";
 import { HostingEarnings } from "@/components/wallet/hosting-earnings";
 import { WalletSignedOut } from "@/components/wallet/wallet-signed-out";
-import { BetaNotice } from "@/components/beta/beta-notice";
 import { getCurrentProfile } from "@/lib/supabase/current-user";
 import { syncNetwork } from "@/lib/chain/network";
 
@@ -27,9 +26,6 @@ export default async function WalletPage() {
   return (
     <main className="mx-auto max-w-4xl px-4 pb-12 pt-4 md:px-6 md:pt-12 lg:max-w-[688px]">
       <WalletActions />
-      <BetaNotice from="wallet" className="mt-4">
-        You need an access code to stake, never to withdraw.
-      </BetaNotice>
       {/* The faucet only exists on testnet. */}
       {me.elysium && testMoney && (
         <Link href="/faucet" className="press-row mt-4 flex items-center justify-between rounded-card bg-surface px-4 py-3 edge">

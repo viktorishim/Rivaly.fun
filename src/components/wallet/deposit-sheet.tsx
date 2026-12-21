@@ -5,7 +5,6 @@ import { BottomSheet } from "@/components/bottom-sheet";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { notifyWalletTransactionsChanged } from "@/lib/wallet/use-wallet-transactions";
 import { AddressQr } from "./address-qr";
-import { useBeta } from "../beta/beta-provider";
 
 // While this sheet is open the user is actively mid-deposit, so it's worth
 // paying for a read every few seconds — that's what makes "it shows up the
@@ -21,7 +20,6 @@ const POLL_MS = 6000;
 // already covers "fund from a wallet you're already holding."
 export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { balanceAddress: address, usdcBalance, hasLoaded, realMoney, refresh } = useWallet();
-  const { needsCode } = useBeta();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -61,11 +59,6 @@ export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => 
             ? "Checking your wallet…"
             : `Send ${realMoney ? "USDC on the Elysium network" : "test USDC on the Elysium testnet"} to your Rivaly wallet address. It shows up here a few seconds after it confirms.`}
         </p>
-        {needsCode && realMoney && (
-          <p className="rounded-control bg-surface-elevated px-4 py-3 text-caption text-secondary">
-            <span className="font-semibold text-foreground">You&rsquo;ll need an access code to stake.</span> You can withdraw at any time.
-          </p>
-        )}
 
         {address && realMoney === null ? null : address ? (
           <>

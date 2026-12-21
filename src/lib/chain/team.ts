@@ -1,5 +1,5 @@
-// Server-only. Who may stake while mainnet is open to a chosen group: the team
-// and everyone who entered an access code (Admin → Settings → Private beta). Only new stakes are limited: withdrawals,
+// Server-only. Who may stake while mainnet is open to a chosen group
+// (Admin → Settings → Network). Only new stakes are limited: withdrawals,
 // claims and payouts never are, because that money is already someone's.
 // Anything that can't be read counts as "not yet".
 
@@ -12,7 +12,7 @@ type Db = Pick<SupabaseClient, "from">;
 export const MONEY_FLAGS = ["money_paused", "money_team_only"] as const;
 export const isMoneyFlag = (key: string): boolean => (MONEY_FLAGS as readonly string[]).includes(key);
 
-export const NOT_IN_TEAM = "Rivaly is in private beta. Enter an access code to stake.";
+export const NOT_IN_TEAM = "Real-money rooms are open to a small group first. We'll announce when everyone can join.";
 const TRY_AGAIN = "Payments are unavailable for a moment. Try again soon.";
 
 /** Whether staking on mainnet is limited to the group. A missing row counts as limited. */

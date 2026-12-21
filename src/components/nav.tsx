@@ -11,7 +11,6 @@ import { Avatar } from "./avatar";
 import { TopBarIcons } from "./top-bar-icons";
 import { MobileMoreMenu } from "./mobile-more-menu";
 import { HowItWorksHost } from "./how-it-works";
-import { BetaSheet } from "./beta/beta-sheet";
 import { Sidebar } from "./sidebar";
 import { DesktopHeader } from "./desktop-header";
 import { MobileSearchOverlay } from "./mobile-search-overlay";
@@ -152,7 +151,6 @@ export function Nav({ children }: { children: ReactNode }) {
       <MobileSearchOverlay />
       <QuickDepositSheet />
       <HowItWorksHost />
-      <BetaSheet />
       <StreakTracker />
       <AppPreloader />
       <ArenaComposerHost />
@@ -187,7 +185,7 @@ export function Nav({ children }: { children: ReactNode }) {
           profiles (product decision, 2026-09-30: it sat over the stats and the
           wallet's Deposit/Withdraw) or the company and legal pages, which
           are for reading. */}
-      {!pathname.startsWith("/rooms/") && pathname !== "/arena" && !pathname.startsWith("/profile") && pathname !== "/roadmap" && pathname !== "/token" && pathname !== "/beta" && !COMPANY_TABS.some((t) => t.href === pathname) && (
+      {!pathname.startsWith("/rooms/") && pathname !== "/arena" && !pathname.startsWith("/profile") && pathname !== "/roadmap" && pathname !== "/token" && !COMPANY_TABS.some((t) => t.href === pathname) && (
         <Link
           href="/rooms/create"
           prefetch

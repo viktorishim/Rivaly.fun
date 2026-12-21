@@ -22,8 +22,7 @@ import {
 } from "@/lib/chain/stake-flow";
 import { StakeError, type RoomTerms } from "@/lib/chain/stakes";
 import type { Hex } from "viem";
-import { moneyBlocked, stakeBlocked } from "@/lib/chain/network";
-import { NOT_IN_TEAM } from "@/lib/chain/team";
+import { moneyBlocked, stakeBlocked, syncNetwork } from "@/lib/chain/network";
 
 // Every stake is a gasless stake into RivalyRooms on Elysium, signed by the
 // user's own embedded wallet, in two steps:
@@ -59,8 +58,8 @@ export type StakeRequest =
   | { kind: "create"; room: CreateRoomInput }
   | { kind: "join"; roomId: string; side: EntrySide; amountCents: number };
 
-// `code` lets the UI fix what it can in place — sign in, add USDC, enter an access code.
-export type MoneyErrorCode = "not_signed_in" | "insufficient_balance" | "no_wallet" | "needs_access_code";
+// `code` lets the UI fix what it can in place — sign in, add USDC.
+export type MoneyErrorCode = "not_signed_in" | "insufficient_balance" | "no_wallet";
 type Fail = { ok: false; error: string; code?: MoneyErrorCode };
 
 // The stake's terms (`draft`, bigints as "123n" strings), which the browser
@@ -78,8 +77,6 @@ const MAX_OPEN_ROOMS_PER_HOST = 20;
 
 // Leave time to read the wallet's confirm screen before kickoff locks stakes.
 const KICKOFF_BUFFER_MS = 60_000;
-
-const notYetFail = (error: string): Fail => ({ ok: false, error, ...(error === NOT_IN_TEAM ? { code: "needs_access_code" as const } : {}) });
 
 const isCents = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n);
 
@@ -128,7 +125,7 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
   timer?.mark("auth");
   if (!user) return { ok: false, error: "Sign in to continue.", code: "not_signed_in" };
   const notYet = await stakeBlocked(user.id);
-  if (notYet) return notYetFail(notYet);
+  if (notYet) return { ok: false, error: notYet };
 
   const { data: profile } = await supabase.from("profiles").select("evm_wallet_address").eq("id", user.id).maybeSingle();
   timer?.mark("profile");
@@ -358,7 +355,7 @@ export async function submitElysiumStake(
     return { ok: false, error: "Sign in to continue.", code: "not_signed_in" };
   }
   const notYet = await stakeBlocked(user.id);
-  if (notYet) return notYetFail(notYet);
+  if (notYet) return { ok: false, error: notYet };
   if (!HEX_SIG.test(signatures?.stake ?? "") || (signatures.usdcPermit != null && !HEX_SIG.test(signatures.usdcPermit))) {
     return { ok: false, error: "Your wallet's signature didn't match — try again." };
   }

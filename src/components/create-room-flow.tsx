@@ -31,9 +31,6 @@ import { HostEarnLine } from "./create-room/host-earn-line";
 import { LeagueMark } from "@/components/league-mark";
 import { siteUrl } from "@/lib/site";
 import { haptic } from "@/lib/haptics";
-import { useBeta } from "./beta/beta-provider";
-import { BetaNotice } from "./beta/beta-notice";
-import { openBetaSheet } from "@/lib/beta/sheet-store";
 
 // How far ahead Create Room lists matches. Three weeks, so an international
 // break never leaves the Premier League off the list (a week wasn't enough:
@@ -114,7 +111,6 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
   const router = useRouter();
   const currentUser = useCurrentUser();
   const stakeable = useStakeable();
-  const { needsCode } = useBeta();
   const { matches, isLoading } = useRealMatches();
 
   const [matchId, setMatchId] = useState<string | null>(initialMatchId ?? null);
@@ -214,7 +210,7 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
 
   // The exact stake the slide would send (null when it isn't ready to send).
   function createRequest(): StakeRequest | null {
-    if (!currentUser || needsCode || blocker || !ready || !match || !pick || pending) return null;
+    if (!currentUser || blocker || !ready || !match || !pick || pending) return null;
     return {
       kind: "create",
       room: {
@@ -255,10 +251,6 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
       openAuthModal({ next: `/rooms/create?resume=1${vs ? `&vs=${vs}` : ""}` });
       return;
     }
-    if (needsCode) {
-      openBetaSheet("create");
-      return;
-    }
     if (blocker?.busy) {
       setQueued(true);
       return;
@@ -294,7 +286,6 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
         setError(res.error);
         track("stake_failed", { kind: "create", code: res.code ?? "error" });
         if (res.code === "insufficient_balance") stakeable.refresh();
-        if (res.code === "needs_access_code") openBetaSheet("create");
       }
     })();
   }
@@ -312,8 +303,7 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
     autoSubmit.current = false;
     // Deferred a tick: submit() sets state, which mustn't happen synchronously
     // inside the effect. The wallet's confirm screen opens right after.
-    // Without access yet, stop on the stake step: its button asks for the code.
-    if (ready && !needsCode) window.setTimeout(submit, 0);
+    if (ready) window.setTimeout(submit, 0);
   });
 
   const meta = [
@@ -388,13 +378,6 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
       )}
       <h1 className="mt-6 text-title-1 font-display text-foreground md:text-display">{STEPS[currentIndex].title}</h1>
 
-      {/* Said on the first screen, not after four steps of picking. */}
-      {step === "match" && (
-        <BetaNotice from="create" className="mt-4">
-          You&rsquo;ll need an access code to open a room.
-        </BetaNotice>
-      )}
-
       {/* The stake step's preview card already carries the match. */}
       {(step === "pick" || step === "room") && match && (
         <div className="mt-4 overflow-hidden rounded-card edge">
@@ -457,14 +440,12 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
           <div className="flex flex-col gap-6">
             <RoomPreviewCard match={match} claim={claim} side={side} onSide={setSide} meta={meta} />
             <StakeInput valueDollars={stakeDollars} onChange={setStakeDollars} limits={limits} error={stakeProblem} side={side} />
-            {!needsCode && (
-              <WalletLine
-                needCents={stakeCents}
-                signedIn={Boolean(currentUser)}
-                availableCents={stakeable.availableCents}
-                hasLoaded={stakeable.hasLoaded}
-              />
-            )}
+            <WalletLine
+              needCents={stakeCents}
+              signedIn={Boolean(currentUser)}
+              availableCents={stakeable.availableCents}
+              hasLoaded={stakeable.hasLoaded}
+            />
             {fees.live && fees.hostBps > 0 && <HostEarnLine hostBps={fees.hostBps} />}
           </div>
         )}
@@ -496,32 +477,25 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
                 {error}
               </p>
             )}
-            {currentUser && needsCode ? (
-              <Button variant="primary" size="cta" onClick={submit}>
-                Enter your access code
-              </Button>
-            ) : (
-              <StakeButton
-                phase={phase}
-                slow={slow}
-                onClick={submit}
-                onStart={warmUp}
-                disabled={currentUser ? (blocker ? queued : !ready) : Boolean(stakeProblem || limits.error)}
-                color={sideColor}
-                slide={Boolean(currentUser && !blocker && !stakeProblem)}
-              >
-                {currentUser && blocker?.label
-                  ? blocker.label
-                  : stakeProblem
-                    ? "Throw down →"
-                    : `Throw down ${formatMoney(stakeCents)} on ${side === "yes" ? "YES" : "NO"}`}
-              </StakeButton>
-            )}
-            {currentUser && needsCode && <p className="text-center text-caption text-secondary">Staking is in private beta. Your picks are kept.</p>}
+            <StakeButton
+              phase={phase}
+              slow={slow}
+              onClick={submit}
+              onStart={warmUp}
+              disabled={currentUser ? (blocker ? queued : !ready) : Boolean(stakeProblem || limits.error)}
+              color={sideColor}
+              slide={Boolean(currentUser && !blocker && !stakeProblem)}
+            >
+              {currentUser && blocker?.label
+                ? blocker.label
+                : stakeProblem
+                  ? "Throw down →"
+                  : `Throw down ${formatMoney(stakeCents)} on ${side === "yes" ? "YES" : "NO"}`}
+            </StakeButton>
             {!currentUser && (
-              <p className="text-center text-caption text-secondary">{needsCode ? "Staking is in private beta, so you\u2019ll need an access code. Your picks are kept." : "One quick sign-in, then your room goes live. Your picks are kept."}</p>
+              <p className="text-center text-caption text-secondary">One quick sign-in, then your room goes live — your picks are kept.</p>
             )}
-            {currentUser && !needsCode && blocker?.hint && <p className="text-center text-caption text-secondary">{blocker.hint}</p>}
+            {currentUser && blocker?.hint && <p className="text-center text-caption text-secondary">{blocker.hint}</p>}
           </div>
         </StickyBar>
       )}

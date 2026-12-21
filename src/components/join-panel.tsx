@@ -19,8 +19,6 @@ import { estimateWin, pct } from "@/lib/fees";
 import { haptic } from "@/lib/haptics";
 import { SidePill } from "./ui/controls";
 import { Button } from "./ui/button";
-import { useBeta } from "./beta/beta-provider";
-import { openBetaSheet } from "@/lib/beta/sheet-store";
 
 const SIDE = {
   yes: { label: "YES", color: "var(--yes)", ink: "text-yes-ink", ring: "outline-yes" },
@@ -64,7 +62,6 @@ export function JoinPanel({
   const router = useRouter();
   const currentUser = useCurrentUser();
   const stakeable = useStakeable();
-  const { needsCode } = useBeta();
   // Never below the $1 floor, even on rooms made before it existed.
   const limits = { minCents: Math.max(MIN_STAKE_FLOOR_CENTS, minStakeCents), maxCents: maxStakeCents, error: null };
   const suggested = Math.max(minStakeCents, SUGGESTED_STAKE_CENTS);
@@ -109,7 +106,7 @@ export function JoinPanel({
   const [inUse, setInUse] = useState(warmOnOpen);
   const [firstChoice] = useState(`${side}:${stakeDollars}`);
   if (!inUse && `${side}:${stakeDollars}` !== firstChoice) setInUse(true);
-  const canWarm = inUse && Boolean(currentUser) && !needsCode && !blocker && !problem && !short && !pending && !entered;
+  const canWarm = inUse && Boolean(currentUser) && !blocker && !problem && !short && !pending && !entered;
   useEffect(() => {
     if (!canWarm) return;
     const t = window.setTimeout(() => warm({ kind: "join", roomId, side, amountCents: stakeCents }), WARM_SETTLE_MS);
@@ -147,17 +144,13 @@ export function JoinPanel({
 
   // The slide has started on a stake that's ready to go: prepare it now.
   function warmUp() {
-    if (!currentUser || needsCode || blocker || problem || short || pending) return;
+    if (!currentUser || blocker || problem || short || pending) return;
     warm({ kind: "join", roomId, side, amountCents: stakeCents });
   }
 
   function submit() {
     if (!currentUser) {
       openAuthModal({ next: comeBackTo });
-      return;
-    }
-    if (needsCode) {
-      openBetaSheet("room");
       return;
     }
     if (blocker?.busy) {
@@ -185,13 +178,12 @@ export function JoinPanel({
       } else {
         setError(res.error);
         if (res.code === "insufficient_balance") stakeable.refresh();
-        if (res.code === "needs_access_code") openBetaSheet("room");
       }
     })();
   }
 
   return (
-    <div className="flex flex-col gap-4 md:rounded-card md:bg-surface md:p-4 md:edge">
+    <div className="flex flex-col gap-4 rounded-card bg-surface p-4 edge">
       <div>
         <p className="text-label font-semibold text-secondary">Take a side</p>
         <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Side">
@@ -201,30 +193,21 @@ export function JoinPanel({
         </div>
       </div>
 
-      <StakeInput valueDollars={stakeDollars} onChange={setStakeDollars} limits={limits} error={problem} side={side} hint={pool && !problem ? <WinLine side={side} stakeCents={stakeCents} pool={pool} /> : undefined} />
-      {/* One thing at a time: the code first, then the money. */}
-      {!needsCode && (
-        <WalletLine
-          needCents={stakeCents}
-          signedIn={Boolean(currentUser)}
-          availableCents={stakeable.availableCents}
-          hasLoaded={stakeable.hasLoaded}
-        />
-      )}
+      <StakeInput valueDollars={stakeDollars} onChange={setStakeDollars} limits={limits} error={problem} side={side} />
+      {pool && !problem && <WinLine side={side} stakeCents={stakeCents} pool={pool} />}
+      <WalletLine
+        needCents={stakeCents}
+        signedIn={Boolean(currentUser)}
+        availableCents={stakeable.availableCents}
+        hasLoaded={stakeable.hasLoaded}
+      />
 
       {error && (
         <p role="alert" className="text-caption text-no-ink">
           {error}
         </p>
       )}
-      {currentUser && needsCode ? (
-        <div>
-          <Button variant={side} size="cta" onClick={submit}>
-            Enter your access code
-          </Button>
-          <p className="mt-2 text-center text-caption text-secondary">Staking is in private beta. Your pick is kept.</p>
-        </div>
-      ) : currentUser ? (
+      {currentUser ? (
         <>
           <StakeButton
             phase={phase}
@@ -240,12 +223,9 @@ export function JoinPanel({
           {blocker?.hint && <p className="-mt-2 text-center text-caption text-secondary">{blocker.hint}</p>}
         </>
       ) : (
-        <div>
-          <Button variant={side} size="cta" onClick={submit}>
-            Sign in to join
-          </Button>
-          {needsCode && <p className="mt-2 text-center text-caption text-secondary">Staking is in private beta, so you&rsquo;ll need an access code.</p>}
-        </div>
+        <Button variant={side} size="cta" onClick={submit}>
+          Sign in to join
+        </Button>
       )}
     </div>
   );
@@ -265,12 +245,12 @@ function WinLine({
   const win = estimateWin({ stakeCents, side, ...pool });
   const totalBps = pool.feeBps + pool.hostFeeBps;
   if (!win) {
-    return <>Nobody&rsquo;s on the other side yet. If nobody joins it, you get your stake back.</>;
+    return <p className="-mt-1 text-caption text-secondary">Nobody&rsquo;s on the other side yet — if nobody joins it, you get your stake back.</p>;
   }
   return (
-    <>
+    <p className="-mt-1 text-caption text-secondary">
       If {SIDE[side].label} wins right now: <span className="font-semibold tabular-nums text-foreground">{formatMoney(win.payoutCents)}</span>
       {totalBps > 0 && win.feeCents > 0 && <> · after a {pct(totalBps)} fee on winnings ({formatMoney(win.feeCents)})</>}
-    </>
+    </p>
   );
 }
