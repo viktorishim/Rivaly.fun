@@ -12,6 +12,7 @@ import { LiveBadge } from "../live-badge";
 import { TeamCrest } from "../team-crest";
 import { RivalCharacter } from "../rival-character";
 import { Stadium } from "./stadium";
+import { TestTag } from "./test-tag";
 import { useRoomRace } from "@/lib/room-energy";
 import { RoomShareButton } from "./room-share-button";
 import { hasInAppHistory } from "../app-preloader";
@@ -41,6 +42,7 @@ export function RoomStage({
   creator,
   sharePath,
   outcome = null,
+  testRoom = false,
   children,
 }: {
   roomId: string;
@@ -49,6 +51,8 @@ export function RoomStage({
   creator: { displayName: string; username: string; avatarUrl: string | null } | null;
   sharePath: string;
   outcome?: "yes" | "no" | "void" | null;
+  /** Played with test money, before real money: shows a small tag. */
+  testRoom?: boolean;
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -222,12 +226,17 @@ export function RoomStage({
         {/* The call */}
         <div className="mt-3">
           <h1 className="text-title-2 font-display font-extrabold text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.9)] md:text-title-1">{claim}</h1>
-          {creator && (
-            <Link href={`/profile/${creator.username}`} className="mt-2 inline-flex items-center gap-2 text-label text-white/85 transition-colors hover:text-white">
-              <RivalCharacter name={creator.username} imageUrl={creator.avatarUrl} size={22} />
-              Called by <span className="font-semibold text-white">@{creator.username}</span>
-            </Link>
-          )}
+          <div className="mt-2 flex items-center justify-between gap-3">
+            {creator && (
+              <Link href={`/profile/${creator.username}`} className="inline-flex min-w-0 items-center gap-2 text-label text-white/85 transition-colors hover:text-white">
+                <RivalCharacter name={creator.username} imageUrl={creator.avatarUrl} size={22} />
+                <span className="truncate">
+                  Called by <span className="font-semibold text-white">@{creator.username}</span>
+                </span>
+              </Link>
+            )}
+            {testRoom && <TestTag />}
+          </div>
         </div>
 
         {children}

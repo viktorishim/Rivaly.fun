@@ -230,15 +230,11 @@ export default async function RoomPage({
                 creator={creator ? { displayName: creator.displayName, username: creator.username, avatarUrl: creator.avatarUrl } : null}
                 sharePath={sharePath}
                 outcome={outcome}
+                testRoom={testRoom}
               />
 
               <MatchTimeline match={match} initial={timeline} />
             </div>
-            {testRoom && (
-              <p className="rounded-card bg-surface p-4 text-body text-secondary edge">
-                <span className="font-semibold text-foreground">Test money.</span> This room was played on testnet. No real money was won or lost.
-              </p>
-            )}
             {outcome && !testRoom && (
               <RoomResultReveal
                 roomId={room.id}
