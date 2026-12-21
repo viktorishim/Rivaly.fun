@@ -9,7 +9,7 @@
 export type ReplyFlags = { officialCa: string; mainnetLive: boolean };
 
 export const TOKEN_DATE = "18 December";
-export const MAINNET_DATE = "23 December";
+export const MAINNET_DATE = "24 December";
 
 const LINKS = `Website: rivaly.fun
 How it works: rivaly.fun/docs
