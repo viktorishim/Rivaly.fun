@@ -116,7 +116,6 @@ body.live .field .home{fill:var(--home-lit)} body.live .field .away{fill:var(--a
 .btn{display:flex;align-items:center;justify-content:center;width:100%;max-width:360px;height:56px;border-radius:999px;background:var(--chalk);color:var(--ink);font-size:var(--t-b);font-weight:600;letter-spacing:-.01em;text-decoration:none;transition:transform .16s var(--ease),background-color .16s linear}
 .btn:active{transform:scale(.97)}
 .link{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;color:var(--chalk);font-size:var(--t-s);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px;text-decoration-color:rgb(244 244 240/.4)}
-.first{max-width:320px;margin-top:18px;font-size:var(--t-s);line-height:1.47;font-weight:500;color:var(--dim);text-wrap:balance}
 .foot{display:flex;justify-content:center;gap:22px;margin-top:auto;padding-top:28px}
 .foot a{display:inline-flex;align-items:center;min-height:44px;color:var(--dim);font-size:var(--t-x);font-weight:500;text-decoration:none}
 a:focus-visible{outline:2px solid var(--chalk);outline-offset:3px;border-radius:999px}
@@ -157,7 +156,6 @@ body.strike .copy,body.strike .body{animation:rise .8s var(--ease) both 1.2s}
   .pitch{--F:clamp(260px,22vw,320px)}
   .say{max-width:520px}
   .btn{width:auto;padding:0 32px}
-  .first{max-width:520px}
 }
 
 /* ── phones: fewer things, more room ──────────────────────────────────── */
@@ -181,7 +179,6 @@ body.strike .copy,body.strike .body{animation:rise .8s var(--ease) both 1.2s}
   .field .marks{opacity:.6}
   .body{margin-top:calc(var(--F) + 2px)}
   .go{margin-top:20px}
-  .first{margin-top:22px}
 }
 
 @media (prefers-reduced-motion:reduce){
