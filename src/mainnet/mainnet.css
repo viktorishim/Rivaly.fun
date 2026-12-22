@@ -91,7 +91,8 @@ h1{margin-top:12px;max-width:320px;font-size:var(--t-h1);line-height:1.08;font-w
 /* the pitchside boards, scrolling slowly like the real ones */
 .boards{position:absolute;inset:auto 0 0;z-index:2;height:22px;overflow:hidden;background:#03061a;border-top:1px solid #222c66;display:flex;align-items:center}
 .boards p{display:flex;white-space:nowrap;animation:boards 60s linear infinite}
-.boards span{padding-right:48px;font-size:11px;font-weight:700;font-stretch:112%;letter-spacing:.08em;text-transform:uppercase;color:#e9edff;opacity:.82}
+.boards span{font-size:11px;font-weight:700;font-stretch:112%;letter-spacing:.08em;text-transform:uppercase;color:#e9edff;opacity:.82}
+.boards span::after{content:"\00a0\00b7\00a0"}
 @keyframes boards{to{transform:translateX(-50%)}}
 
 /* ── the pitch ───────────────────────────────────────────────────────── */
@@ -151,7 +152,7 @@ body.strike .copy,body.strike .body{animation:rise .8s var(--ease) both 1.2s}
   .c1{width:190px;left:15%;top:70px} .c2{width:130px;right:20%;top:26px}
   .board{margin-top:26px;padding-bottom:20px} .screen{border-radius:14px} .leg{height:22px;width:8px}
   .stands{height:clamp(56px,9.5vh,112px)}
-  .boards{height:30px} .boards span{font-size:13px;padding-right:72px}
+  .boards{height:30px} .boards span{font-size:13px}
   .crowd{bottom:30px}
   .pitch{--F:clamp(108px,17vh,220px)}
   .go{margin-top:18px}
