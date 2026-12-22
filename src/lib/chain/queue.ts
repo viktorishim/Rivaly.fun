@@ -109,6 +109,7 @@ const STUCK_AFTER_MS = 45_000;
 const MAX_PREFLIGHT_ATTEMPTS = 5;
 /** Replacement must beat the old fees; nodes require at least +10%. */
 const BUMP_PERCENT = BigInt(125);
+const FEE_CEILING_TIMES = BigInt(10);
 const HUNDRED = BigInt(100);
 const GAS_HEADROOM_PERCENT = BigInt(125);
 
@@ -418,6 +419,12 @@ async function checkSent(deps: QueueDeps, row: TxRow) {
       maxPriorityFeePerGas: bump(row.max_priority_fee_per_gas, current.maxPriorityFeePerGas),
     };
     if (fee.maxPriorityFeePerGas > fee.maxFeePerGas) fee.maxFeePerGas = fee.maxPriorityFeePerGas;
+    // A ceiling: ten times today's fee. Past it, something other than the
+    // price is holding the transaction, and raising it again only burns gas.
+    if (fee.maxFeePerGas > current.maxFeePerGas * FEE_CEILING_TIMES) {
+      if (row.last_error !== "fee ceiling reached") await deps.store.update(row.id, row.updated_at, { last_error: "fee ceiling reached", updated_at: nowIso(deps) });
+      return;
+    }
     const gas = BigInt(row.gas_limit ?? "21000");
     const { serialized, hash } = await signAndHash(deps, row, row.nonce!, gas, fee);
     const saved = await deps.store.update(row.id, row.updated_at, {
