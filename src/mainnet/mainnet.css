@@ -142,19 +142,21 @@ body.strike .copy,body.strike .body{animation:rise .8s var(--ease) both 1.2s}
   .say{max-width:420px}
 }
 @media (min-width:900px){
-  :root{--t-h1:clamp(52px,4.6vw,64px);--t-b:19px;--t-s:16px;--t-x:14px;--mw:clamp(200px,16vw,250px);--mi:2.5%;--p:clamp(8px,.78vw,11px)}
+  :root{--t-h1:clamp(44px,min(4.6vw,7.2vh),64px);--t-b:19px;--t-s:16px;--t-x:14px;--mw:clamp(200px,16vw,250px);--mi:2.5%;--p:clamp(6px,min(.62vw,.96vh),10px)}
   .bar{height:76px;padding:20px 40px 0 44px}
   .brand svg{height:34px} .pill{height:44px;padding:0 22px}
-  .sky{padding-top:120px}
+  .sky{padding-top:clamp(70px,9.5vh,112px)}
   h1{max-width:none;white-space:nowrap}
-  .when{margin-top:16px}
+  .when{margin-top:12px}
   .c1{width:190px;left:15%;top:70px} .c2{width:130px;right:20%;top:26px}
-  .board{margin-top:34px;padding-bottom:28px} .screen{border-radius:14px} .leg{height:34px;width:10px}
-  .stands{height:clamp(110px,10vw,150px)}
+  .board{margin-top:26px;padding-bottom:20px} .screen{border-radius:14px} .leg{height:22px;width:8px}
+  .stands{height:clamp(56px,9.5vh,112px)}
   .boards{height:30px} .boards span{font-size:13px;padding-right:72px}
   .crowd{bottom:30px}
-  .pitch{--F:clamp(260px,22vw,320px)}
-  .say{max-width:520px}
+  .pitch{--F:clamp(108px,17vh,220px)}
+  .go{margin-top:18px}
+  .say{max-width:none;white-space:nowrap}
+  .foot{padding-top:10px}
   .btn{width:auto;padding:0 32px}
 }
 
