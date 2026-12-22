@@ -289,6 +289,27 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
   return { userId: user.id, wallet: evmWallet, ...result };
 }
 
+/**
+ * The open-stake limit counted again once this stake's intent is saved, now
+ * with every stake the user has prepared or sent but not yet recorded. Several
+ * stakes started at once each passed the first check alone; this one sees
+ * them all, so together they can't go over. Null when within the limit.
+ */
+async function overOpenLimit(userId: string): Promise<string | null> {
+  const admin = createAdminClient();
+  const { data: settings } = await admin.from("platform_settings").select("max_open_cents_per_user").eq("id", true).maybeSingle();
+  const limit = (settings as { max_open_cents_per_user?: number | null } | null)?.max_open_cents_per_user ?? null;
+  if (limit === null) return null;
+  const recent = new Date(Date.now() - 15 * 60_000).toISOString();
+  const [{ data: open }, { data: pending }] = await Promise.all([
+    admin.rpc("open_stake_cents", { p_user: userId }),
+    admin.from("stake_intents").select("amount_cents").eq("user_id", userId).gt("created_at", recent).or(`status.eq.submitted,and(status.eq.prepared,expires_at.gt.${new Date().toISOString()})`),
+  ]);
+  const inFlight = ((pending ?? []) as { amount_cents: number }[]).reduce((sum, r) => sum + Number(r.amount_cents), 0);
+  if (Number(open ?? 0) + inFlight <= limit) return null;
+  return `You can have up to $${(limit / 100).toFixed(0)} in open rooms at once. This stake would go over it.`;
+}
+
 /** Step 1: validate and build the exact stake terms for the user's wallet to sign. */
 export async function prepareStake(req: StakeRequest): Promise<PrepareResult> {
   // Measures each step (server log only); changes nothing about the stake.
@@ -326,11 +347,29 @@ export async function prepareStake(req: StakeRequest): Promise<PrepareResult> {
   timer.mark("save");
   timer.done(!error, { kind: req.kind });
   if (error) return { ok: false, error: "Couldn't start the stake — try again." };
+  const over = await overOpenLimit(v.userId);
+  if (over) {
+    await createAdminClient().from("stake_intents").update({ status: "failed", error: "open_limit" }).eq("id", intentId);
+    return { ok: false, error: over };
+  }
   return { ok: true, intentId, chain: "elysium", draft: draft.draftJson };
 }
 
 // 65 bytes for a normal wallet; longer for a smart wallet (ERC-1271), which the chain checks.
 const HEX_SIG = /^0x(?:[0-9a-fA-F]{2}){65,4096}$/;
+
+/** Whether the intent's match is still before kick-off, by the buffer. */
+async function stakesStillOpen(admin: ReturnType<typeof createAdminClient>, payload: { p_match_id?: string; p_room?: string } | null): Promise<boolean> {
+  let matchId = payload?.p_match_id ?? null;
+  if (!matchId && payload?.p_room) {
+    const { data: room } = await admin.from("rooms").select("match_id, status").eq("id", payload.p_room).maybeSingle();
+    if (!room || room.status !== "open") return false;
+    matchId = room.match_id as string;
+  }
+  if (!matchId) return false;
+  const { data: m } = await admin.from("matches").select("status, kickoff_at").eq("id", matchId).maybeSingle();
+  return !!m && m.status === "scheduled" && +new Date(m.kickoff_at) - Date.now() >= KICKOFF_BUFFER_MS;
+}
 
 /**
  * Step 2 for Elysium rooms: the user's signatures (the stake, plus the
@@ -380,6 +419,13 @@ export async function submitElysiumStake(
   if (!elysiumRoomOf(intent)) {
     await admin.from("stake_intents").update({ status: "failed", error: "wrong submit path" }).eq("id", intentId);
     return { ok: false, error: "Couldn't send the stake — try again." };
+  }
+  // Kick-off checked again now, not only when the stake was prepared: a match
+  // can start early, and nothing is sent once it has (or is about to).
+  if (!(await stakesStillOpen(admin, intent.payload as { p_match_id?: string; p_room?: string } | null))) {
+    await admin.from("stake_intents").update({ status: "failed", error: "stakes closed at submit" }).eq("id", intentId);
+    timer.done(false, { at: "kickoff" });
+    return { ok: false, error: DB_ERRORS.stakes_closed };
   }
 
   try {
