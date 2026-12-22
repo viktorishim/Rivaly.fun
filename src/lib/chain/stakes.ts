@@ -9,6 +9,7 @@
 
 import {
   encodeFunctionData,
+  hashDomain,
   parseSignature,
   type Address,
   type Hex,
@@ -86,14 +87,32 @@ export function termsProblem(t: RoomTerms, nowSeconds: number): string | null {
   return null;
 }
 
-/** The token's EIP-712 domain, as the token itself reports it (ERC-5267). */
+/**
+ * The token's EIP-712 domain. Tokens that report it (ERC-5267) are taken at
+ * their word. Others, like the bridged USDC on Elysium mainnet, only publish
+ * DOMAIN_SEPARATOR: the domain is rebuilt from name() and the usual versions,
+ * and used only if it hashes to that separator, so a permit is never signed
+ * against a guessed domain.
+ */
 export async function tokenDomain(reader: PublicClient, cfg: ChainConfig): Promise<TokenDomain> {
-  const [, name, version, chainId, verifyingContract] = await reader.readContract({
-    address: cfg.usdc,
-    abi: testUsdcAbi,
-    functionName: "eip712Domain",
-  });
-  return { name, version, chainId: Number(chainId), verifyingContract };
+  try {
+    const [, name, version, chainId, verifyingContract] = await reader.readContract({
+      address: cfg.usdc,
+      abi: testUsdcAbi,
+      functionName: "eip712Domain",
+    });
+    return { name, version, chainId: Number(chainId), verifyingContract };
+  } catch {
+    const [name, separator] = await Promise.all([
+      reader.readContract({ address: cfg.usdc, abi: testUsdcAbi, functionName: "name" }),
+      reader.readContract({ address: cfg.usdc, abi: testUsdcAbi, functionName: "DOMAIN_SEPARATOR" }),
+    ]);
+    for (const version of ["1", "2"]) {
+      const domain: TokenDomain = { name, version, chainId: cfg.chain.id, verifyingContract: cfg.usdc };
+      if (hashDomain({ domain }).toLowerCase() === separator.toLowerCase()) return domain;
+    }
+    throw new Error("usdc_domain_unknown");
+  }
 }
 
 export type UsdcPermitDraft = { domain: TokenDomain; value: bigint; nonce: bigint; deadline: bigint };

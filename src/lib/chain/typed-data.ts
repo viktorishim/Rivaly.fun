@@ -126,7 +126,7 @@ export function sendTypedData(chainId: number, transfers: Address, transfer: Per
   } as const;
 }
 
-/** The token's EIP-712 domain, as the token reports it (ERC-5267 `eip712Domain()`). */
+/** The token's EIP-712 domain: what eip712Domain() reports, or what DOMAIN_SEPARATOR proves. */
 export interface TokenDomain {
   name: string;
   version: string;
