@@ -18,6 +18,7 @@ import {
   mapStatus,
   nextDelay,
   RESERVE,
+  voidDecision,
   ticksStillNeeded,
   type BbMatch,
   type PendingFinal,
@@ -68,6 +69,32 @@ export interface FixturesResult {
  * live poller, except postponements/cancellations (so their rooms refund) and
  * results for matches nobody had a room on.
  */
+interface VoidRow {
+  id: string;
+  status: string;
+  home_score: number | null;
+  away_score: number | null;
+  void_seen_at: string | null;
+  void_seen_status: string | null;
+}
+
+/** Records or acts on a "postponed"/"cancelled" reading (see voidDecision). */
+async function seenVoid(db: Db, row: VoidRow, seen: "postponed" | "cancelled", now: number): Promise<void> {
+  const nowIso = new Date(now).toISOString();
+  const decision = voidDecision(
+    { status: row.status, homeScore: row.home_score, awayScore: row.away_score, voidSeenAt: row.void_seen_at, voidSeenStatus: row.void_seen_status },
+    seen,
+    now,
+  );
+  if (decision === "remember") {
+    await db.from("matches").update({ void_seen_at: nowIso, void_seen_status: seen }).eq("id", row.id);
+  } else if (decision === "void") {
+    await db.from("matches").update({ status: seen, updated_at: nowIso }).eq("id", row.id).in("status", ["scheduled"]);
+  } else if (decision === "flag") {
+    console.error(`[bigballs] match ${row.id} is ${row.status} but the provider says ${seen}: left for a person to check`);
+  }
+}
+
 export async function syncFixtures(db: Db, key: string): Promise<FixturesResult> {
   const result: FixturesResult = { leagues: 0, fetched: 0, upserted: 0, errors: [] };
   for (const comp of await comps(db)) {
@@ -135,9 +162,15 @@ export async function syncFixtures(db: Db, key: string): Promise<FixturesResult>
     }
     result.upserted += count ?? rows.length;
 
-    // Postponed / cancelled: say so, so rooms on them void and refund.
+    // Postponed / cancelled: once confirmed, so rooms on them void and refund.
     for (const m of football.filter((x) => x.status === "postponed" || x.status === "cancelled")) {
-      await db.from("matches").update({ status: m.status, updated_at: new Date().toISOString() }).eq("provider", "bigballs").eq("provider_ref", m.id).neq("status", "finished");
+      const { data: row } = await db
+        .from("matches")
+        .select("id, status, home_score, away_score, void_seen_at, void_seen_status")
+        .eq("provider", "bigballs")
+        .eq("provider_ref", m.id)
+        .maybeSingle();
+      if (row) await seenVoid(db, row as VoidRow, m.status as "postponed" | "cancelled", Date.now());
     }
 
     // Results for matches with no room: no money rides on them, so no need
@@ -345,7 +378,8 @@ async function applyLive(db: Db, key: string, match: HotMatch, seen: BbMatch, no
   let goals = 0;
 
   if (status === "postponed" || status === "cancelled") {
-    await db.from("matches").update({ status, updated_at: nowIso }).eq("id", match.id).neq("status", "finished");
+    const { data: row } = await db.from("matches").select("id, status, home_score, away_score, void_seen_at, void_seen_status").eq("id", match.id).maybeSingle();
+    if (row) await seenVoid(db, row as VoidRow, status, now);
     return { goals, confirmed: false };
   }
 

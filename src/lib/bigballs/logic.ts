@@ -150,3 +150,32 @@ export function nextDelay(opts: { usedToday: number; ticksNeeded: number; urgent
   if (stretch <= 1) return BASE_MS;
   return Math.min(MAX_MS, Math.ceil(BASE_MS * stretch));
 }
+
+/** How far apart two "postponed"/"cancelled" sightings must be before a match is voided. */
+export const VOID_CONFIRM_MS = 5 * 60_000;
+/** A first sighting older than this is stale: the next one starts over. */
+export const VOID_SEEN_STALE_MS = 24 * 3_600_000;
+
+export interface VoidState {
+  status: string;
+  homeScore: number | null;
+  awayScore: number | null;
+  /** When the provider first said postponed/cancelled, and which. */
+  voidSeenAt: string | null;
+  voidSeenStatus: string | null;
+}
+
+/**
+ * What to do when the provider says a match is postponed or cancelled.
+ * Voiding refunds every room on it and can't be undone, so one reading is
+ * never enough: the same status must come back at least five minutes later.
+ * A match that's already under way or has a score is never voided here: a
+ * person checks it (a real abandonment is rare; a wrong status is not).
+ */
+export function voidDecision(m: VoidState, seen: "postponed" | "cancelled", now: number): "void" | "remember" | "wait" | "flag" | "ignore" {
+  if (m.status === "finished" || m.status === "postponed" || m.status === "cancelled") return "ignore";
+  if (m.status === "live" || m.homeScore != null || m.awayScore != null) return "flag";
+  const first = m.voidSeenAt ? Date.parse(m.voidSeenAt) : NaN;
+  if (!Number.isFinite(first) || m.voidSeenStatus !== seen || now - first > VOID_SEEN_STALE_MS) return "remember";
+  return now - first >= VOID_CONFIRM_MS ? "void" : "wait";
+}
