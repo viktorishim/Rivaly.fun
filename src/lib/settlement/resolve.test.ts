@@ -9,6 +9,7 @@ import {
   resolveMarket,
   reviewOpen,
   SAFETY_WINDOW_MS,
+  FINAL_WINDOW_MS,
   type MatchEventFact,
   type MatchFacts,
 } from "./resolve.ts";
@@ -197,9 +198,22 @@ describe("decideSettlement — the 10-minute safety window", () => {
     const events = [ev("instant_replay", t0)];
     assert.deepEqual(decideSettlement({ kind: "final", outcome: "no" }, null, events, t0 + MIN), { action: "hold", pending: null });
   });
-  it("whistle results pay immediately; cancellations refund immediately", () => {
-    assert.deepEqual(decideSettlement({ kind: "final", outcome: "no" }, null, [], t0), { action: "settle", outcome: "no" });
+  it("whistle results hold five minutes for late fixes; cancellations refund immediately", () => {
+    const final = { kind: "final", outcome: "no" } as const;
+    const pending = { outcome: "no" as const, since: t0 };
+    assert.deepEqual(decideSettlement(final, null, [], t0), { action: "hold", pending });
+    assert.deepEqual(decideSettlement(final, pending, [], t0 + 4 * MIN), { action: "hold", pending });
+    assert.deepEqual(decideSettlement(final, pending, [], t0 + FINAL_WINDOW_MS), { action: "settle", outcome: "no" });
     assert.deepEqual(decideSettlement({ kind: "void" }, null, [ev("var")], t0), { action: "settle", outcome: "void" });
+  });
+  it("a scorer's late goal after the whistle turns a waiting No into Yes", () => {
+    const pending = { outcome: "no" as const, since: t0 };
+    const flipped = decideSettlement({ kind: "final", outcome: "yes" }, pending, [], t0 + 2 * MIN);
+    assert.deepEqual(flipped, { action: "hold", pending: { outcome: "yes", since: t0 + 2 * MIN } });
+  });
+  it("a lock that already held its window settles at the whistle", () => {
+    const pending = { outcome: "yes" as const, since: t0 };
+    assert.deepEqual(decideSettlement({ kind: "final", outcome: "yes" }, pending, [], t0 + 6 * MIN), { action: "settle", outcome: "yes" });
   });
 });
 

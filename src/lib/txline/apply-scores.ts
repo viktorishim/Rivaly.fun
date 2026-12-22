@@ -16,6 +16,7 @@ type DbError = { message: string } | null;
 
 interface Filtered extends PromiseLike<{ error: DbError }> {
   neq(column: string, value: string): Filtered;
+  or(filters: string): Filtered;
 }
 
 export interface ScoresDb {
@@ -86,7 +87,7 @@ export async function applyScores(
   // every open room (RoomLive re-renders on it), so a possession change
   // mustn't cost a page refresh for everyone watching.
   if (Object.keys(patch).length > 0) {
-    const { error } = await supabase
+    let q = supabase
       .from("matches")
       .update({
         ...patch,
@@ -96,6 +97,10 @@ export async function applyScores(
         updated_at: new Date().toISOString(),
       })
       .eq("id", match.id);
+    // Never older over newer: a record that arrives late (a retry, a slow
+    // connection) mustn't put back a score the feed has since moved past.
+    if (state.lastSeq != null) q = q.or(`last_seq.is.null,last_seq.lte.${state.lastSeq}`);
+    const { error } = await q;
     if (error) throw new Error(`match update failed: ${error.message}`);
   }
   // Status only moves forward: scheduled -> live -> finished. A late record

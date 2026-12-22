@@ -240,6 +240,12 @@ function resolveRaw(def: MarketSideDefinition | null, match: MatchFacts, events:
 // ---------------------------------------------------------------------------
 
 export const SAFETY_WINDOW_MS = 10 * 60_000;
+/**
+ * A full-time result waits this long, unchanged and uncorrected, before it's
+ * posted: feeds send late fixes (a goal re-credited, a scorer's id filled in,
+ * a score amended) in the minutes after the whistle.
+ */
+export const FINAL_WINDOW_MS = 5 * 60_000;
 
 const REVIEW_PAIRS: [start: string, end: string][] = [
   ["var", "var_end"],
@@ -271,10 +277,11 @@ export type Decision =
   | { action: "hold"; pending: Pending | null }; // don't pay yet; store `pending` for next run
 
 /**
- * Turn a resolution into "pay now" or "not yet". Whistles and cancellations
- * settle as soon as no review is open; an early lock must hold, unchanged
- * and uncorrected, for the whole safety window first — and any reversal
- * (the result goes back to open, flips, or a correction lands) restarts it.
+ * Turn a resolution into "pay now" or "not yet". Cancellations settle at
+ * once. A whistle result must hold, unchanged and uncorrected, for five
+ * minutes once no review is open; an early lock for the whole safety window.
+ * Any reversal (the result goes back to open, flips, or a correction lands)
+ * restarts the wait.
  */
 export function decideSettlement(
   resolution: Resolution,
@@ -287,11 +294,11 @@ export function decideSettlement(
   if (resolution.kind === "open" || resolution.kind === "manual") return { action: "hold", pending: null };
   if (reviewOpen(events)) return { action: "hold", pending };
 
-  if (resolution.kind === "final") return { action: "settle", outcome: resolution.outcome };
-
-  // Locked early.
+  // Locked early, or final: either must hold unchanged for its window. A lock
+  // that already held runs on into the final without starting again.
+  const wait = resolution.kind === "final" ? Math.min(windowMs, FINAL_WINDOW_MS) : windowMs;
   const same = pending && pending.outcome === resolution.outcome && !correctedSince(events, pending.since);
-  if (!same) return { action: "hold", pending: { outcome: resolution.outcome, since: now } };
-  if (now - pending.since >= windowMs) return { action: "settle", outcome: resolution.outcome };
+  if (!same) return wait <= 0 ? { action: "settle", outcome: resolution.outcome } : { action: "hold", pending: { outcome: resolution.outcome, since: now } };
+  if (now - pending.since >= wait) return { action: "settle", outcome: resolution.outcome };
   return { action: "hold", pending };
 }
