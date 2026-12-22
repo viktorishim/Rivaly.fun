@@ -15,7 +15,7 @@ import type { Address } from "viem";
 import { getAddress } from "viem";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { chainConfig, elysium } from "../chain/config.ts";
-import { payRoomOnChain } from "../chain/rooms.ts";
+import { payRoomOnChain, watchUndecidedRoom } from "../chain/rooms.ts";
 import { roleConfigured } from "../chain/server.ts";
 import { elysiumReady, queueDeps } from "../chain/stake-flow.ts";
 import { sendResultAlert } from "../telegram/result-alert.ts";
@@ -60,6 +60,29 @@ async function alertTeam(admin: Admin, roomId: string, r: { outcome: "yes" | "no
     roomId,
     nowSeconds,
   );
+}
+
+/**
+ * For a room the database hasn't decided: checks the chain holds no result,
+ * and holds and reports one if it does (a result we didn't post). Never throws.
+ */
+export async function watchElysiumRoom(admin: Admin, roomId: string, now = Date.now()): Promise<void> {
+  const cfg = chainConfig();
+  if (!cfg || !elysiumReady()) return;
+  try {
+    const nowSeconds = Math.floor(now / 1000);
+    const r = await watchUndecidedRoom(queueDeps(admin), cfg, roomId, nowSeconds);
+    if (!r) return;
+    const detail = `chain ${r.outcome} before we decided${r.held ? ", held" : r.holdable ? (roleConfigured("guardian") ? ", holding" : ", no guardian key") : ", too late to hold"}`;
+    console.error(`[settlement] elysium room ${roomId}: UNEXPECTED RESULT ${detail}`);
+    await admin
+      .from("platform_events")
+      .insert({ type: "SYSTEM_ERROR", room_id: roomId, source: "settlement", status: "failed", metadata: { kind: "result_mismatch", detail } })
+      .then(() => undefined, () => undefined);
+    await alertTeam(admin, roomId, { outcome: r.outcome, payableAt: 0, yesCents: r.yesCents, noCents: r.noCents, mismatch: detail }, nowSeconds);
+  } catch (e) {
+    console.error(`[settlement] elysium room ${roomId}: watch failed:`, e instanceof Error ? e.message : e);
+  }
 }
 
 export async function payElysiumRoom(admin: Admin, room: ElysiumRoom, decided: "yes" | "no" | "void", now = Date.now()): Promise<State> {

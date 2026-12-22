@@ -24,7 +24,7 @@ import { PERMIT2_ADDRESS, type ChainConfig } from "./config.ts";
 import { MemoryQueueStore } from "./queue-store.ts";
 import { settleJob, type QueueDeps, type Signer } from "./queue.ts";
 import { chainRoomId, draftStake, encodeStakeCall, ROOM_EXPIRY_SECONDS, stakeMessages, usdcCents } from "./stakes.ts";
-import { payRoomOnChain, readRoom } from "./rooms.ts";
+import { liveKey, MAX_RETRIES, payRoomOnChain, readRoom, watchUndecidedRoom } from "./rooms.ts";
 import { planSettlement } from "../settlement/payouts.ts";
 
 const URL = process.env.ANVIL_URL;
@@ -223,6 +223,60 @@ describe("settling rooms on a local chain", { skip: !URL && "ANVIL_URL not set" 
     assert.equal(paid.state === "paid" && paid.outcome, "yes");
     assert.ok((await usdcCents(reader, cfg, a.address)) > 10_000, "the right side won");
     assert.equal(await usdcCents(reader, cfg, b.address), 9_000);
+  });
+
+  it("holds a result posted before we decided anything", async () => {
+    const room = crypto.randomUUID();
+    const lockAt = (await now()) + 3600;
+    const [a, b] = [await newUser(), await newUser()];
+    await stake(room, lockAt, a, "yes", 1_000);
+    await stake(room, lockAt, b, "no", 1_000);
+    assert.equal(await watchUndecidedRoom(deps, cfg, room, await now()), null, "no result yet: nothing to report");
+
+    // Mid-match, a result arrives that the server never sent (a misused key).
+    await warp(3700);
+    const abi = artifact("RivalyRooms").abi;
+    const wallet = createWalletClient({ account: resolver, chain: foundry, transport });
+    const hash = await wallet.writeContract({ address: cfg.rooms, abi, functionName: "resolve", args: [chainRoomId(room), 2] });
+    assert.equal((await reader.waitForTransactionReceipt({ hash })).status, "success");
+
+    const seen = await watchUndecidedRoom(deps, cfg, room, await now());
+    assert.equal(seen?.outcome, "no");
+    assert.equal(seen?.held, true, "held with the guardian key");
+    const isHeld = await reader.readContract({ address: cfg.rooms, abi, functionName: "isHeld", args: [chainRoomId(room)] });
+    assert.equal(isHeld, true);
+    await warp(31 * 60);
+    assert.equal(await usdcCents(reader, cfg, a.address), 9_000, "nobody paid while it's held");
+  });
+
+  it("closes stakes first when the match kicked off before the room's cut-off", async () => {
+    const room = crypto.randomUUID();
+    const lockAt = (await now()) + 3600;
+    const [a, b] = [await newUser(), await newUser()];
+    await stake(room, lockAt, a, "yes", 1_000);
+    await stake(room, lockAt, b, "no", 1_000);
+
+    // Decided an hour before the chain's cut-off: the kick-off moved earlier.
+    const noKey = { ...deps, signers: { ...deps.signers, guardian: undefined } };
+    const stuck = await payRoomOnChain(noKey, cfg, room, "yes", await now());
+    assert.equal(stuck.state === "waiting" && stuck.outcome, null, "without the guardian key it waits");
+    const res = await payRoomOnChain(deps, cfg, room, "yes", await now());
+    assert.equal(res.state === "waiting" && res.outcome, "yes", (res as { detail?: string }).detail);
+    assert.ok((await readRoom(reader, cfg, room)).lockAt < lockAt, "stakes closed");
+    await warp(31 * 60);
+    assert.equal((await payRoomOnChain(deps, cfg, room, "yes", await now())).state, "paid");
+  });
+
+  it("keeps a room retrying after many refusals, at a slower pace", async () => {
+    const base = `resolve:${crypto.randomUUID()}`;
+    // Every key up to the limit was refused by the chain.
+    const refused = { status: "reverted" };
+    const d = { ...deps, store: { ...deps.store, byKey: async () => refused } } as unknown as QueueDeps;
+    const t = 1_800_000_000_000;
+    const later = await liveKey(d, base, t);
+    assert.ok(later.startsWith(`${base}@`), later);
+    assert.equal(await liveKey(d, base, t + 60_000), later, "same key within ten minutes");
+    assert.notEqual(await liveKey(d, base, t + 600_000), later, "a fresh key ten minutes on");
   });
 
   it("doesn't hold a room the owner corrected", async () => {

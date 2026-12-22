@@ -7,7 +7,7 @@ import { syncNetwork } from "@/lib/chain/network";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { MarketSideDefinition, MatchStatus } from "@/lib/types";
 import { decideSettlement, eventFact, resolveMarket, type MatchEventFact, type MatchFacts, type Pending } from "./resolve";
-import { payElysiumRoom } from "./settle-elysium";
+import { payElysiumRoom, watchElysiumRoom } from "./settle-elysium";
 import { elysiumReady, recoverElysiumStakes, returnUnrecordedRooms } from "@/lib/chain/stake-flow";
 import { recoverElysiumClaims } from "@/lib/chain/fees";
 
@@ -174,7 +174,11 @@ export async function settleRoom(roomId: string, now = Date.now()): Promise<Room
   if (!room || !["open", "live"].includes(room.status)) return { roomId, state: "skipped" };
 
   const { outcome, state } = await decide(admin, room, now);
-  if (!outcome) return { roomId, state };
+  if (!outcome) {
+    // Undecided here means no result on chain either; one that shows up anyway is held and reported.
+    if (room.custody === "elysium") await watchElysiumRoom(admin, room.id, now);
+    return { roomId, state };
+  }
   if (room.custody === "elysium") return { roomId, state: await payElysiumRoom(admin, room, outcome, now) };
   // Solana rooms all finished before the Solana code was retired (tag solana-archive).
   return { roomId, state: "skipped", detail: `no payer for custody '${room.custody}'` };
@@ -192,7 +196,17 @@ export async function settleDueRooms(budgetMs = 45_000): Promise<SettleRunResult
   if (!elysiumReady()) return { rooms: [], recovered: 0 };
   const started = Date.now();
   const admin = createAdminClient();
-  const { data } = await admin.from("rooms").select("id").in("status", ["open", "live"]).order("created_at").limit(100);
+  // Rooms whose stakes close within six hours (or already have), soonest first:
+  // a room on a match months away has nothing to settle and mustn't take a
+  // slot from one that does. Six hours covers a kick-off brought forward.
+  const soon = new Date(Date.now() + 6 * 3600_000).toISOString();
+  const { data } = await admin
+    .from("rooms")
+    .select("id")
+    .in("status", ["open", "live"])
+    .or(`chain_lock_at.is.null,chain_lock_at.lte.${soon}`)
+    .order("chain_lock_at", { ascending: true, nullsFirst: true })
+    .limit(200);
 
   const rooms: RoomSettleResult[] = [];
   for (const { id } of data ?? []) {

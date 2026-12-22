@@ -111,14 +111,57 @@ export const MAX_RETRIES = 20;
 /**
  * The key to use for a job: `base` until the chain refuses it, then `base#2`,
  * `base#3`… A refused job is final in the queue, so retrying needs a new key.
+ * After MAX_RETRIES refusals it gets one fresh try every ten minutes, so a long
+ * outage (no gas, the node down) slows a room down but never strands it.
  */
-export async function liveKey(deps: QueueDeps, base: string): Promise<string> {
-  for (let n = 1; n < MAX_RETRIES; n++) {
+export async function liveKey(deps: QueueDeps, base: string, nowMs = Date.now()): Promise<string> {
+  for (let n = 1; n <= MAX_RETRIES; n++) {
     const key = n === 1 ? base : `${base}#${n}`;
     const row = await deps.store.byKey(key);
     if (!row || !failed(row)) return key;
   }
-  return `${base}#${MAX_RETRIES}`;
+  return `${base}@${Math.floor(nowMs / 600_000)}`;
+}
+
+export interface UnexpectedResult {
+  outcome: ChainOutcome;
+  /** Held now (or already), so the owner has 24 hours to correct it. */
+  held: boolean;
+  /** Still inside the first 30 minutes, when a hold is allowed. */
+  holdable: boolean;
+  yesCents: number;
+  noCents: number;
+}
+
+/**
+ * A room the database hasn't decided yet should have no result on chain: the
+ * server posts one only after deciding. Any result found here came from
+ * somewhere else, so it's held with the guardian key while a hold is still
+ * allowed, and returned so the caller raises the alarm. Null when the chain
+ * shows nothing unexpected.
+ */
+export async function watchUndecidedRoom(deps: QueueDeps, cfg: ChainConfig, roomUuid: string, nowSeconds: number, jobTimeoutMs = 8_000): Promise<UnexpectedResult | null> {
+  const room = await readRoom(deps.reader, cfg, roomUuid);
+  if (!room.exists || room.outcome === null || room.expiryVoid || room.corrected) return null;
+  const id = chainRoomId(roomUuid);
+  const holdable = !room.settled && nowSeconds < room.resolvedAt + 30 * 60;
+  let held = await readHeld(deps.reader, cfg.rooms, id);
+  if (holdable && !held && deps.signers.guardian) {
+    const row = await settleJob(
+      deps,
+      {
+        key: await liveKey(deps, `hold:${roomUuid}`),
+        role: "guardian",
+        kind: "hold_result",
+        to: cfg.rooms,
+        data: encodeFunctionData({ abi: rivalyRoomsAbi, functionName: "holdResult", args: [id] }),
+        ref: { room: roomUuid, chain: room.outcome, ours: null },
+      },
+      jobTimeoutMs,
+    );
+    held = done(row);
+  }
+  return { outcome: room.outcome, held, holdable, yesCents: room.yesCents, noCents: room.noCents };
 }
 
 /**
@@ -145,6 +188,27 @@ export async function payRoomOnChain(
     const expired = nowSeconds >= room.expiresAt;
     if (!expired && (await readResultsPaused(reader, cfg.rooms))) {
       return { state: "waiting", outcome: null, payableAt: null, detail: "results paused" };
+    }
+    // Decided before the chain's stake cut-off: the match kicked off earlier
+    // than the room was opened for. Close stakes first (the guardian's job),
+    // or the contract refuses a YES/NO this early.
+    if (!expired && decided !== "void" && nowSeconds < room.lockAt) {
+      if (!deps.signers.guardian) return { state: "waiting", outcome: null, payableAt: null, detail: "stakes still open on chain, no guardian key to close them" };
+      const close = await settleJob(
+        deps,
+        {
+          key: await liveKey(deps, `close:${roomUuid}`),
+          role: "guardian",
+          kind: "close_stakes",
+          to: cfg.rooms,
+          data: encodeFunctionData({ abi: rivalyRoomsAbi, functionName: "closeStakes", args: [id] }),
+          ref: { room: roomUuid },
+        },
+        jobTimeoutMs,
+      );
+      const before = room.lockAt;
+      room = await readRoom(reader, cfg, roomUuid);
+      if (room.lockAt >= before && !done(close)) return { state: "waiting", outcome: null, payableAt: null, detail: `closing stakes: ${close.status}` };
     }
     const job =
       expired
