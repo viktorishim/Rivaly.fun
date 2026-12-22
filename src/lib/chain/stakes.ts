@@ -9,7 +9,7 @@
 
 import {
   encodeFunctionData,
-  hashDomain,
+  domainSeparator,
   parseSignature,
   type Address,
   type Hex,
@@ -109,7 +109,7 @@ export async function tokenDomain(reader: PublicClient, cfg: ChainConfig): Promi
     ]);
     for (const version of ["1", "2"]) {
       const domain: TokenDomain = { name, version, chainId: cfg.chain.id, verifyingContract: cfg.usdc };
-      if (hashDomain({ domain }).toLowerCase() === separator.toLowerCase()) return domain;
+      if (domainSeparator({ domain }).toLowerCase() === separator.toLowerCase()) return domain;
     }
     throw new Error("usdc_domain_unknown");
   }
