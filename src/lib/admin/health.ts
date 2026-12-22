@@ -112,6 +112,22 @@ export async function runChecks(): Promise<{ checks: Check[]; worker: WorkerHeal
       if (low.length) throw new Error(`LOW (${low.join(", ")}) — top up with HYPE on Elysium · ${detail}`);
       return detail;
     }),
+    timed("Rooms waiting on a result", async () => {
+      // Kicked off over 4 hours ago and still not paid: the match data can't
+      // settle it (no half-time score, a match that never finished, a feed
+      // dispute), so a person has to.
+      const before = new Date(Date.now() - 4 * 3_600_000).toISOString();
+      const { data: open, error } = await db().from("rooms").select("id, match_id").in("status", ["open", "live"]).is("resolved_outcome", null).limit(1000);
+      if (error) throw new Error(error.message);
+      const matchIds = [...new Set((open ?? []).map((r) => String(r.match_id)))];
+      const { data: past } = matchIds.length
+        ? await db().from("matches").select("id").in("id", matchIds).lt("kickoff_at", before)
+        : { data: [] };
+      const late = new Set((past ?? []).map((m) => String(m.id)));
+      const ids = (open ?? []).filter((r) => late.has(String(r.match_id))).map((r) => r.id as string);
+      if (ids.length) throw new Error(`${ids.length} room(s) need a result set in Admin: ${ids.slice(0, 5).join(", ")}`);
+      return "none: every room past its match has a result";
+    }),
     timed("Elysium transaction queue", async () => {
       const since = new Date(Date.now() - 10 * 60_000).toISOString();
       const day = new Date(Date.now() - 24 * 3_600_000).toISOString();

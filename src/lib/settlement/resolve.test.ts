@@ -124,6 +124,24 @@ describe("resolveMarket — halves", () => {
     assert.deepEqual(resolveMarket(d, match({ homeScore: 1, awayScore: 1 }), []), { kind: "locked", outcome: "yes" });
     assert.deepEqual(resolveMarket(d, match({ homeScore: 3, awayScore: 1, homeScoreHt: 1, awayScoreHt: 0 }), HT), { kind: "final", outcome: "no" });
   });
+  it("with no half-time whistle in the feed, second-half goals never count as first-half", () => {
+    const d = def({ stat: "halftime_total_goals", comparison: "over", threshold: 1.5 });
+    const MIN = 60_000;
+    // 30 minutes in: the live score is the first-half score.
+    assert.deepEqual(resolveMarket(d, match({ homeScore: 1, awayScore: 1, sinceKickoffMs: 30 * MIN }), []), { kind: "locked", outcome: "yes" });
+    // 0-0 at the break, two goals after it, and the whistle never arrived: wait.
+    assert.deepEqual(resolveMarket(d, match({ homeScore: 2, awayScore: 0, sinceKickoffMs: 80 * MIN }), []), { kind: "open" });
+    // Full time with no half-time score: a person settles it.
+    assert.deepEqual(resolveMarket(d, match({ status: "finished", homeScore: 2, awayScore: 0, sinceKickoffMs: 110 * MIN }), []), { kind: "manual" });
+    const cs = def({ stat: "halftime_correct_score", homeGoals: 0, awayGoals: 0 });
+    assert.deepEqual(resolveMarket(cs, match({ homeScore: 1, awayScore: 0, sinceKickoffMs: 70 * MIN }), []), { kind: "open" });
+    const res = def({ stat: "halftime_result", outcome: "draw" });
+    assert.deepEqual(resolveMarket(res, match({ status: "finished", homeScore: 1, awayScore: 0 }), []), { kind: "manual" });
+  });
+  it("NFL first-half points still lock during a long first half", () => {
+    const d = def({ stat: "first_half_points", comparison: "over", threshold: 20.5 });
+    assert.deepEqual(resolveMarket(d, match({ homeScore: 14, awayScore: 10, sinceKickoffMs: 85 * 60_000 }), []), { kind: "locked", outcome: "yes" });
+  });
   it("second-half goals count only goals after the break", () => {
     const d = def({ stat: "second_half_total_goals", comparison: "over", threshold: 2.5 });
     assert.deepEqual(resolveMarket(d, match({ homeScore: 3, awayScore: 0 }), []), { kind: "open" }); // no HT yet

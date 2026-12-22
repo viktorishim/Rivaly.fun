@@ -78,6 +78,7 @@ async function loadMatch(admin: Admin, matchId: string): Promise<{ facts: MatchF
       awayTouchdowns: m.away_touchdowns,
       homeFieldGoals: m.home_field_goals,
       awayFieldGoals: m.away_field_goals,
+      sinceKickoffMs: Date.now() - +new Date(m.kickoff_at),
       wentToOvertime: m.went_to_overtime,
     },
     events: kept.map((e) => eventFact(e.action as string, e.occurred_at as string, e.payload as Record<string, unknown> | null)),

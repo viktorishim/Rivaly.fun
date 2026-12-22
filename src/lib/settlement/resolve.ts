@@ -41,7 +41,18 @@ export interface MatchFacts {
   homeFieldGoals?: number | null;
   awayFieldGoals?: number | null;
   wentToOvertime?: boolean | null;
+  /** Milliseconds since kick-off, when known. Settlement always sets it. */
+  sinceKickoffMs?: number | null;
 }
+
+/**
+ * How long after kick-off the live score can still be the first-half score:
+ * 45 minutes plus stoppage time and a late start for football, a full NFL
+ * first half for points. Past it, with no half-time whistle in the feed, a
+ * first-half market waits rather than read second-half scoring as its own.
+ */
+const FIRST_HALF_MAX_MS: Record<string, number> = { first_half_points: 120 * 60_000 };
+const FIRST_HALF_DEFAULT_MS = 55 * 60_000;
 
 /** A match_events row, reduced to what settlement needs. */
 export interface MatchEventFact {
@@ -116,8 +127,13 @@ function resolveRaw(def: MarketSideDefinition | null, match: MatchFacts, events:
 
   const fullTime = match.status === "finished";
   const halfTime = has(events, "halftime_finalised") && match.homeScoreHt != null && match.awayScoreHt != null;
-  // Before the half-time whistle, the live score *is* the first-half score.
-  const firstHalfLive = match.status === "live" && !has(events, "halftime_finalised");
+  // Before the half-time whistle, the live score *is* the first-half score,
+  // but only while the clock says the first half can still be running.
+  const firstHalfMs = FIRST_HALF_MAX_MS[def.stat] ?? FIRST_HALF_DEFAULT_MS;
+  const firstHalfLive =
+    match.status === "live" && !has(events, "halftime_finalised") && (match.sinceKickoffMs == null || match.sinceKickoffMs < firstHalfMs);
+  // Full time and the feed never gave a half-time score: a person settles it.
+  const noHalfTime = fullTime && !halfTime;
   const home = match.homeScore;
   const away = match.awayScore;
   const total = sum(home, away);
@@ -158,6 +174,7 @@ function resolveRaw(def: MarketSideDefinition | null, match: MatchFacts, events:
     }
 
     case "halftime_result": {
+      if (noHalfTime) return { kind: "manual" };
       if (!halfTime) return { kind: "open" };
       const h = match.homeScoreHt!;
       const a = match.awayScoreHt!;
@@ -167,6 +184,7 @@ function resolveRaw(def: MarketSideDefinition | null, match: MatchFacts, events:
 
     case "halftime_correct_score": {
       if (def.homeGoals == null || def.awayGoals == null) return { kind: "open" };
+      if (noHalfTime) return { kind: "manual" };
       if (halfTime) {
         const hit = match.homeScoreHt === def.homeGoals && match.awayScoreHt === def.awayGoals;
         return { kind: "final", outcome: hit ? "yes" : "no" };
@@ -180,11 +198,13 @@ function resolveRaw(def: MarketSideDefinition | null, match: MatchFacts, events:
     case "halftime_total_goals":
     case "first_half_points": {
       if (halfTime) return overUnder(htTotal, def.comparison, def.threshold, "final");
+      if (noHalfTime) return { kind: "manual" };
       if (firstHalfLive) return overUnder(total, def.comparison, def.threshold, "open");
       return { kind: "open" };
     }
 
     case "second_half_total_goals": {
+      if (noHalfTime) return { kind: "manual" };
       if (total == null || htTotal == null || !halfTime) return { kind: "open" };
       return overUnder(total - htTotal, def.comparison, def.threshold, fullTime ? "final" : "open");
     }
