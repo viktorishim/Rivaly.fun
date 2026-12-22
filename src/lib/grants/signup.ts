@@ -28,6 +28,8 @@ async function setRow(userId: string, patch: Record<string, unknown>) {
  * what decides, so it can never pay twice.
  */
 export async function grantSignupBonus(userId: string): Promise<GrantResult> {
+  // A testnet welcome only: never on mainnet, and never while money is paused.
+  if ((await syncNetwork()) !== "testnet" || (await moneyPaused()).paused) return "off";
   if (chainConfig() === null || !elysiumGrantsReady()) return "off";
   const { data: existing } = await db().from("signup_grants").select("status").eq("user_id", userId).maybeSingle();
   if (existing && existing.status !== "failed") return existing.status === "confirmed" ? "ineligible" : "pending";

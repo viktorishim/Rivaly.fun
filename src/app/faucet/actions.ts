@@ -5,7 +5,7 @@
 // address must be a Rivaly account's Elysium wallet, cooldowns, a per-network
 // limit, the daily cap) and lib/grants/faucet.ts sends.
 
-import { moneyBlocked } from "@/lib/chain/network";
+import { moneyBlocked, syncNetwork } from "@/lib/chain/network";
 import { createHash } from "node:crypto";
 import { headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -39,6 +39,8 @@ export async function claimFaucet(address: string): Promise<ClaimResult> {
   if (!wallet) return { ok: false, error: "That doesn't look like a wallet address (0x…).", state: null };
   const blocked = await moneyBlocked();
   if (blocked) return { ok: false, error: blocked, state: null };
+  // Test money only: never on mainnet, whatever the settings say.
+  if ((await syncNetwork()) !== "testnet") return { ok: false, error: "The faucet isn't running right now.", state: null };
   if (!chainConfig() || !elysiumGrantsReady()) return { ok: false, error: "The faucet isn't running right now.", state: null };
 
   const admin = createAdminClient();

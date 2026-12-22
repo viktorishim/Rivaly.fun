@@ -280,6 +280,11 @@ export async function setMoneyPaused(input: { paused: boolean; reason: string })
   if (!input.paused) {
     const n = await syncNetwork(true);
     if (n === "unknown") return fail("The network can't be read right now, so money stays paused.");
+    // Every server re-reads the network within a few minutes of a switch; money
+    // waits until they all have, so no stake lands on the old network's books.
+    const { data: lastSwitch } = await db().from("admin_audit").select("at").eq("action", "switch_network").order("at", { ascending: false }).limit(1).maybeSingle();
+    const since = lastSwitch ? Date.now() - Date.parse((lastSwitch as { at: string }).at) : Infinity;
+    if (since < RESUME_AFTER_SWITCH_MS) return fail(`Wait ${Math.ceil((RESUME_AFTER_SWITCH_MS - since) / 60_000)} more minute(s) after the switch, so every server has moved over.`);
     const failing = (await networkChecks(n)).filter((c) => !c.ok);
     if (failing.length) return fail(`Money stays paused: ${failing.map((c) => c.label).join(", ")} failing on ${n}.`);
   }
@@ -291,6 +296,8 @@ export async function setMoneyPaused(input: { paused: boolean; reason: string })
   revalidatePath("/admin/settings");
   return { ok: true, message: input.paused ? "Money is paused." : "Money is moving again." };
 }
+
+const RESUME_AFTER_SWITCH_MS = 6 * 60_000;
 
 export async function switchNetwork(input: { to: Network; confirm: string; reason: string }): Promise<ActionResult> {
   const me = await adminForAction("owner");
@@ -382,6 +389,7 @@ export async function updateSignupGrant(input: { enabled: boolean; dollars: stri
   const cap = Math.round(Number(input.dailyCapDollars) * 100);
   if (!Number.isInteger(cents) || cents < 0 || cents > 10000) return fail("The grant must be $0–$100.");
   if (!Number.isInteger(cap) || cap < 0) return fail("Enter a daily cap in dollars.");
+  if (input.enabled && (await syncNetwork(true)) !== "testnet") return fail("The sign-up grant gives money away: it stays off on mainnet.");
   const { data: before } = await db().from("platform_settings").select("signup_grant_enabled, signup_grant_cents, signup_grant_daily_cap_cents").eq("id", true).maybeSingle();
   const after = { signup_grant_enabled: input.enabled, signup_grant_cents: cents, signup_grant_daily_cap_cents: cap };
   const { error } = await db().from("platform_settings").update({ ...after, updated_at: new Date().toISOString() }).eq("id", true);
@@ -401,6 +409,7 @@ export async function updateFaucet(input: { enabled: boolean; dollars: string; c
   if (!Number.isInteger(cents) || cents < 0 || cents > 10000) return fail("A top-up must be $0–$100.");
   if (!Number.isInteger(hours) || hours < 1 || hours > 720) return fail("Cooldown must be 1–720 hours.");
   if (!Number.isInteger(cap) || cap < 0) return fail("Enter a daily cap in dollars.");
+  if (input.enabled && (await syncNetwork(true)) !== "testnet") return fail("The faucet hands out test money: it stays off on mainnet.");
   const { data: before } = await db().from("platform_settings").select("faucet_enabled, faucet_cents, faucet_cooldown_hours, faucet_daily_cap_cents").eq("id", true).maybeSingle();
   const after = { faucet_enabled: input.enabled, faucet_cents: cents, faucet_cooldown_hours: hours, faucet_daily_cap_cents: cap };
   const { error } = await db().from("platform_settings").update({ ...after, updated_at: new Date().toISOString() }).eq("id", true);

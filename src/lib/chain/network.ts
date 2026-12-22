@@ -171,10 +171,19 @@ export async function switchBlockers(to: Network): Promise<string[]> {
   else if (pause.since && Date.now() - Date.parse(pause.since) < PAUSE_BEFORE_SWITCH_MS) out.push("Money has to stay paused for 2 minutes before switching.");
   const now = new Date().toISOString();
   const count = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
-  const [rooms, txs, intents, claims, grants, faucet] = await Promise.all([
+  const [rooms, txs, intents, unrecorded, claims, grants, faucet] = await Promise.all([
     count(db.from("rooms").select("id", { count: "exact", head: true }).in("status", ["open", "live"])),
     count(db.from("chain_txs").select("id", { count: "exact", head: true }).in("status", ["queued", "sent"])),
     count(db.from("stake_intents").select("id", { count: "exact", head: true }).eq("status", "prepared").gt("expires_at", now)),
+    // On chain but not yet in the database: sent and waiting to be recorded,
+    // or a new room's stake waiting to be refunded or returned. Recovery reads
+    // the active network, so these must finish before it changes.
+    count(
+      db
+        .from("stake_intents")
+        .select("id", { count: "exact", head: true })
+        .or("status.eq.submitted,and(status.eq.failed,error.like.refund_queued:*),and(status.eq.failed,kind.eq.create,error.eq.paid_by_settlement)"),
+    ),
     count(db.from("fee_claims").select("id", { count: "exact", head: true }).not("status", "in", "(confirmed,failed)")),
     count(db.from("signup_grants").select("user_id", { count: "exact", head: true }).not("status", "in", "(confirmed,failed)")),
     count(db.from("faucet_claims").select("id", { count: "exact", head: true }).not("status", "in", "(confirmed,failed)")),
@@ -182,6 +191,7 @@ export async function switchBlockers(to: Network): Promise<string[]> {
   if (rooms) out.push(`${rooms} room(s) still open or live: let them settle, or refund them.`);
   if (txs) out.push(`${txs} transaction(s) still being sent.`);
   if (intents) out.push(`${intents} stake(s) being signed right now.`);
+  if (unrecorded) out.push(`${unrecorded} stake(s) on chain still being recorded or returned: wait for settlement to finish them.`);
   if (claims) out.push(`${claims} host or Rivaly claim(s) still being paid.`);
   if (grants) out.push(`${grants} sign-up grant(s) still being sent.`);
   if (faucet) out.push(`${faucet} faucet claim(s) still being sent.`);
