@@ -85,6 +85,19 @@ export async function watchElysiumRoom(admin: Admin, roomId: string, now = Date.
   }
 }
 
+/**
+ * The match's kick-off in seconds when it's under way (live or finished), so
+ * the chain may close stakes early if it kicked off before the room's cut-off.
+ * Null otherwise, or if it can't be read.
+ */
+async function movedKickoff(admin: Admin, roomId: string): Promise<number | null> {
+  const { data: room } = await admin.from("rooms").select("match_id").eq("id", roomId).maybeSingle();
+  if (!room?.match_id) return null;
+  const { data: m } = await admin.from("matches").select("kickoff_at, status").eq("id", room.match_id).maybeSingle();
+  if (!m || (m.status !== "live" && m.status !== "finished")) return null;
+  return Math.floor(+new Date(m.kickoff_at as string) / 1000);
+}
+
 export async function payElysiumRoom(admin: Admin, room: ElysiumRoom, decided: "yes" | "no" | "void", now = Date.now()): Promise<State> {
   const cfg = chainConfig();
   if (!cfg || !elysiumReady() || !roleConfigured("resolver")) {
@@ -92,7 +105,7 @@ export async function payElysiumRoom(admin: Admin, room: ElysiumRoom, decided: "
     return "paying";
   }
 
-  const res = await payRoomOnChain(queueDeps(admin), cfg, room.id, decided, Math.floor(now / 1000));
+  const res = await payRoomOnChain(queueDeps(admin), cfg, room.id, decided, Math.floor(now / 1000), undefined, await movedKickoff(admin, room.id));
   if (res.state === "no_room") {
     // Every Elysium entry is written only after its stake is on chain, so this shouldn't happen.
     console.error(`[settlement] elysium room ${room.id}: no room on chain`);

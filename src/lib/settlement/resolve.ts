@@ -47,11 +47,12 @@ export interface MatchFacts {
 
 /**
  * How long after kick-off the live score can still be the first-half score:
- * 45 minutes plus stoppage time and a late start for football, a full NFL
- * first half for points. Past it, with no half-time whistle in the feed, a
+ * 45 minutes plus stoppage time and a late start for football; for NFL
+ * points, about when the second quarter ends (half-time comes about 90
+ * minutes in). Past it, with no half-time whistle in the feed, a
  * first-half market waits rather than read second-half scoring as its own.
  */
-const FIRST_HALF_MAX_MS: Record<string, number> = { first_half_points: 120 * 60_000 };
+const FIRST_HALF_MAX_MS: Record<string, number> = { first_half_points: 95 * 60_000 };
 const FIRST_HALF_DEFAULT_MS = 55 * 60_000;
 
 /** A match_events row, reduced to what settlement needs. */

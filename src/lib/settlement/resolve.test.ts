@@ -138,9 +138,10 @@ describe("resolveMarket — halves", () => {
     const res = def({ stat: "halftime_result", outcome: "draw" });
     assert.deepEqual(resolveMarket(res, match({ status: "finished", homeScore: 1, awayScore: 0 }), []), { kind: "manual" });
   });
-  it("NFL first-half points still lock during a long first half", () => {
+  it("NFL first-half points lock during the first half, and wait once the third quarter could have started", () => {
     const d = def({ stat: "first_half_points", comparison: "over", threshold: 20.5 });
     assert.deepEqual(resolveMarket(d, match({ homeScore: 14, awayScore: 10, sinceKickoffMs: 85 * 60_000 }), []), { kind: "locked", outcome: "yes" });
+    assert.deepEqual(resolveMarket(d, match({ homeScore: 14, awayScore: 10, sinceKickoffMs: 100 * 60_000 }), []), { kind: "open" });
   });
   it("second-half goals count only goals after the break", () => {
     const d = def({ stat: "second_half_total_goals", comparison: "over", threshold: 2.5 });

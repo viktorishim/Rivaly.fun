@@ -256,11 +256,20 @@ describe("settling rooms on a local chain", { skip: !URL && "ANVIL_URL not set" 
     await stake(room, lockAt, a, "yes", 1_000);
     await stake(room, lockAt, b, "no", 1_000);
 
-    // Decided an hour before the chain's cut-off: the kick-off moved earlier.
+    // Decided before the chain's cut-off with no sign the kick-off moved
+    // (a feed calling the match too early): nothing is posted.
+    const early = await payRoomOnChain(deps, cfg, room, "yes", await now());
+    assert.equal(early.state === "waiting" && early.outcome, null, "waits when the kick-off hasn't moved");
+    assert.equal((await readRoom(reader, cfg, room)).lockAt, lockAt, "stakes still open");
+
+    // The match really kicked off 20 minutes ago, before the room's cut-off.
+    const kickedOff = (await now()) - 20 * 60;
     const noKey = { ...deps, signers: { ...deps.signers, guardian: undefined } };
-    const stuck = await payRoomOnChain(noKey, cfg, room, "yes", await now());
+    const stuck = await payRoomOnChain(noKey, cfg, room, "yes", await now(), undefined, kickedOff);
     assert.equal(stuck.state === "waiting" && stuck.outcome, null, "without the guardian key it waits");
-    const res = await payRoomOnChain(deps, cfg, room, "yes", await now());
+    const tooSoon = await payRoomOnChain(deps, cfg, room, "yes", await now(), undefined, (await now()) - 60);
+    assert.equal(tooSoon.state === "waiting" && tooSoon.outcome, null, "not in the first 15 minutes of the match");
+    const res = await payRoomOnChain(deps, cfg, room, "yes", await now(), undefined, kickedOff);
     assert.equal(res.state === "waiting" && res.outcome, "yes", (res as { detail?: string }).detail);
     assert.ok((await readRoom(reader, cfg, room)).lockAt < lockAt, "stakes closed");
     await warp(31 * 60);

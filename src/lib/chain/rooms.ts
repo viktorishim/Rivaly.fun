@@ -105,6 +105,9 @@ export type PayState =
 const done = (row: TxRow) => row.status === "confirmed";
 const failed = (row: TxRow) => row.status === "reverted" || row.status === "cancelled";
 
+/** How long a match must have been under way, from its moved kick-off, before stakes close early on chain. */
+export const EARLY_CLOSE_AFTER_KICKOFF = 15 * 60;
+
 /** Retries per step before a room is left for a person (Admin health shows it). */
 export const MAX_RETRIES = 20;
 
@@ -177,6 +180,13 @@ export async function payRoomOnChain(
   decided: ChainOutcome,
   nowSeconds: number,
   jobTimeoutMs = 8_000,
+  /**
+   * When the match really kicked off, in seconds, if it's earlier than the
+   * room's cut-off on chain and the match is under way. Only then may stakes
+   * close early so a result can be posted; any other result decided before
+   * the cut-off waits (a feed calling a match too early can't post one).
+   */
+  movedKickoff: number | null = null,
 ): Promise<PayState> {
   const reader = deps.reader;
   const id = chainRoomId(roomUuid);
@@ -193,6 +203,8 @@ export async function payRoomOnChain(
     // than the room was opened for. Close stakes first (the guardian's job),
     // or the contract refuses a YES/NO this early.
     if (!expired && decided !== "void" && nowSeconds < room.lockAt) {
+      const moved = movedKickoff !== null && movedKickoff < room.lockAt && nowSeconds >= movedKickoff + EARLY_CLOSE_AFTER_KICKOFF;
+      if (!moved) return { state: "waiting", outcome: null, payableAt: null, detail: "decided before the room's kick-off on chain, and the kick-off hasn't moved" };
       if (!deps.signers.guardian) return { state: "waiting", outcome: null, payableAt: null, detail: "stakes still open on chain, no guardian key to close them" };
       const close = await settleJob(
         deps,

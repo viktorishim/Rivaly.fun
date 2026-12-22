@@ -120,10 +120,11 @@ export async function runChecks(): Promise<{ checks: Check[]; worker: WorkerHeal
       const { data: open, error } = await db().from("rooms").select("id, match_id").in("status", ["open", "live"]).is("resolved_outcome", null).limit(1000);
       if (error) throw new Error(error.message);
       const matchIds = [...new Set((open ?? []).map((r) => String(r.match_id)))];
-      const { data: past } = matchIds.length
-        ? await db().from("matches").select("id").in("id", matchIds).lt("kickoff_at", before)
-        : { data: [] };
-      const late = new Set((past ?? []).map((m) => String(m.id)));
+      const late = new Set<string>();
+      for (let i = 0; i < matchIds.length; i += 150) {
+        const { data: past } = await db().from("matches").select("id").in("id", matchIds.slice(i, i + 150)).lt("kickoff_at", before);
+        for (const m of past ?? []) late.add(String(m.id));
+      }
       const ids = (open ?? []).filter((r) => late.has(String(r.match_id))).map((r) => r.id as string);
       if (ids.length) throw new Error(`${ids.length} room(s) need a result set in Admin: ${ids.slice(0, 5).join(", ")}`);
       return "none: every room past its match has a result";

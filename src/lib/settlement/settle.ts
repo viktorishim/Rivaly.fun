@@ -176,8 +176,14 @@ export async function settleRoom(roomId: string, now = Date.now()): Promise<Room
 
   const { outcome, state } = await decide(admin, room, now);
   if (!outcome) {
-    // Undecided here means no result on chain either; one that shows up anyway is held and reported.
-    if (room.custody === "elysium") await watchElysiumRoom(admin, room.id, now);
+    // Undecided here means no result on chain either; one that shows up anyway
+    // is held and reported. Only when this run really found the room undecided
+    // ("skipped" can mean another run just claimed and posted it), and checked
+    // again fresh, so a run racing ours never holds our own result.
+    if (room.custody === "elysium" && (state === "open" || state === "pending")) {
+      const { data: fresh } = await admin.from("rooms").select("resolved_outcome, status").eq("id", room.id).maybeSingle();
+      if (fresh && fresh.resolved_outcome === null && ["open", "live"].includes(fresh.status as string)) await watchElysiumRoom(admin, room.id, now);
+    }
     return { roomId, state };
   }
   if (room.custody === "elysium") return { roomId, state: await payElysiumRoom(admin, room, outcome, now) };
@@ -191,26 +197,52 @@ export interface SettleRunResult {
 }
 
 /** One settlement pass over every room that could need attention, within a time budget. */
+/**
+ * The rooms a pass visits, soonest first: those whose stakes close within six
+ * hours (or already have), and any further out whose match has changed (it
+ * kicked off, finished, was postponed or cancelled, or moved within six
+ * hours). A room on a match months away that nothing has happened to has
+ * nothing to settle and mustn't take a slot from one that does.
+ */
+async function dueRoomIds(admin: Admin): Promise<string[]> {
+  const soon = new Date(Date.now() + 6 * 3600_000).toISOString();
+  const [{ data: near }, { data: far }] = await Promise.all([
+    admin
+      .from("rooms")
+      .select("id")
+      .in("status", ["open", "live"])
+      .or(`chain_lock_at.is.null,chain_lock_at.lte.${soon}`)
+      .order("chain_lock_at", { ascending: true, nullsFirst: true })
+      .limit(200),
+    admin.from("rooms").select("id, match_id").in("status", ["open", "live"]).gt("chain_lock_at", soon).limit(1000),
+  ]);
+  const ids = ((near ?? []) as { id: string }[]).map((r) => r.id);
+  const farRooms = (far ?? []) as { id: string; match_id: string }[];
+  const matchIds = [...new Set(farRooms.map((r) => String(r.match_id)))];
+  const moved = new Set<string>();
+  // In batches, so the request stays a sensible size.
+  for (let i = 0; i < matchIds.length; i += 150) {
+    const { data: changed } = await admin
+      .from("matches")
+      .select("id")
+      .in("id", matchIds.slice(i, i + 150))
+      .or(`status.neq.scheduled,kickoff_at.lte.${soon}`);
+    for (const m of (changed ?? []) as { id: string }[]) moved.add(String(m.id));
+  }
+  for (const r of farRooms) if (moved.has(String(r.match_id))) ids.push(r.id);
+  return ids;
+}
+
 export async function settleDueRooms(budgetMs = 45_000): Promise<SettleRunResult> {
   // Payouts keep running while money is paused: that's how a network empties before a switch.
   await syncNetwork();
   if (!elysiumReady()) return { rooms: [], recovered: 0 };
   const started = Date.now();
   const admin = createAdminClient();
-  // Rooms whose stakes close within six hours (or already have), soonest first:
-  // a room on a match months away has nothing to settle and mustn't take a
-  // slot from one that does. Six hours covers a kick-off brought forward.
-  const soon = new Date(Date.now() + 6 * 3600_000).toISOString();
-  const { data } = await admin
-    .from("rooms")
-    .select("id")
-    .in("status", ["open", "live"])
-    .or(`chain_lock_at.is.null,chain_lock_at.lte.${soon}`)
-    .order("chain_lock_at", { ascending: true, nullsFirst: true })
-    .limit(200);
+  const data = await dueRoomIds(admin);
 
   const rooms: RoomSettleResult[] = [];
-  for (const { id } of data ?? []) {
+  for (const id of data) {
     if (Date.now() - started > budgetMs) break;
     try {
       rooms.push(await settleRoom(id));
