@@ -347,10 +347,14 @@ function BurnRecord() {
             <li key={b.burnTx} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-line py-4 first:border-0">
               <p className="text-body-lg font-normal leading-relaxed text-secondary">
                 <span className="font-semibold tabular-nums text-foreground">{b.amount.toLocaleString("en-GB")} {TOKEN.symbol}</span>, {formatPolicyDate(b.date)}
-                {b.founderAdded && ". Includes the founder’s personal money"}
+                {b.founderAdded && `. Includes ${b.founderUsd ? `$${b.founderUsd} of ` : ""}the founder’s personal money`}
               </p>
-              <p className="flex gap-4 text-label text-yes-ink">
-                <a href={b.buyTx} className="underline underline-offset-4">Purchase</a>
+              <p className="flex flex-wrap gap-4 text-label text-yes-ink">
+                {b.buyTxs.map((tx, i) => (
+                  <a key={tx} href={tx} className="underline underline-offset-4">
+                    {b.buyTxs.length > 1 ? `Purchase ${i + 1}` : "Purchase"}
+                  </a>
+                ))}
                 <a href={b.burnTx} className="underline underline-offset-4">Burn</a>
               </p>
             </li>
