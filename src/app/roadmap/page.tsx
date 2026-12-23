@@ -9,7 +9,7 @@ import { pageMeta } from "@/lib/seo";
 export const metadata = pageMeta({
   title: "Roadmap",
   description:
-    "Where Rivaly is and what comes next: live match rooms, automatic payouts and host earnings are done, the $RIVALY token is live, the public testnet is running, and mainnet is next.",
+    "Where Rivaly is and what comes next: live match rooms, automatic payouts and host earnings are done, the $RIVALY token is live with its first burn made, the public testnet is running, and mainnet is next.",
   path: "/roadmap",
 });
 
@@ -25,6 +25,7 @@ const ROADMAP: { state: State; label: string; steps: Step[] }[] = [
       { title: "Automatic payouts", body: "Winners are paid once the result is in." },
       { title: "Hosts earn 2%", body: "A share of the winners’ profit in rooms you open." },
       { title: "$RIVALY token", body: "Live on Elysium." },
+      { title: "First $RIVALY burn", body: "Bought from the market, then destroyed." },
     ],
   },
   {
