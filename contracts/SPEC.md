@@ -29,6 +29,7 @@ Chain: Elysium (testnet 99801, later mainnet 99901). Token: USDC, 6 decimals. So
 | **Owner** | Testnet: the deployer key. Mainnet: a Safe multisig (2 of 3 or more). | Change the relayer, resolver and treasury; set the caps within hard limits; pause **new** stakes; correct a result inside its 30-minute window; send stray USDC (sent to the contract by mistake) to the treasury; hand ownership over in two steps. | Move a room's money, stop payouts, refunds or voids, change a live room's rules, change the 30-minute window, or upgrade the contract. |
 | **Relayer** | Server hot key (Vercel env) | Submit users' signed stakes (this opens a room on its first stake); refund a stake **before kick-off** (a stake that landed but the app couldn't record). | Stake without the user's signature, change a signed amount, room, side or rule, decide a result, or refund after kick-off. |
 | **Resolver** | A separate server key (Vercel env) | Post a room's result (yes / no / void). | Stake, refund, correct a result, or make a result payable before its window ends. |
+| **Guardian** | A separate key that can only stop things (§6.12) | Pause new stakes, pause results, hold one posted result for up to 24 hours, close a room's stakes early. | Move money, post or change a result, or unpause anything. Only the owner can unpause. |
 | **Anyone** | Any address | Void a room past its expiry, settle a room once its window has passed, pay any staker what they're owed (always to that staker), pay a host's balance (always to that host), send collected fees (always to the treasury). | Send money anywhere other than where it belongs. |
 
 The relayer, resolver and owner must be three different addresses, and none can be zero. The contract checks this every time a key changes. The treasury can't be zero or this contract.
@@ -402,7 +403,7 @@ Plus two more:
 - **Record stakes in chain order.** The app must sort by the `seq` from each `Staked` event, so its own `planSettlement` picks the same winner for the rounding leftover.
 - **Watch every result on chain against the database.** If they disagree, hold the room with the guardian key and alert at once, so the owner has 24 hours to correct it.
 - **Read `payableAt(roomId)` from the contract**, never `resolvedAt + 30 minutes`: a held room pays later. Don't send results while `resultsPaused()`, and never treat a refused job as final.
-- **Limit what one account has open across all rooms**, and alert as `liabilitiesCents` nears the total cap: one-sided rooms refund in full, so filling the cap would cost an attacker nothing.
+- **Limit what one account has open across all rooms**, and alert as `liabilitiesCents` nears the total cap.
 - **Pay rooms out.** After the window, call `claimMany` for each room, so "winner paid" stays automatic.
 - **Keep the product rules on the server, as today:**
   - the room's own min/max stake;
