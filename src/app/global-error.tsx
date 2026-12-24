@@ -1,11 +1,18 @@
 "use client";
 
+import { useEffect } from "react";
+import { track } from "@/lib/analytics/track";
+import { scrub, whereFrom } from "@/lib/error-report";
+
 // Last resort when the root layout itself fails (it replaces the whole
 // document, so no globals.css or nav) — still dark, still a way back, never
 // a white screen.
-export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => {
+    track("page_error", { kind: error.name || "Error", root: true, digest: error.digest ?? "", message: scrub(error.message ?? ""), at: whereFrom(error.stack) });
+  }, [error]);
   return (
-    <html lang="en">
+    <html lang="en" translate="no">
       <body
         style={{
           margin: 0,

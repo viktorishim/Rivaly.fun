@@ -8,12 +8,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // or the server client: the table is public-read.
 
 export async function scoredCompetitionIds(client: SupabaseClient): Promise<number[]> {
-  const { data } = await client.from("tracked_competitions").select("competition_id").eq("enabled", true).eq("scores_available", true);
+  const { data, error } = await client.from("tracked_competitions").select("competition_id").eq("enabled", true).eq("scores_available", true);
+  if (error) throw new Error(error.message);
   return (data ?? []).map((r) => Number(r.competition_id));
 }
 
-/** Whether a match's competition is one we get scores for. */
+/** Whether a match's competition is one we get scores for. Throws if it can't tell. */
 export async function matchIsScored(client: SupabaseClient, matchId: string): Promise<boolean> {
-  const [{ data: m }, ids] = await Promise.all([client.from("matches").select("competition_id").eq("id", matchId).maybeSingle(), scoredCompetitionIds(client)]);
+  const [{ data: m, error }, ids] = await Promise.all([client.from("matches").select("competition_id").eq("id", matchId).maybeSingle(), scoredCompetitionIds(client)]);
+  if (error) throw new Error(error.message);
   return !!m && ids.includes(Number(m.competition_id));
 }

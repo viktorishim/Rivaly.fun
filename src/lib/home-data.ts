@@ -39,10 +39,12 @@ const load = unstable_cache(
       db.from("rooms").select(ROOM_COLUMNS).eq("visibility", "public").in("status", ["open", "live"]).order("created_at", { ascending: false }).limit(PUBLIC_LIMIT),
       scoredCompetitionIds(db),
     ]);
+    // Throwing keeps a failed read out of the cache: an empty Home is never saved for the next visitor.
+    if (roomsRes.error) throw new Error(roomsRes.error.message);
     const roomRows = ((roomsRes.data ?? []) as RoomRow[]).map(mapRoomRow);
     const ids = [...new Set(roomRows.map((r) => r.matchId).filter((id) => ROOM_UUID_RE.test(id)))];
     const [roomMatches, listed] = await Promise.all([
-      ids.length ? db.from("matches").select(MATCH_COLUMNS).in("id", ids) : Promise.resolve({ data: [] }),
+      ids.length ? db.from("matches").select(MATCH_COLUMNS).in("id", ids) : Promise.resolve({ data: [], error: null }),
       scored.length
         ? db
             .from("matches")
@@ -52,8 +54,10 @@ const load = unstable_cache(
             .lte("kickoff_at", new Date(now + FUTURE_DAYS * 86_400_000).toISOString())
             .order("kickoff_at", { ascending: true })
             .limit(MATCH_LIMIT)
-        : Promise.resolve({ data: [] }),
+        : Promise.resolve({ data: [], error: null }),
     ]);
+    const failed = roomMatches.error ?? listed.error;
+    if (failed) throw new Error(failed.message);
     const byId = new Map(((roomMatches.data ?? []) as MatchRow[]).map((m) => [m.id, mapMatchRow(m)]));
     const rooms = roomRows.flatMap((room) => {
       const match = byId.get(room.matchId);

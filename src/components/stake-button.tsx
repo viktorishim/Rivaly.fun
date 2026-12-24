@@ -7,6 +7,7 @@ const STEPS: Record<Exclude<StakePhase, "idle">, { label: string; fill: number }
   preparing: { label: "Preparing your stake…", fill: 0.25 },
   confirm: { label: "Signing…", fill: 0.55 },
   locking: { label: "Locking your stake…", fill: 0.85 },
+  checking: { label: "Checking your stake…", fill: 0.9 },
   done: { label: "Locked", fill: 1 },
 };
 
@@ -51,7 +52,7 @@ export function StakeButton({
   const step = phase === "idle" ? null : STEPS[phase];
   // Signing is in flight too (the wallet is working with Dynamic's servers),
   // so the ring keeps turning through it; only "done" is still.
-  const busy = phase === "preparing" || phase === "confirm" || phase === "locking";
+  const busy = phase === "preparing" || phase === "confirm" || phase === "locking" || phase === "checking";
   const stillOpening = slow && phase === "confirm";
   const r = 8;
   const c = 2 * Math.PI * r;
@@ -97,7 +98,7 @@ export function StakeButton({
         )}
       </button>
       <p role="status" className="text-center text-caption text-secondary empty:hidden">
-        {stillOpening ? "Keep this page open. Nothing has been sent yet." : null}
+        {stillOpening ? "Keep this page open. Nothing has been sent yet." : phase === "checking" ? "The connection dropped. Finding out if it went through." : null}
       </p>
     </div>
   );

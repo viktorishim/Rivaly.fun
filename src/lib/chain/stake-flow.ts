@@ -421,7 +421,8 @@ export async function returnUnrecordedRooms(admin: Admin, nowSeconds = Math.floo
     const roomId = elysiumRoomOf(intent);
     if (!roomId) continue;
     // Recorded after all (a racing request wrote it): settlement pays it like any room.
-    const { data: room } = await admin.from("rooms").select("id").eq("id", roomId).maybeSingle();
+    const { data: room, error: roomError } = await admin.from("rooms").select("id").eq("id", roomId).maybeSingle();
+    if (roomError) continue; // can't tell whether the room exists: never void on a guess
     if (room) {
       await admin.from("stake_intents").update({ error: "room_recorded" }).eq("id", intent.id);
       continue;

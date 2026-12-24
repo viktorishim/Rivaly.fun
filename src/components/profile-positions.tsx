@@ -9,6 +9,8 @@ import { formatMoney } from "@/lib/mock-data";
 import type { EntrySide } from "@/lib/types";
 import { RoomCard } from "./room-card";
 import { RoomCardShape } from "./loading-shapes";
+import { LoadFailed } from "./empty-rooms";
+import { useRetry } from "@/lib/use-retry";
 
 export type PositionFilter = "open" | "closed";
 
@@ -24,18 +26,20 @@ export interface ProfileStake {
 // Rooms > My Rooms — plus their stake in each (readable for public rooms,
 // the same stakes a room shows anyone). One hook for both the tab's "(n)"
 // count and the list, so the two can never disagree.
-export function useProfilePositions(profileId: string): { items: RoomWithMatch[]; stakes: Record<string, ProfileStake>; isLoading: boolean } {
+export function useProfilePositions(profileId: string): { items: RoomWithMatch[]; stakes: Record<string, ProfileStake>; isLoading: boolean; failed: boolean; retry: () => void } {
   const [state, setState] = useState<{ id: string; items: RoomWithMatch[]; stakes: Record<string, ProfileStake> } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry(failed);
   useEffect(() => {
     let cancelled = false;
     const entries = createClient()
       .from("entries")
       .select("room_id, side, amount_cents, is_winner, payout_cents")
       .eq("user_id", profileId)
-      .then(
-        ({ data }) => data ?? [],
-        () => [],
-      );
+      .then(({ data, error }) => {
+        if (error) throw new Error(error.message);
+        return data ?? [];
+      });
     Promise.all([fetchRoomsForProfile(profileId), entries]).then(([{ created, joined }, rows]) => {
       if (cancelled) return;
       const all = [...created, ...joined].filter((r, i, arr) => arr.findIndex((x) => x.room.id === r.room.id) === i);
@@ -44,13 +48,14 @@ export function useProfilePositions(profileId: string): { items: RoomWithMatch[]
         stakes[r.room_id] = { side: r.side, amountCents: r.amount_cents, isWinner: r.is_winner, payoutCents: r.payout_cents };
       }
       setState({ id: profileId, items: all, stakes });
-    });
+      setFailed(false);
+    }).catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [profileId]);
+  }, [profileId, attempt]);
   const mine = state?.id === profileId;
-  return { items: mine ? state.items : [], stakes: mine ? state.stakes : {}, isLoading: !mine };
+  return { items: mine ? state.items : [], stakes: mine ? state.stakes : {}, isLoading: !mine && !failed, failed: !mine && failed, retry };
 }
 
 
@@ -93,6 +98,8 @@ export function ProfilePositions({
   items,
   stakes = {},
   isLoading,
+  failed = false,
+  retry,
   filter,
   shareAs,
 }: {
@@ -101,6 +108,8 @@ export function ProfilePositions({
   items: RoomWithMatch[];
   stakes?: Record<string, ProfileStake>;
   isLoading: boolean;
+  failed?: boolean;
+  retry?: () => void;
   filter: PositionFilter;
 }) {
   const rows = items.filter(({ room }) => (filter === "open" ? !isClosed(room.status) : isClosed(room.status)));
@@ -112,6 +121,7 @@ export function ProfilePositions({
         <RoomCardShape />
       </div>
     );
+  if (failed) return <LoadFailed what="positions" onRetry={() => retry?.()} />;
   if (rows.length === 0) return <p className="py-12 text-center text-body text-secondary">No {filter} positions yet.</p>;
   return (
     <div className="grid grid-cols-1 gap-x-3 gap-y-6 md:grid-cols-2">

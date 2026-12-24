@@ -7,6 +7,9 @@ import { getFollowedUserIds } from "@/lib/arena/data";
 import { fetchPublicRooms, fetchRoomsForProfile, type RoomWithMatch } from "@/lib/use-real-rooms";
 import { useCurrentUser } from "./current-user-provider";
 import { RoomCard } from "./room-card";
+import { useRetry } from "@/lib/use-retry";
+import { RoomCardShape } from "./loading-shapes";
+import { LoadFailed } from "./empty-rooms";
 import { Avatar } from "./avatar";
 import { InfoIcon } from "./icons";
 
@@ -80,11 +83,12 @@ interface FollowingData {
 async function loadFollowing(viewerId: string): Promise<FollowingData> {
   const followed = await getFollowedUserIds(viewerId);
   if (followed.length === 0) return { created: [], joined: [], profiles: new Map() };
-  const [publicRooms, perPerson, { data: profileRows }] = await Promise.all([
+  const [publicRooms, perPerson, { data: profileRows, error }] = await Promise.all([
     fetchPublicRooms(),
     Promise.all(followed.map(async (id) => ({ id, rooms: await fetchRoomsForProfile(id) }))),
     createClient().from("profiles").select("id, username, display_name, avatar_url").in("id", followed),
   ]);
+  if (error) throw new Error(error.message);
   const open = (i: RoomWithMatch) => i.room.status === "open" || i.room.status === "live";
   return {
     created: publicRooms.filter((i) => followed.includes(i.room.creatorId)).map((item) => ({ item, byId: item.room.creatorId })),
@@ -99,26 +103,40 @@ export function RoomsFollowingFeed() {
   const [sub, setSub] = useState<SubTab>("created");
   const viewer = useCurrentUser();
   const [data, setData] = useState<{ viewerId: string; value: FollowingData } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry(failed);
 
   useEffect(() => {
     if (!viewer) return;
     let cancelled = false;
-    loadFollowing(viewer.id)
-      .catch((): FollowingData => ({ created: [], joined: [], profiles: new Map() }))
-      .then((value) => {
-        if (!cancelled) setData({ viewerId: viewer.id, value });
-      });
+    loadFollowing(viewer.id).then(
+      (value) => {
+        if (cancelled) return;
+        setData({ viewerId: viewer.id, value });
+        setFailed(false);
+      },
+      () => !cancelled && setFailed(true),
+    );
     return () => {
       cancelled = true;
     };
-  }, [viewer]);
+  }, [viewer, attempt]);
 
   const current = viewer && data?.viewerId === viewer.id ? data.value : null;
   const created = current?.created ?? [];
   const joined = current?.joined ?? [];
   const hasAnything = created.length > 0 || joined.length > 0;
 
-  if (viewer && !current) return <p className="text-body text-secondary">Loading…</p>;
+  if (viewer && !current) {
+    return failed ? (
+      <LoadFailed onRetry={retry} />
+    ) : (
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy>
+        <RoomCardShape />
+        <RoomCardShape />
+      </div>
+    );
+  }
 
   if (!hasAnything) {
     return (

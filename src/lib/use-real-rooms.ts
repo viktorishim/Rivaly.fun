@@ -5,12 +5,16 @@ import { createClient } from "@/lib/supabase/client";
 import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
 import { mapRoomRow, ROOM_COLUMNS, ROOM_UUID_RE, type RoomRow, type RoomWithTotals } from "@/lib/supabase/room-mapper";
 import type { Match } from "@/lib/types";
+import { useRetry } from "@/lib/use-retry";
 
 // Real rooms, each with its real match. rooms.match_id is text (no FK — it
 // predates the matches table), so the two are fetched separately and joined
 // here rather than embedded in one select. Every room surface (Home, Rooms,
 // Search, Profile, Wishlist) reads through this, so a card always gets a
 // real match — never the mock roster's.
+//
+// A read that fails throws: "couldn't reach the rooms" and "there are no
+// rooms" are different things, and only the second may show an empty list.
 
 export interface RoomWithMatch {
   room: RoomWithTotals;
@@ -21,7 +25,8 @@ async function withMatches(rows: RoomRow[]): Promise<RoomWithMatch[]> {
   const rooms = rows.map(mapRoomRow);
   const ids = [...new Set(rooms.map((r) => r.matchId).filter((id) => ROOM_UUID_RE.test(id)))];
   if (ids.length === 0) return [];
-  const { data } = await createClient().from("matches").select(MATCH_COLUMNS).in("id", ids);
+  const { data, error } = await createClient().from("matches").select(MATCH_COLUMNS).in("id", ids);
+  if (error) throw new Error(error.message);
   const byId = new Map((data ?? []).map((m) => [m.id, mapMatchRow(m as MatchRow)]));
   return rooms.flatMap((room) => {
     const match = byId.get(room.matchId);
@@ -61,19 +66,20 @@ function lastList(): RoomWithMatch[] | null {
 export function fetchPublicRooms(): Promise<RoomWithMatch[]> {
   if (publicCache && Date.now() - publicCache.at < CACHE_MS) return publicCache.promise;
   const promise = (async () => {
-    const { data } = await createClient()
+    const { data, error } = await createClient()
       .from("rooms")
       .select(ROOM_COLUMNS)
       .eq("visibility", "public")
       .in("status", ["open", "live"])
       .order("created_at", { ascending: false })
       .limit(PUBLIC_LIMIT);
+    if (error) throw new Error(error.message);
     const rows = await withMatches((data ?? []) as RoomRow[]);
     publicLast = rows;
     return rows;
-  })().catch(() => {
+  })().catch((e) => {
     publicCache = null; // don't keep serving a failure for the cache window
-    return [] as RoomWithMatch[];
+    throw e;
   });
   publicCache = { at: Date.now(), promise };
   return promise;
@@ -82,14 +88,6 @@ export function fetchPublicRooms(): Promise<RoomWithMatch[]> {
 /** Rooms a profile created, and rooms they entered without creating. Only the active network's: test rooms never mix with real money. */
 export async function fetchRoomsForProfile(profileId: string): Promise<{ created: RoomWithMatch[]; joined: RoomWithMatch[] }> {
   if (!ROOM_UUID_RE.test(profileId)) return { created: [], joined: [] };
-  try {
-    return await roomsForProfile(profileId);
-  } catch {
-    return { created: [], joined: [] };
-  }
-}
-
-async function roomsForProfile(profileId: string): Promise<{ created: RoomWithMatch[]; joined: RoomWithMatch[] }> {
   const supabase = createClient();
   const { data: chainId, error } = await supabase.rpc("active_chain_id");
   if (error) throw new Error(error.message);
@@ -102,6 +100,7 @@ async function roomsForProfile(profileId: string): Promise<{ created: RoomWithMa
       .eq("room.chain_id", chainId)
       .neq("room.creator_id", profileId),
   ]);
+  if (createdRes.error ?? joinedRes.error) throw new Error((createdRes.error ?? joinedRes.error)!.message);
   const joinedRows = ((joinedRes.data ?? []) as unknown as { room: RoomRow | null }[]).flatMap((r) => (r.room ? [r.room] : []));
   const [created, joined] = await Promise.all([
     withMatches((createdRes.data ?? []) as RoomRow[]),
@@ -114,32 +113,42 @@ async function roomsForProfile(profileId: string): Promise<{ created: RoomWithMa
 export async function fetchRoomsByIds(ids: string[]): Promise<RoomWithMatch[]> {
   const real = ids.filter((id) => ROOM_UUID_RE.test(id));
   if (real.length === 0) return [];
-  try {
-    const { data } = await createClient().from("money_rooms").select(ROOM_COLUMNS).in("id", real);
-    const items = await withMatches((data ?? []) as RoomRow[]);
-    return real.flatMap((id) => items.filter((i) => i.room.id === id));
-  } catch {
-    return [];
-  }
+  const { data, error } = await createClient().from("money_rooms").select(ROOM_COLUMNS).in("id", real);
+  if (error) throw new Error(error.message);
+  const items = await withMatches((data ?? []) as RoomRow[]);
+  return real.flatMap((id) => items.filter((i) => i.room.id === id));
 }
 
-export function usePublicRooms(): { items: RoomWithMatch[]; isLoading: boolean } {
+/**
+ * Open and live public rooms. `failed` is only for a screen with nothing to
+ * show: a failed refresh keeps the rooms already there and tries again itself.
+ */
+export function usePublicRooms(): { items: RoomWithMatch[]; isLoading: boolean; failed: boolean; retry: () => void } {
   const seed = useContext(PublicRoomsSeed);
   const [items, setItems] = useState<RoomWithMatch[]>(() => lastList() ?? seed ?? []);
   const [isLoading, setIsLoading] = useState(() => (lastList() ?? seed) === null);
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry(failed);
   useEffect(() => {
     let cancelled = false;
-    fetchPublicRooms().then((rows) => {
-      if (cancelled) return;
-      // A failed read resolves to [] — keep what's on screen rather than blank it.
-      setItems(publicLast ?? rows);
-      setIsLoading(false);
-    });
+    fetchPublicRooms().then(
+      (rows) => {
+        if (cancelled) return;
+        setItems(rows);
+        setFailed(false);
+        setIsLoading(false);
+      },
+      () => {
+        if (cancelled) return;
+        setFailed(true);
+        setIsLoading(false);
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, []);
-  return { items, isLoading };
+  }, [attempt]);
+  return { items, isLoading, failed: failed && items.length === 0, retry };
 }
 
 /**

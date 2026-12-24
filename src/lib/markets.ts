@@ -102,8 +102,7 @@ export interface ComposedMarket {
   settlementMode: SettlementMode;
 }
 
-// The smallest stake anywhere on Rivaly: $1. "No limit" on a room means no
-// maximum. Enforced in the app, on the server (rooms/actions.ts) and by the
+// The smallest stake anywhere on Rivaly: $1. Enforced in the app, on the server (rooms/actions.ts) and by the
 // database (entries/rooms checks): 1-cent rooms were created on 2026-10-05.
 export const MIN_STAKE_FLOOR_CENTS = 100;
 

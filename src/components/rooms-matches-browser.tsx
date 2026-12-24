@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from "react";
 import { useRealMatches } from "@/lib/use-real-matches";
 import { sportOf } from "@/lib/markets";
 import { RoomFeed, type FilterTab } from "./room-feed";
+import { LoadFailed } from "./empty-rooms";
+import { RoomCardShape } from "./loading-shapes";
 import { MatchChip } from "./match-chip";
 import { Badge, Card, ListGroup, ListRow } from "./ui/surfaces";
 import { Sheet } from "./ui/sheet";
@@ -143,7 +145,7 @@ export function RoomsMatchesBrowser({
 
   // Real fixtures and live scores, falling back to the seeded roster when the
   // matches table is empty.
-  const { matches: liveMatches } = useRealMatches();
+  const { matches: liveMatches, isLoading: matchesLoading, failed: matchesFailed, retry: retryMatches } = useRealMatches();
 
   const matchMatchesLeagues = useCallback(
     (m: Match) => selectedLeagues.length === 0 || selectedLeagues.includes(m.competition),
@@ -233,7 +235,14 @@ export function RoomsMatchesBrowser({
         </div>
       ) : (
         <div className="mt-4">
-          {browseMatches.length === 0 ? (
+          {matchesFailed ? (
+            <LoadFailed what="matches" onRetry={retryMatches} />
+          ) : matchesLoading ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy>
+              <RoomCardShape />
+              <RoomCardShape />
+            </div>
+          ) : browseMatches.length === 0 ? (
             <p className="py-8 text-center text-body text-secondary">No matches for this league yet.</p>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/mock-data";
 import { MIN_STAKE_FLOOR_CENTS } from "@/lib/markets";
+import { limitsLabel } from "@/lib/stake-limits";
 import { Segmented, Switch } from "./controls";
 
 export interface RoomSettings {
@@ -30,26 +31,23 @@ export interface StakeLimits {
   error: string | null;
 }
 
-export function stakeLimits(s: RoomSettings): StakeLimits {
-  if (s.limits === "none") return { minCents: MIN_STAKE_FLOOR_CENTS, maxCents: null, error: null };
+/** `capCents`: the most anyone can stake on Rivaly right now, whatever the room says. */
+export function stakeLimits(s: RoomSettings, capCents: number | null): StakeLimits {
+  if (s.limits === "none") return { minCents: MIN_STAKE_FLOOR_CENTS, maxCents: capCents, error: null };
   const minCents = Number(s.minDollars || 0) * 100;
   const maxCents = Number(s.maxDollars || 0) * 100;
   let error: string | null = null;
   if (minCents < MIN_STAKE_FLOOR_CENTS) error = "The minimum stake is at least $1.";
   else if (maxCents < minCents) error = "Max has to be at least the minimum.";
+  else if (capCents !== null && maxCents > capCents) error = `The most anyone can stake is ${formatMoney(capCents)} right now.`;
   return { minCents, maxCents, error };
-}
-
-export function limitsLabel(l: StakeLimits): string {
-  if (l.maxCents === null) return "No limit";
-  return `${formatMoney(l.minCents)}–${formatMoney(l.maxCents)}`;
 }
 
 const digits = (v: string) => v.replace(/\D/g, "").slice(0, 7);
 
-export function RoomSettingsStep({ value, onChange }: { value: RoomSettings; onChange: (v: RoomSettings) => void }) {
+export function RoomSettingsStep({ value, onChange, capCents }: { value: RoomSettings; capCents: number | null; onChange: (v: RoomSettings) => void }) {
   const set = <K extends keyof RoomSettings>(k: K, v: RoomSettings[K]) => onChange({ ...value, [k]: v });
-  const limits = stakeLimits(value);
+  const limits = stakeLimits(value, capCents);
 
   return (
     <div className="flex flex-col gap-8">
@@ -78,12 +76,12 @@ export function RoomSettingsStep({ value, onChange }: { value: RoomSettings; onC
           value={value.limits}
           onChange={(v) => set("limits", v)}
           options={[
-            { value: "none", label: "No limit" },
+            { value: "none", label: "Any amount" },
             { value: "set", label: "Set min / max" },
           ]}
         />
         {value.limits === "none" ? (
-          <Hint>Any amount. No minimum, no maximum — everyone stakes what they like.</Hint>
+          <Hint>Everyone stakes what they like. {limitsLabel(limits)}.</Hint>
         ) : (
           <div className="enter-row mt-3">
             <div className="grid grid-cols-2 gap-2">

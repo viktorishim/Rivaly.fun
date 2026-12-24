@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { createClient } from "@/lib/supabase/client";
 import { scoredCompetitionIds } from "@/lib/supabase/scored-competitions";
 import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
+import { useRetry } from "@/lib/use-retry";
 import { isStuckMatch } from "@/lib/stuck-match";
 import type { Match } from "@/lib/types";
 
@@ -32,6 +33,9 @@ export interface RealMatches {
   /** False until the first read has landed. */
   isReal: boolean;
   isLoading: boolean;
+  /** Couldn't be read, and there's nothing from before to show. It keeps trying. */
+  failed: boolean;
+  retry: () => void;
 }
 
 // One shared cache for the fixtures, so Create Room (and anything else that
@@ -49,7 +53,7 @@ async function fetchMatches(): Promise<Match[]> {
   // never settle (see scored-competitions.ts).
   const scored = await scoredCompetitionIds(supabase);
   if (scored.length === 0) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("matches")
     .select(MATCH_COLUMNS)
     .in("competition_id", scored)
@@ -57,6 +61,7 @@ async function fetchMatches(): Promise<Match[]> {
     .lte("kickoff_at", new Date(now + FUTURE_DAYS * 86_400_000).toISOString())
     .order("kickoff_at", { ascending: true })
     .limit(LIMIT);
+  if (error) throw new Error(error.message);
   return (data ?? []).map((r) => mapMatchRow(r as MatchRow));
 }
 
@@ -147,11 +152,15 @@ export function useRealMatches(): RealMatches {
   const [rows, setRows] = useState<Match[] | null>(() => cachedRows() ?? seed);
   const [isLoading, setIsLoading] = useState(() => (cachedRows() ?? seed) === null);
 
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry(failed);
+
   const load = useCallback(async (force = false) => {
     try {
       setRows(await preloadMatches(force));
+      setFailed(false);
     } catch {
-      // keep what we have
+      setFailed(true); // keep what we have, and try again (useRetry)
     } finally {
       setIsLoading(false);
     }
@@ -162,7 +171,7 @@ export function useRealMatches(): RealMatches {
   useEffect(() => {
     const t = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(t);
-  }, [load]);
+  }, [load, attempt]);
 
   // Live updates. The ingester writes one row per change and Supabase fans it
   // out to the app's one shared channel (subscribeLive), which re-reads and
@@ -176,7 +185,7 @@ export function useRealMatches(): RealMatches {
   }, []);
 
   return useMemo(
-    () => ({ matches: (rows ?? []).filter((m) => !isStuckMatch(m, now)).sort(forDisplay), isReal: rows !== null, isLoading: rows === null && isLoading }),
-    [rows, isLoading, now],
+    () => ({ matches: (rows ?? []).filter((m) => !isStuckMatch(m, now)).sort(forDisplay), isReal: rows !== null, isLoading: rows === null && isLoading, failed: rows === null && failed, retry }),
+    [rows, isLoading, now, failed, retry],
   );
 }

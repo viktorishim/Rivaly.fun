@@ -15,7 +15,8 @@ import { Skeleton } from "./ui/surfaces";
 import { TeamCrest } from "./team-crest";
 import type { EntrySide, Match } from "@/lib/types";
 import { MarketPicker, pickLabel, type Pick, type Score } from "./create-room/market-picker";
-import { DEFAULT_SETTINGS, limitsLabel, RoomSettingsStep, stakeLimits, type RoomSettings } from "./create-room/room-settings";
+import { limitsLabel } from "@/lib/stake-limits";
+import { DEFAULT_SETTINGS, RoomSettingsStep, stakeLimits, type RoomSettings } from "./create-room/room-settings";
 import { RoomPreviewCard, StakeInput, stakeError } from "./create-room/bet-step";
 import { kickoffLabel, MatchBanner } from "./create-room/match-hero";
 import { GridironIcon, SoccerIcon } from "./create-room/market-icons";
@@ -106,7 +107,7 @@ const STEPS: { id: Step; label: string; title: string }[] = [
 // How long a choice has to sit still before it's prepared (typing "25" is one prepare, not two).
 const WARM_SETTLE_MS = 600;
 
-export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initialMatchId?: string; resume?: boolean; vs?: string }) {
+export function CreateRoomFlow({ initialMatchId, resume = false, vs, capCents }: { capCents: number | null; initialMatchId?: string; resume?: boolean; vs?: string }) {
   const fees = useFeeSettings();
   const router = useRouter();
   const currentUser = useCurrentUser();
@@ -167,7 +168,7 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
 
   const match = matches.find((m) => m.id === matchId);
   const currentIndex = STEPS.findIndex((s) => s.id === step);
-  const limits = stakeLimits(settings);
+  const limits = stakeLimits(settings, capCents);
   const stakeCents = Number(stakeDollars || 0) * 100;
   const stakeProblem = stakeError(stakeCents, limits);
   const claim = pick && match ? composeMarket(pick.market, match).prediction : "";
@@ -219,7 +220,8 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
         side,
         stakeCents,
         minStakeCents: limits.minCents,
-        maxStakeCents: limits.maxCents,
+        // "Any amount" is saved as no room limit, so the room follows Rivaly's own.
+        maxStakeCents: settings.limits === "none" ? null : limits.maxCents,
         visibility: settings.visibility,
         allowSpectators: settings.allowSpectators,
       },
@@ -434,7 +436,7 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs }: { initial
           />
         )}
 
-        {step === "room" && match && pick && <RoomSettingsStep value={settings} onChange={setSettings} />}
+        {step === "room" && match && pick && <RoomSettingsStep value={settings} onChange={setSettings} capCents={capCents} />}
 
         {step === "bet" && match && pick && (
           <div className="flex flex-col gap-6">

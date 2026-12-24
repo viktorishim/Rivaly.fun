@@ -6,7 +6,9 @@ import { createClient } from "@/lib/supabase/client";
 import { fetchRoomsForProfile, type RoomWithMatch } from "@/lib/use-real-rooms";
 import { useCurrentUser } from "./current-user-provider";
 import { RoomCard } from "./room-card";
-import { EmptyRooms } from "./empty-rooms";
+import { useRetry } from "@/lib/use-retry";
+import { RoomCardShape } from "./loading-shapes";
+import { EmptyRooms, LoadFailed } from "./empty-rooms";
 
 type SubTab = "created" | "joined" | "completed";
 
@@ -49,6 +51,8 @@ export function RoomsMineFeed() {
     joined: RoomWithMatch[];
     results: Map<string, MyResult>;
   } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry(failed);
 
   useEffect(() => {
     if (!currentUser) return;
@@ -58,10 +62,10 @@ export function RoomsMineFeed() {
       createClient()
         .from("entries")
         .select("room_id, is_winner, payout_cents, amount_cents")
-        .eq("user_id", currentUser.id)
-        .then((res) => res, () => ({ data: null })),
-    ]).then(([rooms, { data: entries }]) => {
+        .eq("user_id", currentUser.id),
+    ]).then(([rooms, { data: entries, error }]) => {
       if (cancelled) return;
+      if (error) throw new Error(error.message);
       const results = new Map<string, MyResult>(
         (entries ?? []).map((e) => [
           e.room_id as string,
@@ -69,17 +73,27 @@ export function RoomsMineFeed() {
         ]),
       );
       setData({ userId: currentUser.id, ...rooms, results });
-    });
+      setFailed(false);
+    }).catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [currentUser]);
+  }, [currentUser, attempt]);
 
   if (!currentUser) {
     return <EmptyRooms title="Your rooms live here" body="Sign in, then create a room or join one — it'll show up here." />;
   }
   const mine = data?.userId === currentUser.id ? data : null;
-  if (!mine) return <p className="text-body text-secondary">Loading…</p>;
+  if (!mine) {
+    return failed ? (
+      <LoadFailed onRetry={retry} />
+    ) : (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy>
+        <RoomCardShape />
+        <RoomCardShape />
+      </div>
+    );
+  }
 
   const activeCreated = mine.created.filter((i) => !isDone(i.room.status));
   const activeJoined = mine.joined.filter((i) => !isDone(i.room.status));

@@ -2,7 +2,8 @@
 
 import { formatMoney } from "@/lib/mock-data";
 import type { EntrySide, Match } from "@/lib/types";
-import { limitsLabel, type StakeLimits } from "./room-settings";
+import type { StakeLimits } from "./room-settings";
+import { limitsLabel } from "@/lib/stake-limits";
 import { MatchBanner } from "./match-hero";
 import { CheckIcon } from "./market-icons";
 import { SidePill } from "../ui/controls";

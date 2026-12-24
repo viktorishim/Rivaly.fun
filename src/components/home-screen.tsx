@@ -6,7 +6,7 @@ import { ExplodingCarousel, useExplodingSlides } from "@/components/exploding-ca
 import { SearchBarLink } from "@/components/search-bar-link";
 import { TopRivals } from "@/components/top-rivals";
 import { RoomsMatchesBrowser } from "@/components/rooms-matches-browser";
-import { EmptyRooms } from "@/components/empty-rooms";
+import { EmptyRooms, LoadFailed } from "@/components/empty-rooms";
 import { FeatureCardShape } from "@/components/loading-shapes";
 import { SectionHeader } from "@/components/ui";
 import { PublicRoomsSeed, seedPublicRooms } from "@/lib/use-real-rooms";
@@ -40,7 +40,7 @@ export function HomeScreen({ footer, initial }: { footer?: React.ReactNode; init
 }
 
 function HomeBody({ footer }: { footer?: React.ReactNode }) {
-  const { slides: exploding, isLoading: explodingLoading } = useExplodingSlides();
+  const { slides: exploding, isLoading: explodingLoading, failed: explodingFailed, retry: retryExploding } = useExplodingSlides();
   const [selectedLeagues, setSelectedLeagues] = useState<string[]>([]);
 
   return (
@@ -71,6 +71,8 @@ function HomeBody({ footer }: { footer?: React.ReactNode }) {
               <div aria-busy>
                 <FeatureCardShape />
               </div>
+            ) : explodingFailed ? (
+              <LoadFailed onRetry={retryExploding} />
             ) : (
               <EmptyRooms />
             )}

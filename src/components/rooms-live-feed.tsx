@@ -3,19 +3,29 @@
 import { usePublicRooms } from "@/lib/use-real-rooms";
 import { RoomCard } from "./room-card";
 import { LiveBadge } from "./live-badge";
-import { EmptyRooms } from "./empty-rooms";
+import { RoomCardShape } from "./loading-shapes";
+import { EmptyRooms, LoadFailed } from "./empty-rooms";
 
 // Live now, then a taste of what's coming — by design,
 // this tab should "subtly introduce upcoming rooms" rather than being a
 // dead end once the live list runs dry.
 export function RoomsLiveFeed() {
-  const { items, isLoading } = usePublicRooms();
+  const { items, isLoading, failed, retry } = usePublicRooms();
   const live = items.filter((i) => i.match.status === "live");
   const upcoming = items
     .filter((i) => i.match.status === "scheduled")
     .sort((a, b) => +new Date(a.match.kickoffAt) - +new Date(b.match.kickoffAt))
     .slice(0, 6);
 
+  if (failed) return <LoadFailed onRetry={retry} />;
+  if (isLoading && items.length === 0) {
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy>
+        <RoomCardShape />
+        <RoomCardShape />
+      </div>
+    );
+  }
   if (!isLoading && items.length === 0) return <EmptyRooms />;
 
   return (

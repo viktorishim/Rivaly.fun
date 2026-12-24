@@ -4,12 +4,17 @@ import { useEffect, useState, type ComponentType } from "react";
 import { markDynamicFailed, requestDynamic, useDynamicState } from "@/lib/wallet/dynamic-bridge";
 import { useAuthModalState } from "@/lib/auth-modal-store";
 import { signOutPending } from "@/lib/sign-out-state";
+import { connectionSpeed } from "@/lib/connection";
 import { useCurrentUser } from "@/components/current-user-provider";
+
+/** On 3G, how long a signed-out reader's page has the connection to itself. */
+const SLOW_WAIT_MS = 12_000;
 
 // Sign-in and wallets (Dynamic) without holding up the app. This wrapper
 // imports none of Dynamic's SDK: the page renders and works first, then the
 // SDK (components/dynamic-runtime.tsx, ~740KB) loads in the background for
-// everyone once the page is idle. Reaching for it sooner — opening sign-in,
+// everyone once the page is idle (on a slow connection only after a while, and
+// on Data Saver or 2G only when it's needed). Reaching for it sooner — opening sign-in,
 // staking, withdrawing, signing out — asks for it straight away; until it's
 // there, those show "getting ready" and carry on by themselves.
 export function DynamicProvider({ children }: { children: React.ReactNode }) {
@@ -28,6 +33,12 @@ export function DynamicProvider({ children }: { children: React.ReactNode }) {
     if (signOutPending() || signedIn) {
       requestDynamic();
       return;
+    }
+    const speed = connectionSpeed();
+    if (speed === "minimal") return;
+    if (speed === "slow") {
+      const t = window.setTimeout(() => requestDynamic(), SLOW_WAIT_MS);
+      return () => window.clearTimeout(t);
     }
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
     if (w.requestIdleCallback) {

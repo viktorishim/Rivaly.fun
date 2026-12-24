@@ -28,10 +28,15 @@ const nowMs = () => Date.now();
  * carousel always has something to rotate, and every empty fixture is an
  * invitation to open the first room.
  */
-export function useExplodingSlides(): { slides: ExplodingSlide[]; isLoading: boolean } {
-  const { items, isLoading } = usePublicRooms();
-  const { matches, isReal, isLoading: matchesLoading } = useRealMatches();
-  return useMemo(() => {
+export function useExplodingSlides(): { slides: ExplodingSlide[]; isLoading: boolean; failed: boolean; retry: () => void } {
+  const { items, isLoading, failed: roomsFailed, retry: retryRooms } = usePublicRooms();
+  const { matches, isReal, isLoading: matchesLoading, failed: matchesFailed, retry: retryMatches } = useRealMatches();
+  const failed = roomsFailed || matchesFailed;
+  const retry = useCallback(() => {
+    retryRooms();
+    retryMatches();
+  }, [retryRooms, retryMatches]);
+  const shown = useMemo(() => {
     const hot: ExplodingSlide[] = items.filter((i) => !isStuckMatch(i.match)).sort(byHeat).slice(0, 6).map(({ room, match }) => ({ key: room.id, room, match }));
     if (hot.length >= MIN_SLIDES) return { slides: hot, isLoading };
     // Too few rooms: the fixtures fill the rest, so it's still loading until
@@ -46,6 +51,7 @@ export function useExplodingSlides(): { slides: ExplodingSlide[]; isLoading: boo
       .map((m) => ({ key: `match-${m.id}`, match: m }));
     return { slides: [...hot, ...fixtures], isLoading };
   }, [items, isLoading, matches, isReal, matchesLoading]);
+  return { ...shown, failed, retry };
 }
 
 function Slide({ slide }: { slide: ExplodingSlide }) {

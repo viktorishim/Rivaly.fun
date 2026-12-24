@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { prepareStake, submitElysiumStake, type PrepareResult, type StakeRequest, type SubmitResult } from "@/app/rooms/actions";
+import { followStake, type Placed, type StakeOutcome } from "./stake-outcome";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { signStakeDraft } from "@/lib/chain/sign-stake";
 import { isSigningPageFailure, signWithRetry } from "./sign-retry";
@@ -12,7 +13,50 @@ import { WalletTimeoutError, describeWalletError, isUserRejection, reportWalletE
 // the signatures and places the stake through the relayer. `phase` is real
 // progress, not a timer, so the button can say exactly what's happening.
 
-export type StakePhase = "idle" | "preparing" | "confirm" | "locking" | "done";
+export type StakePhase = "idle" | "preparing" | "confirm" | "locking" | "checking" | "done";
+
+// The server gives a stake about 20 seconds to land; after this it's quicker to ask what happened.
+const SUBMIT_WAIT_MS = 40_000;
+const CHECK_WAIT_MS = 10_000;
+const FOLLOW_MS = 90_000;
+
+// The last stake sent without a clear answer, kept through a reload, so the
+// next one starts by asking about it instead of paying twice.
+const OPEN_KEY = "rvl-stake-open";
+const OPEN_FOR_MS = 60 * 60_000;
+interface OpenStake {
+  intentId: string;
+  key: string;
+  at: number;
+}
+let openStake: OpenStake | null = null;
+
+function rememberOpen(s: OpenStake | null) {
+  openStake = s;
+  try {
+    if (s) sessionStorage.setItem(OPEN_KEY, JSON.stringify(s));
+    else sessionStorage.removeItem(OPEN_KEY);
+  } catch {
+    // Storage blocked: remembered until the page closes.
+  }
+}
+
+function lastOpen(): OpenStake | null {
+  try {
+    openStake ??= JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? "null") as OpenStake | null;
+  } catch {
+    // As above.
+  }
+  return openStake && Date.now() - openStake.at < OPEN_FOR_MS ? openStake : null;
+}
+
+/** What became of a stake. Throws while there's no answer to be had. */
+async function askOutcome(intentId: string): Promise<StakeOutcome> {
+  const res = await withTimeout(fetch(`/api/stake/${intentId}`, { cache: "no-store" }), CHECK_WAIT_MS);
+  if (res.status === 404) return { state: "failed", error: "Couldn't place the stake — nothing was taken. Try again." };
+  if (!res.ok) throw new Error(`stake outcome ${res.status}`);
+  return (await res.json()) as StakeOutcome;
+}
 
 // Still signing after this: say so on screen. A healthy wallet is done by
 // then; a busy computer may still be opening its signing page (sign-retry.ts).
@@ -102,6 +146,27 @@ export function useStake() {
         return { ok: false, error: walletBlocker(status, address, connectedAddress)?.hint || "Reconnect your wallet to stake." };
       }
       busy.current = true;
+      const reqKey = JSON.stringify(req);
+      const before = lastOpen();
+      if (before) {
+        setPhase("checking");
+        const was = await askOutcome(before.intentId).catch(() => null);
+        if (!was || was.state === "pending") {
+          busy.current = false;
+          setPhase("idle");
+          return {
+            ok: false,
+            error: was ? "Your last stake is still being confirmed. Give it a moment." : "Couldn't reach Rivaly. Nothing new was sent. Check your connection and try again.",
+          };
+        }
+        rememberOpen(null);
+        // The very stake they're trying again had gone through.
+        if (was.state === "done" && before.key === reqKey) {
+          busy.current = false;
+          setPhase("done");
+          return { ok: true, roomId: was.roomId, inviteCode: was.inviteCode, signature: was.signature };
+        }
+      }
       // How long each part took (ms), reported once the stake ends either way.
       const t: Record<string, number> = {};
       const started = performance.now();
@@ -189,15 +254,34 @@ export function useStake() {
         }
         setPhase("locking");
         const submitStarted = performance.now();
-        const res = await submitElysiumStake(signed.prep.intentId, signed.sigs);
+        const { sigs } = signed;
+        const { intentId } = signed.prep;
+        const send = (): Promise<Placed> => withTimeout(submitElysiumStake(intentId, sigs), SUBMIT_WAIT_MS);
+        rememberOpen({ intentId, key: reqKey, at: Date.now() });
+        let res: Placed | null = await send().catch(() => null);
+        if (!res || (!res.ok && res.pending)) {
+          // No answer, or not confirmed yet. It may well have gone through, so
+          // find out rather than call it a failure.
+          setPhase("checking");
+          t.followed = 1;
+          res = await followStake({
+            check: () => askOutcome(intentId),
+            resend: send,
+            wait: (ms) => new Promise((done) => setTimeout(done, ms)),
+            now: () => Date.now(),
+            giveUpMs: FOLLOW_MS,
+          });
+        }
+        if (res.ok || !res.pending) rememberOpen(null);
         t.submit = performance.now() - submitStarted;
         setPhase(res.ok ? "done" : "idle");
         report(res.ok);
-        return res;
+        return res.ok ? res : { ok: false, error: res.error };
       } catch {
         report(false);
         setPhase("idle");
-        return { ok: false, error: "Couldn't reach Rivaly — check your connection and try again." };
+        // Only reached before anything is sent; what comes after is followed up above.
+        return { ok: false, error: "Couldn't reach Rivaly. Nothing was sent. Check your connection and try again." };
       } finally {
         busy.current = false;
       }

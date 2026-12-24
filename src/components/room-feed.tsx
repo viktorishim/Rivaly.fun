@@ -6,7 +6,8 @@ import { byHeat, usePublicRooms, type RoomWithMatch } from "@/lib/use-real-rooms
 import { isStuckMatch } from "@/lib/stuck-match";
 import { splitPctFromTotals } from "@/lib/supabase/room-mapper";
 import { RoomCard } from "./room-card";
-import { EmptyRooms } from "./empty-rooms";
+import { EmptyRooms, LoadFailed } from "./empty-rooms";
+import { RoomCardShape } from "./loading-shapes";
 import { TvIcon } from "./icons";
 import { Chip } from "./ui/controls";
 import { Button } from "./ui/button";
@@ -141,7 +142,7 @@ export function RoomFeed({
     setVisibleCount(PAGE_SIZE);
   }
 
-  const { items, isLoading } = usePublicRooms();
+  const { items, isLoading, failed, retry } = usePublicRooms();
   // A stuck feed (see stuck-match.ts) stays out of discovery until its result lands.
   const base = useMemo(() => applyFilter(items.filter((i) => !isStuckMatch(i.match)), tab), [items, tab]);
   const filtered = useMemo(() => (extraFilter ? base.filter((i) => extraFilter(i.room, i.match)) : base), [base, extraFilter]);
@@ -239,7 +240,15 @@ export function RoomFeed({
         </div>
       )}
 
-      {!isLoading && items.length === 0 && (emptyFiltered ?? <EmptyRooms />)}
+      {isLoading && items.length === 0 && (
+        <div className="mt-4 flex flex-col gap-3 lg:grid lg:grid-cols-2 xl:grid-cols-3" aria-busy>
+          <RoomCardShape />
+          <RoomCardShape />
+          <RoomCardShape />
+        </div>
+      )}
+      {failed && <LoadFailed onRetry={retry} />}
+      {!isLoading && !failed && items.length === 0 && (emptyFiltered ?? <EmptyRooms />)}
       {items.length > 0 && filtered.length === 0 && (emptyFiltered ?? <p className="py-12 text-center text-body text-secondary">No rooms match this filter yet.</p>)}
     </div>
   );

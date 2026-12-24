@@ -11,7 +11,9 @@ import { raceFrom } from "@/lib/room-race";
 import { encodeMoment, takeoverMoment } from "@/lib/match-event-label";
 import { getMatchEventRows, momentsFromRows } from "@/lib/supabase/match-events";
 import { buildTimeline } from "@/lib/match-timeline";
-import { sportOf } from "@/lib/markets";
+import { MIN_STAKE_FLOOR_CENTS, sportOf } from "@/lib/markets";
+import { limitsLabel } from "@/lib/stake-limits";
+import { stakeCapCents } from "@/lib/chain/stake-cap";
 import { MatchTimeline } from "@/components/room/match-timeline";
 import { RoomTabs, type ActivityItem } from "@/components/room/room-tabs";
 import { playerNames } from "@/lib/match-lineups";
@@ -38,15 +40,13 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { LockedChat } from "@/components/room/locked-chat";
 import { PositionBar, type PositionProps } from "@/components/room/your-position";
 
-// The heart of the product: a digital viewing centre, not a form. Per
-// and the 2026-09-24 room
-// redesign brief — the stadium is the atmosphere (room-stage.tsx), the UI is
+// The heart of the product: a digital viewing centre, not a form. The stadium is the atmosphere (room-stage.tsx), the UI is
 // the structure, and the crowd (chat + real match moments + reactions)
 // makes the noise. Follows the app theme: a floodlit night game in dark
 // mode, a sunlit afternoon in light (see .stadium-art in globals.css).
 // Match moments are system rows inline in the feed — one live feed reads
 // more naturally than two. Room Rules covers the "what do I need to know"
-// job pinned messages would otherwise do (cut for V1, see 08-v1-scope.md).
+// job pinned messages would otherwise do.
 // Stakes close at kickoff — mirrors the lock in join_room_with_stake().
 function stakesAreClosed(match: { status: string; kickoffAt: string }): boolean {
   return match.status !== "scheduled" || +new Date(match.kickoffAt) <= Date.now();
@@ -136,12 +136,13 @@ export default async function RoomPage({
   if (unfinished && (match.status !== "scheduled" || outcome)) {
     after(() => settleRoom(room.id).then(() => undefined, () => undefined));
   }
-  const [messages, eventRows, rivals, messageLog, reactions] = await Promise.all([
+  const [messages, eventRows, rivals, messageLog, reactions, capCents] = await Promise.all([
     getRoomMessages(room.id),
     getMatchEventRows(match.id),
     getRoomRivals(room.id, 200),
     getRoomMessageLog(room.id),
     getRoomReactions(room.id),
+    stakeCapCents(),
   ]);
   // Player names from the line-ups, so moments can say who scored.
   const names = playerNames(eventRows);
@@ -209,8 +210,9 @@ export default async function RoomPage({
       : null;
   const feeTotalBps = (room.feeBps ?? 0) + (room.hostFeeBps ?? 0);
   const bpsPct = (bps: number) => `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
-  const stakeLimitLabel =
-    room.maxStakeCents === null ? "No limit" : `${formatMoney(room.minStakeCents)}–${formatMoney(room.maxStakeCents)}`;
+  // What one person can actually stake here: the room's own limit, or Rivaly's if that's lower.
+  const maxStakeCents = capCents === null ? room.maxStakeCents : Math.min(room.maxStakeCents ?? capCents, capCents);
+  const stakeLimitLabel = limitsLabel({ minCents: Math.max(MIN_STAKE_FLOOR_CENTS, room.minStakeCents), maxCents: maxStakeCents });
 
   return (
     <main className="min-h-[100dvh]">
@@ -367,7 +369,7 @@ export default async function RoomPage({
                 <JoinPanel
                   roomId={room.id}
                   minStakeCents={room.minStakeCents}
-                  maxStakeCents={room.maxStakeCents}
+                  maxStakeCents={maxStakeCents}
                   initialEntry={myEntry.side}
                   returnPath={sharePath}
                 />
@@ -375,7 +377,7 @@ export default async function RoomPage({
                 <RoomTakeSide
                   roomId={room.id}
                   minStakeCents={room.minStakeCents}
-                  maxStakeCents={room.maxStakeCents}
+                  maxStakeCents={maxStakeCents}
                   returnPath={sharePath}
                   preselect={preselect}
                   canCall={room.visibility === "public"}

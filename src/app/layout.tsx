@@ -28,7 +28,7 @@ const geistMono = Geist_Mono({
 // Headline-only display face: Cabinet Grotesk (Fontshare — deliberately not
 // a Google Fonts reflex pick like Inter/Space Grotesk/Sora). Confident,
 // slightly unconventional grotesque with real weight range — carries the
-// "editorial sports culture" identity from the redesign brief. Body copy
+// headlines' character. Body copy
 // stays on Geist so the rest of the interface stays calm.
 //
 // Actually self-hosted (next/font/local, files in src/fonts/) rather than a
@@ -77,6 +77,9 @@ export const metadata: Metadata = {
   openGraph: OG_BASE,
   twitter: TWITTER_BASE,
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
+  // Page translation rewrites the text React is about to change and crashes the
+  // app. The landing page is a plain document, and stays translatable.
+  other: { google: "notranslate" },
   verification: {
     google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
     other: process.env.BING_SITE_VERIFICATION ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION } : undefined,
@@ -96,6 +99,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      translate="no"
       className={`${geistSans.variable} ${geistMono.variable} ${cabinetGrotesk.variable} h-full antialiased`}
       suppressHydrationWarning
     >
@@ -105,11 +109,15 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {crests.base && <link rel="preconnect" href={new URL(crests.base).origin} />}
         {/* The wallet (Dynamic) talks to these first thing. From Nigeria each
             new connection is ~0.5s of handshakes, so open them while the app
-            itself loads. crossOrigin for the API/config fetches; the plain one
+            itself loads (signed in only: a reader may never need it). crossOrigin for the API/config fetches; the plain one
             for the wallet's own frame on app.dynamicauth.com. */}
-        <link rel="preconnect" href="https://app.dynamicauth.com" />
-        <link rel="preconnect" href="https://app.dynamicauth.com" crossOrigin="anonymous" />
-        <link rel="preconnect" href="https://dynamic-static-assets.com" crossOrigin="anonymous" />
+        {currentProfile && (
+          <>
+            <link rel="preconnect" href="https://app.dynamicauth.com" />
+            <link rel="preconnect" href="https://app.dynamicauth.com" crossOrigin="anonymous" />
+            <link rel="preconnect" href="https://dynamic-static-assets.com" crossOrigin="anonymous" />
+          </>
+        )}
         <JsonLd data={SITE_GRAPH} />
       </head>
       {/* Deliberately NOT display:flex. Nav's sidebar/header/bottom-bar are

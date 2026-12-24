@@ -8,6 +8,9 @@ import { createClient } from "@/lib/supabase/client";
 import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
 import type { Match } from "@/lib/types";
 import { fetchRoomsByIds, type RoomWithMatch } from "@/lib/use-real-rooms";
+import { useRetry } from "@/lib/use-retry";
+import { LoadFailed } from "@/components/empty-rooms";
+import { RoomCardShape } from "@/components/loading-shapes";
 import { RoomCard } from "@/components/room-card";
 import { MatchChip } from "@/components/match-chip";
 import { BookmarkButton } from "@/components/bookmark-button";
@@ -24,15 +27,25 @@ export default function WishlistPage() {
     .map((it) => it.id)
     .join(",");
   const [savedRooms, setSavedRooms] = useState<RoomWithMatch[]>([]);
+  // What's been read so far, by the ids it was read for, so "nothing saved" is never shown for "still loading".
+  const [read, setRead] = useState<{ rooms: string | null; matches: string | null }>({ rooms: null, matches: null });
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry(failed);
   useEffect(() => {
     let cancelled = false;
-    fetchRoomsByIds(roomIdsKey ? roomIdsKey.split(",") : []).then((rows) => {
-      if (!cancelled) setSavedRooms(rows);
-    });
+    fetchRoomsByIds(roomIdsKey ? roomIdsKey.split(",") : []).then(
+      (rows) => {
+        if (cancelled) return;
+        setSavedRooms(rows);
+        setRead((r) => ({ ...r, rooms: roomIdsKey }));
+        setFailed(false);
+      },
+      () => !cancelled && setFailed(true),
+    );
     return () => {
       cancelled = true;
     };
-  }, [roomIdsKey]);
+  }, [roomIdsKey, attempt]);
 
   // Bookmarked matches, read from the real fixtures table.
   const matchIdsKey = savedItems
@@ -48,15 +61,23 @@ export default function WishlistPage() {
           .from("matches")
           .select(MATCH_COLUMNS)
           .in("id", ids)
-          .then(({ data }) => (data ?? []).map((r) => mapMatchRow(r as MatchRow)))
+          .then(({ data, error }) => {
+            if (error) throw new Error(error.message);
+            return (data ?? []).map((r) => mapMatchRow(r as MatchRow));
+          })
       : Promise.resolve([] as Match[]);
-    void load.then((rows) => {
-      if (!cancelled) setSavedMatches(rows);
-    });
+    void load.then(
+      (rows) => {
+        if (cancelled) return;
+        setSavedMatches(rows);
+        setRead((r) => ({ ...r, matches: matchIdsKey }));
+      },
+      () => !cancelled && setFailed(true),
+    );
     return () => {
       cancelled = true;
     };
-  }, [matchIdsKey]);
+  }, [matchIdsKey, attempt]);
 
   // Curated topics resolve against searchTopics; an ad-hoc saved search
   // (bookmarked from the results header, id prefixed "q:" — see
@@ -72,6 +93,7 @@ export default function WishlistPage() {
         },
     );
 
+  const waiting = read.rooms !== roomIdsKey || read.matches !== matchIdsKey;
   const hasAnything = savedRooms.length + savedMatches.length + savedTopics.length > 0;
 
   return (
@@ -79,7 +101,15 @@ export default function WishlistPage() {
       <h1 className="text-title-1 font-display text-foreground">Wishlist</h1>
       <p className="mt-2 text-body text-secondary">Rooms, matches, and topics you&rsquo;ve bookmarked to come back to.</p>
 
-      {!hasAnything ? (
+      {!hasAnything && waiting ? (
+        failed ? (
+          <LoadFailed what="saved items" onRetry={retry} />
+        ) : (
+          <div className="mt-8 flex flex-col gap-3" aria-busy>
+            <RoomCardShape />
+          </div>
+        )
+      ) : !hasAnything ? (
         <Card padded={false} className="mt-8">
           <EmptyState
             title="Nothing saved yet"

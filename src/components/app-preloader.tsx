@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { connectionSpeed } from "@/lib/connection";
 import { preloadMatches } from "@/lib/use-real-matches";
 
 // Whether this page load has moved between pages inside Rivaly — so "back"
@@ -15,7 +16,7 @@ export const hasInAppHistory = () => movedInApp;
 // phone is idle, so tapping it feels instant: the page's code is fetched and
 // the fixtures it lists are already in the shared cache. Waits for the app
 // to settle first so it never competes with what's on screen, and skips
-// data-saver connections.
+// slow and data-saver connections.
 export function AppPreloader() {
   const router = useRouter();
   const pathname = usePathname();
@@ -31,8 +32,7 @@ export function AppPreloader() {
   }, [pathname]);
 
   useEffect(() => {
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (conn?.saveData) return;
+    if (connectionSpeed() !== "normal") return;
 
     const warm = () => {
       router.prefetch("/rooms/create");

@@ -35,30 +35,36 @@ interface RoomRow {
 const SETTLEMENT_ACTIONS = ["halftime_finalised", "penalty", "var", "var_end", "instant_replay", "instant_replay_end", "action_discarded", "action_amend", "goal"];
 
 async function loadMatch(admin: Admin, matchId: string): Promise<{ facts: MatchFacts; kickoffAt: string; disputed: boolean; events: MatchEventFact[] } | null> {
-  const { data: m } = await admin
+  const { data: m, error: matchError } = await admin
     .from("matches")
     .select(
       "status, score_disputed, kickoff_at, home_score, away_score, home_score_ht, away_score_ht, home_corners, away_corners, home_yellow_cards, away_yellow_cards, home_red_cards, away_red_cards, home_touchdowns, away_touchdowns, home_field_goals, away_field_goals, went_to_overtime",
     )
     .eq("id", matchId)
     .maybeSingle();
-  if (!m) return null;
+  // A match or its events we couldn't read decides nothing: the room waits for the next pass.
+  if (matchError) console.error(`[settlement] match ${matchId} unreadable:`, matchError.message);
+  if (matchError || !m) return null;
   // Only the actions the rules read (resolve.ts). A match is ~1000 stored
   // records now that possession states are kept, and one request returns at
   // most 1000 — reading everything could silently drop a late penalty or
   // the half-time whistle.
-  const { data: ev } = await admin
+  const { data: ev, error: evError } = await admin
     .from("match_events")
     .select("action, occurred_at, payload")
     .eq("match_id", matchId)
     .in("action", SETTLEMENT_ACTIONS);
+  if (evError || !ev) {
+    console.error(`[settlement] events of match ${matchId} unreadable:`, evError?.message);
+    return null;
+  }
   // An event the feed later discarded (reported in error) never happened —
   // e.g. a penalty first reported then withdrawn mustn't lock a "penalty"
   // room. The discard itself stays, so correctedSince() still sees it.
   const discarded = new Set<unknown>(
-    (ev ?? []).filter((e) => e.action === "action_discarded").map((e) => (e.payload as { _eid?: number } | null)?._eid).filter((id) => typeof id === "number"),
+    ev.filter((e) => e.action === "action_discarded").map((e) => (e.payload as { _eid?: number } | null)?._eid).filter((id) => typeof id === "number"),
   );
-  const kept = (ev ?? []).filter((e) => e.action === "action_discarded" || !discarded.has((e.payload as { _eid?: number } | null)?._eid));
+  const kept = ev.filter((e) => e.action === "action_discarded" || !discarded.has((e.payload as { _eid?: number } | null)?._eid));
   return {
     kickoffAt: m.kickoff_at,
     disputed: m.score_disputed === true,
