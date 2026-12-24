@@ -79,7 +79,7 @@ export function roleAddress(role: Role): Address {
 const walletCache = new Map<Role, WalletClient<HttpTransport, Chain, PrivateKeyAccount>>();
 
 /**
- * A signer for one role. Only the transaction queue (Phase 4 step 3) should send
+ * A signer for one role. Only the transaction queue should send
  * with it: one sender per key, so nonces never collide across server instances.
  */
 export function signerFor(role: Role): WalletClient<HttpTransport, Chain, PrivateKeyAccount> {

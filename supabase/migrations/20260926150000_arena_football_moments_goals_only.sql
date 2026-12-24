@@ -1,5 +1,5 @@
--- Moments: football shows only goals and full time (product decision,
--- 2026-09-26) — penalties, red cards and VAR decisions no longer get a card.
+-- Moments: football shows only goals and full time —
+-- penalties, red cards and VAR decisions no longer get a card.
 -- NFL keeps touchdowns, field goals and full time.
 create or replace function public.arena_moments(p_match uuid default null)
 returns table (id uuid, match_id uuid, action text, minute int, at timestamptz, payload jsonb)

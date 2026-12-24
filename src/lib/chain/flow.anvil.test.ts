@@ -460,7 +460,7 @@ describe("Elysium flows with the database (in memory) and a local chain", { skip
     assert.equal(claim.status, "failed", "released back to claimable");
   });
 
-  // ── Phase 6: breaking it on purpose ──────────────────────────────────────
+  // ── Breaking it on purpose ──────────────────────────────────────
 
   /** A settled-ready room: host YES 30, rival NO 10, past kick-off, result posted, window passed. */
   async function roomReadyToPay() {

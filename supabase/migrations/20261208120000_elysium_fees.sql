@@ -1,4 +1,4 @@
--- Elysium (EVM) escrow, Phase 4 step 6: host and Rivaly fees from Elysium
+-- Elysium (EVM) escrow: host and Rivaly fees from Elysium
 -- rooms in the same ledger as today (room_fees → one balance, one claim,
 -- notifications, Admin revenue), each row labelled with where its money is.
 -- Solana fees are paid from the Solana escrow; Elysium fees are held by the

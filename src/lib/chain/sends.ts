@@ -1,5 +1,5 @@
 // Elysium withdrawals: the user's wallet signs a send, Rivaly's relayer submits
-// it through RivalyTransfers and pays the gas (Phase 5, step 5f). The signature
+// it through RivalyTransfers and pays the gas. The signature
 // binds the destination, the amount and a one-time nonce, so nobody, Rivaly
 // included, can send the money anywhere else or send it twice.
 //

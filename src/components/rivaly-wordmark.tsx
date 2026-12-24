@@ -50,7 +50,7 @@ export function RivalyWordmark({ height = 24 }: { height?: number }) {
 
 /**
  * The mark alone, always in brand colour, including as the Rooms icon in the
- * tab bar and sidebar (the founder's call: the brand never goes grey). The
+ * tab bar and sidebar (the brand never goes grey). The
  * tab's label shows whether it's selected.
  */
 export function RivalyMark({ height = 18 }: { height?: number }) {

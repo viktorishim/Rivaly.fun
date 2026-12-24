@@ -1,6 +1,6 @@
 "use server";
 
-// Gasless Elysium withdrawals (Phase 5, step 5f): who's asking and which
+// Gasless Elysium withdrawals: who's asking and which
 // wallet is theirs; the rest is lib/chain/send-flow.ts.
 //
 // Any account with an Elysium wallet can withdraw from it, even if the Elysium

@@ -1,4 +1,4 @@
-// Server-only. The sign-up grant on Elysium (Phase 5, step 5h): Test USDC from
+// Server-only. The sign-up grant on Elysium: Test USDC from
 // the Elysium welcome wallet (ELYSIUM_WELCOME_KEY) to the account's Elysium
 // wallet, sent through the transaction queue like every other Elysium send,
 // so it's written down before it's broadcast and never sent twice.

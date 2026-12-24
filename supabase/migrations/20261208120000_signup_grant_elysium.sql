@@ -1,4 +1,4 @@
--- Sign-up grant on Elysium (Phase 5, step 5h). Accounts the Elysium switch
+-- Sign-up grant on Elysium. Accounts the Elysium switch
 -- covers get their grant in Test USDC on Elysium, to their Elysium wallet,
 -- from the Elysium welcome wallet (ELYSIUM_WELCOME_KEY). Every other rule is
 -- unchanged: once per account, once per wallet, new accounts only, daily cap

@@ -1,4 +1,4 @@
-// Server-only. Gasless Elysium withdrawals (Phase 5, step 5f): the user signs,
+// Server-only. Gasless Elysium withdrawals: the user signs,
 // Rivaly's relayer submits through RivalyTransfers and pays the gas. Called by
 // app/wallet/elysium-withdraw-actions.ts once it knows who the user is and
 // which wallet is theirs.

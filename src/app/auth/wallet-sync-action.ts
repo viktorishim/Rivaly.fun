@@ -52,7 +52,7 @@ export async function syncWalletAddress(dynamicJwt: string | null | undefined): 
 
 /**
  * Saves a signed-in account's Elysium (EVM) wallet address, read from a
- * fresh, verified Dynamic token (Phase 5, step 5b). The same rules as the
+ * fresh, verified Dynamic token. The same rules as the
  * Solana address above: the token must belong to the same Dynamic user as
  * the signed-in profile, only Dynamic's embedded wallet counts
  * (embeddedEvmAddress), and an address once saved is never changed. One

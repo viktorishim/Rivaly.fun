@@ -1,4 +1,4 @@
--- Twelve testers, not twenty (founder, 2026-12-12). Same rules otherwise.
+-- Twelve testers, not twenty. Same rules otherwise.
 
 -- 'in' (added, or already on the list), 'full', or 'slow' (too many from one network today).
 create or replace function public.join_testers(p_telegram text, p_ip_hash text)

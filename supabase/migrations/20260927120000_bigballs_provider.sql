@@ -1,5 +1,5 @@
 -- Big Balls Data: the one provider for UCL, La Liga, Bundesliga, Serie A,
--- Ligue 1 and MLS (product decision 2026-09-27 — Big Balls only, no second
+-- Ligue 1 and MLS (Big Balls only, no second
 -- provider). TxLINE keeps the Premier League and the NFL.
 --
 

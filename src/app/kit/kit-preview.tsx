@@ -171,7 +171,7 @@ export function KitPreview() {
   return (
     <main className="mx-auto max-w-3xl px-4 pb-24 pt-6">
       <h1 className="text-title-1 font-display">Rivaly kit</h1>
-      <p className="mt-1 text-body text-secondary">Phase 1 — each piece next to what the app uses today. Dev only.</p>
+      <p className="mt-1 text-body text-secondary">Each piece of the kit, in one place. Dev only.</p>
 
       <Row
         label="Pick a side"

@@ -1,4 +1,4 @@
--- Testers' feedback (founder, 2026-12-13). Each tester gets a private link
+-- Testers' feedback. Each tester gets a private link
 -- (rivaly.fun/feedback/<code>) sent to them by hand on Telegram. The link works
 -- once, for that tester only, and they must be signed in, so their Rivaly
 -- account and wallet are saved with the answers for sending rewards later.

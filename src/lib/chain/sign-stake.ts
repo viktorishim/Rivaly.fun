@@ -1,4 +1,4 @@
-// The browser half of an Elysium stake (Phase 5, step 5c): the user's wallet
+// The browser half of an Elysium stake: the user's wallet
 // signs the stake the server prepared (prepareStake → draft). Before signing,
 // the draft must say what the user picked (amount, side) and name the wallet
 // that's signing, so the wallet never signs anything else. One signature for

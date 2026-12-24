@@ -1,4 +1,4 @@
-// Elysium wallet history (Phase 5, step 5g): every Test USDC movement into or
+// Elysium wallet history: every Test USDC movement into or
 // out of a user's Elysium wallet, read from the chain's Transfer logs and
 // saved to wallet_transactions, the same table Solana's history uses. As on
 // Solana (wallet/reconcile.ts), the chain is the record: the user's own saved

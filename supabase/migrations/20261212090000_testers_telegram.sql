@@ -1,5 +1,5 @@
--- Testers sign up with their Telegram username instead of an email (founder,
--- 2026-12-12): they're added to the private group by hand. Nobody had signed
+-- Testers sign up with their Telegram username instead of an email because
+-- they're added to the private group by hand. Nobody had signed
 -- up yet, so the email column simply goes. Stored lower case, without the @.
 
 alter table public.testers drop column email;

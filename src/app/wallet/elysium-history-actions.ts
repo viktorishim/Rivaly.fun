@@ -1,6 +1,6 @@
 "use server";
 
-// The Elysium wallet's history (Phase 5, step 5g): catches the log up to the
+// The Elysium wallet's history: catches the log up to the
 // chain, then returns the user's Elysium rows labelled for the list. Uses only
 // the signed-in user's own saved wallet; every row comes off the chain
 // (lib/chain/history.ts).
