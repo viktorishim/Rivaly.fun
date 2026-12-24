@@ -214,7 +214,7 @@ export default function TokenPage() {
           <div>
             <h2 id="t-product" className={H2}>The app is already here</h2>
             <p className="mt-2 max-w-xl text-pretty text-body-lg font-normal leading-relaxed text-white/80">
-              Pick a match, take a side and watch it with the people you&rsquo;re up against. Rivaly is live in testing, so you can try it before you decide anything.
+              Pick a match, take a side and watch it with the people you&rsquo;re up against. Rivaly is live, so you can see how it works before you decide anything.
             </p>
           </div>
           <Link href={APP_HOME} className="press inline-flex h-12 items-center justify-self-start rounded-control bg-white px-5 text-body font-semibold text-black">
