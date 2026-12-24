@@ -9,6 +9,7 @@ export const metadata = pageMeta({
   title: "Tester feedback",
   description: "Tell us how testing Rivaly went.",
   path: "/feedback",
+  picture: "feedback",
   noindex: true,
 });
 export const dynamic = "force-dynamic";

@@ -23,6 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ postId: s
     title: `${who} on Rivaly`,
     description: row.body.slice(0, 160) || `${who} made a call on Rivaly.`,
     path: `/arena/p/${postId}`,
+    picture: "own",
     absoluteTitle: true,
   });
 }

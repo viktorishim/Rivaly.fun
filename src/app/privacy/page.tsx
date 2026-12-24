@@ -8,6 +8,7 @@ export const metadata = pageMeta({
   description:
     "What Rivaly collects, why, who we share it with, the aggregated and anonymised data we sell, what's public on the blockchain, and how to access or delete your data.",
   path: "/privacy",
+  picture: "privacy",
 });
 
 // Written from what the code actually does: first-party analytics with Do

@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
   const name = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(profile.displayName) ? `@${profile.username}` : profile.displayName;
   const title = `${name} (@${profile.username}) on Rivaly`;
   const description = profile.bio?.slice(0, 160) || `${name}'s Rivaly card — their record, form and calls. Think you can beat them?`;
-  return pageMeta({ title, description, path: `/profile/${encodeURIComponent(profile.username)}`, absoluteTitle: true });
+  return pageMeta({ title, description, path: `/profile/${encodeURIComponent(profile.username)}`, picture: "own", absoluteTitle: true });
 }
 
 export default async function ProfilePage({

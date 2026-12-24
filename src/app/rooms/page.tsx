@@ -7,6 +7,7 @@ export const metadata = pageMeta({
   description:
     "Open football prediction rooms on Rivaly: calls on today's Premier League, Champions League and European matches. Pick a side against the people who disagree — the winner is paid automatically.",
   path: "/rooms",
+  picture: "rooms",
 });
 
 // The screen itself is components/rooms-screen.tsx (it runs in the browser);

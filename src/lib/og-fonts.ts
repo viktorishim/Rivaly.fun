@@ -1,4 +1,4 @@
-// Geist (the app's own interface face) for share images (next/og). Satori can't read the
+// Geist (the app's own interface face) for the Rivaly player card (next/og). Satori can't read the
 // self-hosted woff2 files, so it takes TTF from Google Fonts, cached per
 // server instance; if that fails the card still renders in the default face.
 let fonts: Promise<{ name: string; data: ArrayBuffer; weight: 500 | 800; style: "normal" }[]> | null = null;

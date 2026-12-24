@@ -25,6 +25,7 @@ export const metadata = pageMeta({
     ? "$RIVALY is Rivaly's community token. What holders decide, how fees and burns work, and what the team holds."
     : `$RIVALY, Rivaly's community token, launches ${TOKEN.launchDay} at ${TOKEN.launchTime} on ${TOKEN.venue}. What holders decide, how fees and burns work, and where the real address will be.`,
   path: "/token",
+  picture: "own",
   noindex: !TOKEN.published,
 });
 

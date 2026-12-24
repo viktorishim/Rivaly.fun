@@ -10,6 +10,7 @@ export const metadata = pageMeta({
   description:
     "The Rivaly Arena: football takes and receipts from people who put money on their calls, points-only leagues with friends, and the leaderboard of who calls it best.",
   path: "/arena",
+  picture: "arena",
   noindex: true,
 });
 

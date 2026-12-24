@@ -21,6 +21,7 @@ export const metadata = pageMeta({
   description:
     "Rivaly is social prediction for sport: create a prediction on a real match, others back it or take the other side, and the pool pays the winners automatically. How rooms, escrow, settlement, fees and hosting work.",
   path: "/docs",
+  picture: "docs",
   absoluteTitle: true,
 });
 

@@ -52,7 +52,7 @@ export function GET() {
       : `Rivaly goes live with real money on ${MAINNET.day.replace("\u00a0", " ")} at ${MAINNET.time}. Pick a side, someone takes the other, and the winner is paid in USDC.`,
   );
   const url = siteUrl("/mainnet");
-  const image = siteUrl("/mainnet/og.jpg");
+  const image = siteUrl("/share/mainnet.png");
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -73,7 +73,7 @@ export function GET() {
 <meta property="og:image" content="${image}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A floodlit stadium at night, with Rivaly's scoreboard showing kick-off at 14:00 UTC">
+<meta property="og:image:alt" content="Rivaly is live with real money">
 <meta name="twitter:card" content="${TWITTER_BASE.card}">
 <meta name="twitter:site" content="${TWITTER_BASE.site}">
 <link rel="icon" href="/favicon.ico" sizes="32x32">

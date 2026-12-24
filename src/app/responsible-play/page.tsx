@@ -8,6 +8,7 @@ export const metadata = pageMeta({
   description:
     "How Rivaly is built to keep predicting sport fun: no house edge, the most you can lose is your stake, breaks and self-exclusion on request, warning signs, and where to get free, confidential help.",
   path: "/responsible-play",
+  picture: "play",
 });
 
 // What Rivaly deliberately never does with money (near-misses, chasing

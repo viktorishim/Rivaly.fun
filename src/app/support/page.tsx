@@ -12,6 +12,7 @@ export const metadata = pageMeta({
   description:
     "Get help with Rivaly: your account, wallet, deposits and withdrawals, how rooms settle, refunds, fees, host earnings, reporting someone, and taking a break.",
   path: "/support",
+  picture: "support",
 });
 
 // Real answers about how the product works today, grouped by what people

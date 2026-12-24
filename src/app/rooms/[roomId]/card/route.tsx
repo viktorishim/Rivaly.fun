@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { FACE, Logo, shareFonts } from "@/components/share/kit-card-image";
 import { getRoomById } from "@/lib/supabase/rooms";
 import { getMatchById } from "@/lib/supabase/matches";
 import { getMatchEventRows } from "@/lib/supabase/match-events";
@@ -18,11 +19,11 @@ import { abbreviateClaim, competitionShort } from "@/lib/team-identity";
 
 const W = 1080;
 const H = 1350;
-const BG = "#0b0e0d";
-const INK = "#f4f6f5";
-const MUTED = "#8b938f";
-const BLUE = "#4f7cff";
-const RED = "#ef4444";
+const BG = "#ffffff";
+const INK = "#0b1230";
+const MUTED = "#56607e";
+const BLUE = "#2f5fff";
+const RED = "#f0383b";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
@@ -48,7 +49,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ roomId:
 
   return new ImageResponse(
     (
-      <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: BG, color: INK, padding: "0 72px 72px", fontFamily: "sans-serif" }}>
+      <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: BG, color: INK, padding: "0 72px 72px", fontFamily: `${FACE}, sans-serif` }}>
         {/* The two sides, edge to edge */}
         <div style={{ display: "flex", margin: "0 -72px", height: 14 }}>
           <div style={{ display: "flex", flex: 1, background: home.fill }} />
@@ -56,7 +57,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ roomId:
         </div>
         {/* Top line */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 28, color: MUTED, letterSpacing: 4, marginTop: 58 }}>
-          <div style={{ display: "flex", color: INK, fontWeight: 800, letterSpacing: 10 }}>RIVALY</div>
+          <Logo height={48} />
           <div style={{ display: "flex" }}>
             {competitionShort(match.competition)} · {match.status === "finished" ? "FULL TIME" : match.status === "live" ? "LIVE" : "PREVIEW"}
           </div>
@@ -107,9 +108,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ roomId:
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: 24, color: MUTED, letterSpacing: 3 }}>
             <div style={{ display: "flex" }}>MOMENTUM</div>
             <div style={{ display: "flex" }}>
-              <span style={{ color: home.fill === "#F5F5F5" ? INK : home.fill }}>{codes.home}</span>
+              <span style={{ color: home.ink === "#ffffff" ? home.fill : INK }}>{codes.home}</span>
               <span style={{ margin: "0 12px", color: INK }}>{share.home}% · {share.away}%</span>
-              <span style={{ color: away.fill === "#F5F5F5" ? INK : away.fill }}>{codes.away}</span>
+              <span style={{ color: away.ink === "#ffffff" ? away.fill : INK }}>{codes.away}</span>
             </div>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -128,11 +129,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ roomId:
         </div>
       </div>
     ),
-    { width: W, height: H, headers: { "Cache-Control": "public, max-age=300, s-maxage=300" } },
+    { width: W, height: H, fonts: await shareFonts(), headers: { "Cache-Control": "public, max-age=300, s-maxage=300" } },
   );
 }
 
-/** A team colour as a quiet wash on the dark card (a hard split, not a blend). */
+/** A team colour as a quiet wash on the white card (a hard split, not a blend). */
 function tint(hex: string): string {
   const h = hex.replace("#", "");
   const v = Number.parseInt(h.length === 3 ? h.replace(/./g, (c) => c + c) : h.slice(0, 6), 16) || 0;
@@ -154,7 +155,7 @@ function Team({ code, name, fill, ink }: { code: string; name: string; fill: str
           color: ink,
           fontSize: 44,
           fontWeight: 800,
-          border: "3px solid rgba(255,255,255,0.18)",
+          border: "3px solid #d9e1f2",
         }}
       >
         {code}
@@ -186,8 +187,8 @@ function chartSvg(flow: ReturnType<typeof momentum>, homeFill: string, awayFill:
     .map((m) => {
       const cx = ((m.minute - 0.5) * step).toFixed(1);
       const cy = m.side === "home" ? 12 : h - 12;
-      return `<circle cx="${cx}" cy="${cy}" r="11" fill="#fff" stroke="#111" stroke-width="1.5"/><path d="M${cx} ${cy - 5}l4.6 3.4-1.8 5.4h-5.6l-1.8-5.4z" fill="#111"/>`;
+      return `<circle cx="${cx}" cy="${cy}" r="11" fill="#fff" stroke="#0b1230" stroke-width="1.5"/><path d="M${cx} ${cy - 5}l4.6 3.4-1.8 5.4h-5.6l-1.8-5.4z" fill="#0b1230"/>`;
     })
     .join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><line x1="${45 * step}" y1="8" x2="${45 * step}" y2="${h - 8}" stroke="#39413d" stroke-dasharray="4 6" stroke-width="2"/>${bars}<line x1="0" y1="${mid}" x2="${w}" y2="${mid}" stroke="#39413d" stroke-width="2"/>${goals}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><line x1="${45 * step}" y1="8" x2="${45 * step}" y2="${h - 8}" stroke="#c3cde0" stroke-dasharray="4 6" stroke-width="2"/>${bars}<line x1="0" y1="${mid}" x2="${w}" y2="${mid}" stroke="#c3cde0" stroke-width="2"/>${goals}</svg>`;
 }

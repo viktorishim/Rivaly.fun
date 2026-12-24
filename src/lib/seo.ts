@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import type { PageName } from "@/components/share/page-card-image";
 import { SITE_NAME } from "@/lib/site";
 
 // A page's search and link-preview metadata in one call. Next merges
 // metadata shallowly — a page that sets openGraph replaces the layout's whole
 // openGraph object — so every page goes through here to keep the shared
 // fields (site name, card type) alongside its own title, description and
-// canonical URL. The share image comes from the nearest opengraph-image file.
+// canonical URL. `picture` names the image its link shows (/share/<name>.png);
+// pages with an opengraph-image file next to them pass "own" and keep theirs.
 
 export const OG_BASE = { type: "website", siteName: SITE_NAME, locale: "en_GB" } as const;
 export const TWITTER_BASE = { card: "summary_large_image", site: "@Rivaly_fun" } as const;
@@ -14,6 +16,7 @@ export function pageMeta({
   title,
   description,
   path,
+  picture,
   noindex = false,
   absoluteTitle = false,
 }: {
@@ -21,16 +24,18 @@ export function pageMeta({
   description: string;
   /** The page's canonical path, e.g. "/rooms/…" — query strings dropped. */
   path: string;
+  picture: PageName | "own";
   noindex?: boolean;
   /** Use the title as-is instead of "Title · Rivaly". */
   absoluteTitle?: boolean;
 }): Metadata {
+  const images = picture === "own" ? {} : { images: [{ url: `/share/${picture}.png`, width: 1200, height: 630, alt: title }] };
   return {
     title: absoluteTitle ? { absolute: title } : title,
     description,
     alternates: { canonical: path },
-    openGraph: { ...OG_BASE, title, description, url: path },
-    twitter: { ...TWITTER_BASE, title, description },
+    openGraph: { ...OG_BASE, title, description, url: path, ...images },
+    twitter: { ...TWITTER_BASE, title, description, ...images },
     ...(noindex ? { robots: { index: false, follow: true } } : {}),
   };
 }

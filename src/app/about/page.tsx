@@ -18,6 +18,7 @@ export const metadata = pageMeta({
   description:
     "Why Rivaly exists: predicting football has always been social, but betting apps made it you against the house and prediction markets made it a price on a screen. Rivaly puts you up against the people you actually argue with.",
   path: "/about",
+  picture: "about",
   absoluteTitle: true,
 });
 

@@ -12,6 +12,7 @@ export const metadata = pageMeta({
   title: "Test USDC faucet",
   description: "Top up your Rivaly testnet wallet with Test USDC to try social prediction rooms. Test money only — it has no value.",
   path: "/faucet",
+  picture: "faucet",
   noindex: true,
 });
 

@@ -8,6 +8,7 @@ export const metadata = pageMeta({
   description:
     "The terms for using Rivaly: who can play, how rooms, stakes, escrow and settlement work, fees and host earnings, fair play, and what happens if something goes wrong.",
   path: "/terms",
+  picture: "terms",
 });
 
 // The Terms describe what the product actually does — every mechanic here is

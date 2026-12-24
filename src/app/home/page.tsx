@@ -9,6 +9,7 @@ export const metadata = pageMeta({
   title: "Open rooms and live matches",
   description: "See what rivals are calling on today's matches. Back a call or take the other side, then watch it play out together.",
   path: APP_HOME,
+  picture: "home",
 });
 
 // The app's home (the screen itself is components/home-screen.tsx). The landing

@@ -10,14 +10,14 @@ import { positionOf, type Position } from "@/lib/position";
 import { stadiumSvg } from "@/lib/stadium-art";
 import { teamFills } from "@/lib/team-fills";
 import { abbreviateClaim, competitionShort } from "@/lib/team-identity";
-import { cardFonts } from "@/lib/og-fonts";
+import { FACE, shareFonts } from "@/components/share/kit-card-image";
 import { LOCKUP_VIEWBOX, lockupSvg, svgDataUri } from "@/lib/brand";
 import { siteUrl } from "@/lib/site";
 import type { EntrySide } from "@/lib/types";
 
 // Someone's position in a room as a card to share, the way trading apps share
 // a PnL: any time, not just after the whistle. The top half is the room's own
-// stadium at night — the two clubs' colours, the sharer's end on its feet and
+// stadium by day — the two clubs' colours, the sharer's end on its feet and
 // holding up its YES/NO mosaic — with the real crests and the score over the
 // pitch. Below: the call and how the crowd has split on it, the number (what
 // it stands to win, what it won, or a calm "missed it" — never "win it back"),
@@ -32,21 +32,21 @@ import type { EntrySide } from "@/lib/types";
 const W = 1080;
 const H = 1350;
 const ART_UNITS = 186;
-const ART_TOP = 60; // the header sits on the night sky above the stands // the stadium, 400 units wide and this tall (stands + a strip of pitch)
+const ART_TOP = 60; // the header sits on the sky above the stands // the stadium, 400 units wide and this tall (stands + a strip of pitch)
 const ART_H = Math.round((W * ART_UNITS) / 400);
-const BG = "#0a0b0d";
-const PANEL = "rgba(255,255,255,0.04)";
-const LINE = "rgba(255,255,255,0.09)";
-const INK = "#f5f5f5";
+const BG = "#ffffff";
+const PANEL = "#eef3ff";
+const LINE = "#d9e1f2";
+const INK = "#0b1230";
 const WORDMARK_H = 54;
 const WORDMARK_W = Math.round((WORDMARK_H * LOCKUP_VIEWBOX.w) / LOCKUP_VIEWBOX.h);
-const MUTED = "#9a9aa0";
-const FAINT = "#6b6b72";
+const MUTED = "#56607e";
+const FAINT = "#6a7492";
 const SIDE: Record<EntrySide, { ink: string; fill: string }> = {
-  yes: { ink: "#86a3ff", fill: "#3d6bff" },
-  no: { ink: "#ff8f8f", fill: "#ef4444" },
+  yes: { ink: "#2450e6", fill: "#2f5fff" },
+  no: { ink: "#d3222c", fill: "#f0383b" },
 };
-const MONEY = "#4fd18d";
+const MONEY = "#12814a";
 
 const usd = (cents: number) => {
   const v = Math.abs(cents) / 100;
@@ -109,17 +109,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ roomId: 
 
   return new ImageResponse(
     (
-      <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: BG, color: INK, fontFamily: "Geist, sans-serif", position: "relative" }}>
+      <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: `linear-gradient(180deg, #5fa8f5 0px, #5fa8f5 ${ART_TOP + 20}px, ${BG} ${ART_TOP + 20}px)`, color: INK, fontFamily: `${FACE}, sans-serif`, position: "relative" }}>
         {/* The stadium, fading into the card */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={art} width={W} height={ART_H} style={{ position: "absolute", top: ART_TOP, left: 0 }} alt="" />
-        <div style={{ display: "flex", position: "absolute", top: ART_TOP, left: 0, width: W, height: ART_H, background: `linear-gradient(180deg, rgba(10,11,13,0.6) 0%, rgba(10,11,13,0) 12%, rgba(10,11,13,0) 46%, rgba(10,11,13,0.82) 76%, ${BG} 100%)` }} />
+        <div style={{ display: "flex", position: "absolute", top: ART_TOP, left: 0, width: W, height: ART_H, background: `linear-gradient(180deg, rgba(255,255,255,0) 58%, rgba(255,255,255,0.9) 78%, ${BG} 100%)` }} />
 
         {/* Top line, over the roof */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "44px 64px 0" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={wordmark} width={WORDMARK_W} height={WORDMARK_H} alt="Rivaly" />
-          <div style={{ display: "flex", alignItems: "center", padding: "10px 22px", borderRadius: 99, background: "rgba(0,0,0,0.55)", border: `1px solid ${LINE}`, fontSize: 24, letterSpacing: 2, color: INK, fontWeight: 800 }}>
+          <div style={{ display: "flex", alignItems: "center", padding: "10px 22px", borderRadius: 99, background: "#ffffff", fontSize: 24, letterSpacing: 2, color: INK, fontWeight: 800 }}>
             {match.status === "live" && <div style={{ display: "flex", width: 12, height: 12, borderRadius: 99, background: MONEY, marginRight: 12 }} />}
             {competitionShort(match.competition)} · {status}
           </div>
@@ -175,7 +175,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ roomId: 
               // eslint-disable-next-line @next/next/no-img-element
               <img src={avatar} width={88} height={88} style={{ borderRadius: 99, border: `3px solid ${side.fill}` }} alt="" />
             ) : (
-              <div style={{ display: "flex", width: 88, height: 88, borderRadius: 99, background: "#17181b", border: `3px solid ${side.fill}`, alignItems: "center", justifyContent: "center", fontSize: 40, fontWeight: 800 }}>
+              <div style={{ display: "flex", width: 88, height: 88, borderRadius: 99, background: PANEL, border: `3px solid ${side.fill}`, alignItems: "center", justifyContent: "center", fontSize: 40, fontWeight: 800 }}>
                 {name.slice(0, 1).toUpperCase()}
               </div>
             )}
@@ -195,7 +195,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ roomId: 
         </div>
       </div>
     ),
-    { width: W, height: H, fonts: await cardFonts(), headers: { "Cache-Control": "public, max-age=60, s-maxage=60" } },
+    { width: W, height: H, fonts: await shareFonts(), headers: { "Cache-Control": "public, max-age=60, s-maxage=60" } },
   );
 }
 
@@ -236,7 +236,7 @@ function Team({ crest, code, name, fill, ink }: { crest: string | null; code: st
         // eslint-disable-next-line @next/next/no-img-element
         <img src={crest} width={132} height={132} style={{ objectFit: "contain" }} alt="" />
       ) : (
-        <div style={{ display: "flex", width: 120, height: 120, borderRadius: 99, background: fill, color: ink, alignItems: "center", justifyContent: "center", fontSize: 40, fontWeight: 800, border: "3px solid rgba(255,255,255,0.16)" }}>
+        <div style={{ display: "flex", width: 120, height: 120, borderRadius: 99, background: fill, color: ink, alignItems: "center", justifyContent: "center", fontSize: 40, fontWeight: 800, border: `3px solid ${LINE}` }}>
           {code}
         </div>
       )}
@@ -254,7 +254,7 @@ function Qr({ value }: { value: string }) {
   const q = 2;
   let d = "";
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + q} ${r + q}h1v1h-1z`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + q * 2} ${n + q * 2}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0a0b0d"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + q * 2} ${n + q * 2}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#0b1230"/></svg>`;
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={`data:image/svg+xml;base64,${b64(svg)}`} width={150} height={150} style={{ borderRadius: 14 }} alt="" />

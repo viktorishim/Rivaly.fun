@@ -11,6 +11,7 @@ export const metadata = pageMeta({
   description:
     "Where Rivaly is and what comes next: live match rooms, automatic payouts and host earnings are done, the $RIVALY token is live with its first burn made, and rooms are open to everyone with real money.",
   path: "/roadmap",
+  picture: "roadmap",
 });
 
 type State = "done" | "now" | "next" | "later";

@@ -82,7 +82,7 @@ export async function generateMetadata({
   const match = room ? await getMatchById(room.matchId).catch(() => undefined) : undefined;
   if (!room || !match) return { title: "Room not found", robots: { index: false } };
   const { title, description } = roomSummary(room, match);
-  return pageMeta({ title, description, path: `/rooms/${room.id}`, noindex: room.visibility !== "public" || Boolean(code) || (await isTestRoom(room.id)) });
+  return pageMeta({ title, description, path: `/rooms/${room.id}`, picture: "own", noindex: room.visibility !== "public" || Boolean(code) || (await isTestRoom(room.id)) });
 }
 
 export default async function RoomPage({
