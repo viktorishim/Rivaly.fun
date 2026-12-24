@@ -181,7 +181,7 @@ export async function fetchPost(id: string, viewerId: string | null, supabase: S
     )
     .eq("id", id)
     .maybeSingle();
-  if (error) throw new Error(error.message); // not the same as "this post is gone"
+  if (error && error.code !== "22P02") throw new Error(error.message); // not the same as "this post is gone"
   if (!data) return null;
   const r = data as unknown as {
     id: string; body: string; attachment: ChatAttachment | null; side: Side | null; moment_id: string | null; reply_count: number; view_count: number;

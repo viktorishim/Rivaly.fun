@@ -83,8 +83,11 @@ export function ArenaFeed({ tabs, seed = null }: { tabs?: React.ReactNode; seed?
   const items = useMemo(() => view?.items ?? [], [view]);
   const done = view?.done ?? false;
   const setItems = useCallback((change: (cur: ArenaItem[]) => ArenaItem[]) => setView((v) => (v ? { ...v, items: change(v.items) } : v)), []);
-  const [failed, setFailed] = useState(false);
-  const [moreFailed, setMoreFailed] = useState(false);
+  // Failures belong to the feed they happened on, not to the one you switch to.
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const failed = failedKey === key;
+  const [moreFailedKey, setMoreFailedKey] = useState<string | null>(null);
+  const moreFailed = moreFailedKey === key;
   const { attempt, retry } = useRetry(failed);
   const [fresh, setFresh] = useState<{ key: string; items: ArenaItem[] }>({ key, items: [] });
   const news = fresh.key === key ? fresh.items : [];
@@ -143,10 +146,10 @@ export function ArenaFeed({ tabs, seed = null }: { tabs?: React.ReactNode; seed?
         if (!live || (replacing && !canReplace(window.scrollY))) return;
         setView(v);
         setFresh({ key, items: [] });
-        setMoreFailed(false);
-        setFailed(false);
+        setMoreFailedKey(null);
+        setFailedKey(null);
       } catch {
-        if (live && !replacing) setFailed(true);
+        if (live && !replacing) setFailedKey(key);
       }
     };
     const next = shown ? onReturn(Date.now() - shown.at, window.scrollY) : "load";
@@ -247,7 +250,7 @@ export function ArenaFeed({ tabs, seed = null }: { tabs?: React.ReactNode; seed?
               : cur,
           );
         } catch {
-          setMoreFailed(true);
+          setMoreFailedKey(key);
         } finally {
           loadingMore.current = false;
         }
@@ -260,7 +263,7 @@ export function ArenaFeed({ tabs, seed = null }: { tabs?: React.ReactNode; seed?
   // Back online: carry on from where it stopped.
   useEffect(() => {
     if (!moreFailed) return;
-    const again = () => setMoreFailed(false);
+    const again = () => setMoreFailedKey(null);
     window.addEventListener("online", again);
     return () => window.removeEventListener("online", again);
   }, [moreFailed]);
@@ -486,7 +489,7 @@ export function ArenaFeed({ tabs, seed = null }: { tabs?: React.ReactNode; seed?
         </div>
         {moreFailed && !waiting && (
           <div className="flex justify-center py-6">
-            <Button variant="secondary" size="md" onClick={() => setMoreFailed(false)}>
+            <Button variant="secondary" size="md" onClick={() => setMoreFailedKey(null)}>
               Couldn&apos;t load more. Try again
             </Button>
           </div>

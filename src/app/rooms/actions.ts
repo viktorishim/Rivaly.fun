@@ -209,7 +209,8 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
     const invalid = invalidMarketReason(input.market);
     if (invalid) return { ok: false, error: invalid };
 
-    const match = await getMatchById(input.matchId);
+    const match = await getMatchById(input.matchId).catch(() => null);
+    if (match === null) return UNCHECKED; // couldn't be read, which isn't the same as "no such match"
     if (!match) return { ok: false, error: "Couldn't find that match — try again." };
     if (match.status !== "scheduled" || +new Date(match.kickoffAt) - Date.now() < KICKOFF_BUFFER_MS) {
       return { ok: false, error: DB_ERRORS.stakes_closed };

@@ -112,7 +112,15 @@ export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = 
 
   if (awake && alreadyShown) return null;
   // The row's own height while the names come, so the posts under it don't jump.
-  if (variant === "row" && (!awake || (suggested === null && people.length === 0))) return <div className="mt-4 h-[200px]" aria-hidden />;
+  if (variant === "row" && (!awake || (suggested === null && people.length === 0))) {
+    return (
+      <>
+        <div suppressHydrationWarning className="mt-4 h-[172px]" aria-hidden />
+        {/* Shown already this session: give the space up before the page is first drawn. */}
+        {!awake && <script dangerouslySetInnerHTML={{ __html: `try{if(sessionStorage.getItem("${SHOWN_KEY}")==="1")document.currentScript.previousElementSibling.hidden=true}catch(e){}` }} />}
+      </>
+    );
+  }
   if (people.length === 0) return null;
   const onlineCount = people.filter((p) => p.online).length;
 

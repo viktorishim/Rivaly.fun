@@ -29,8 +29,8 @@ const usd = (cents: number) => {
 
 export default async function Image({ params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
-  const room = await getRoomById(roomId);
-  const match = room ? await getMatchById(room.matchId) : undefined;
+  const room = await getRoomById(roomId).catch(() => undefined);
+  const match = room ? await getMatchById(room.matchId).catch(() => undefined) : undefined;
   const fonts = await cardFonts();
 
   if (!room || !match || room.visibility !== "public") {

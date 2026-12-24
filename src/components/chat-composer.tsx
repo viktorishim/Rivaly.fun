@@ -464,7 +464,7 @@ export function ChatComposer({
       if (!error) return;
       setItems((list) => list.filter((m) => m.id !== message.id));
       if (restoreDraft) {
-        setDraft((now) => (now.trim() ? now : body)); // refused — put it back so nothing's lost (never over what you've typed since)
+        setDraft((now) => (now.trim() ? `${body} ${now}` : body)); // refused — put it back, ahead of anything typed since, so nothing's lost
         setReplyTo(reply);
       }
       flash(restoreDraft ? "Didn't send. Your message is back in the box." : attachment ? "That GIF didn't send. Try again." : "Didn't send. Try again.");

@@ -74,12 +74,12 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { roomId } = await params;
   const { code } = await searchParams;
-  let room = await getRoomById(roomId);
+  let room = await getRoomById(roomId).catch(() => undefined);
   if (!room && code) {
     const byCode = await getRoomByInviteCode(code);
     if (byCode?.id === roomId) room = byCode;
   }
-  const match = room ? await getMatchById(room.matchId) : undefined;
+  const match = room ? await getMatchById(room.matchId).catch(() => undefined) : undefined;
   if (!room || !match) return { title: "Room not found", robots: { index: false } };
   const { title, description } = roomSummary(room, match);
   return pageMeta({ title, description, path: `/rooms/${room.id}`, noindex: room.visibility !== "public" || Boolean(code) || (await isTestRoom(room.id)) });

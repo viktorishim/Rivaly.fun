@@ -35,7 +35,7 @@ export function OfflineBar() {
 
   if (!offline) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-8" role="status">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex justify-start px-4 md:bottom-8 md:justify-center" role="status">
       <p key={asked} className="rounded-full bg-surface-elevated px-4 py-2 text-label font-semibold text-foreground shadow-pop edge-strong [animation:fade-in-up_200ms_ease-out_both]">
         You&rsquo;re offline. This page stays open.
       </p>

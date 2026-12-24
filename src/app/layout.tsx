@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { movedNodesScript } from "@/lib/moved-nodes";
 import { Geist, Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import { Nav } from "@/components/nav";
@@ -104,7 +105,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript + movedNodesScript }} />
         {/* Badges come from our Supabase CDN — open the connection before the first one is needed. */}
         {crests.base && <link rel="preconnect" href={new URL(crests.base).origin} />}
         {/* The wallet (Dynamic) talks to these first thing. From Nigeria each

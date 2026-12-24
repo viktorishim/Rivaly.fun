@@ -15,6 +15,7 @@ export const getMatchById = cache(async function getMatchById(id: string): Promi
 
   const supabase = await createClient();
   const { data, error } = await supabase.from("matches").select(MATCH_COLUMNS).eq("id", id).maybeSingle();
-  if (error) throw new Error(error.message); // "couldn't read it" isn't "not found"
+  // "Couldn't read it" isn't "not found"; an id that isn't one (22P02) is.
+  if (error && error.code !== "22P02") throw new Error(error.message);
   return data ? mapMatchRow(data as MatchRow) : undefined;
 });
