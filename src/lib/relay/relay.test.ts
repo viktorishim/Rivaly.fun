@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { ELYSIUM_CHAIN_ID, ELYSIUM_USDC, priceBody, quoteBody, readDeposits, readPrice, readQuote, RelayMismatch } from "./check.ts";
 import { RelayError, type RelayApi } from "./api.ts";
 import { relayAddress, relayDepositsOf, relayFits, relayFlagOn, relayPrices } from "./flow.ts";
-import { isTronAddress } from "./tron.ts";
 import { RELAY_NETWORKS, ROUTE_NETWORK, type RelayNetwork } from "./networks.ts";
 
 const ME = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045";
@@ -12,9 +11,7 @@ const DEPOSIT = "0x856533b33e4526ca3df3b4df4205955056d9d3f0";
 const SOL_DEPOSIT = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
 const SOL_WALLET = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 const base = ROUTE_NETWORK.evm;
-const { solana, tron } = ROUTE_NETWORK;
-const TRON_ME = "TLa2f6VPqDgRE67v1736s7bJ8Ray5wYjU7";
-const TRON_DEPOSIT = "TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL";
+const { solana } = ROUTE_NETWORK;
 const id = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -24,7 +21,7 @@ function answer(network: RelayNetwork = base, address = DEPOSIT) {
     steps: [{ id: "deposit", kind: "transaction", depositAddress: { address, type: "open" } }],
     details: {
       recipient: ME.toLowerCase(),
-      currencyIn: { currency: { chainId: network.chainId, address: network.route === "evm" ? network.token.toLowerCase() : network.token }, amount: `20${"0".repeat(network.decimals)}` },
+      currencyIn: { currency: { chainId: network.chainId, address: network.route === "evm" ? network.usdc.toLowerCase() : network.usdc }, amount: `20${"0".repeat(network.decimals)}` },
       currencyOut: { currency: { chainId: ELYSIUM_CHAIN_ID, address: ELYSIUM_USDC.toLowerCase() }, amount: "19972047" },
       timeEstimate: 1,
     },
@@ -49,7 +46,7 @@ describe("asking Relay for a quote", () => {
 
 describe("checking Relay's quote", () => {
   it("reads a good one", () => {
-    assert.deepEqual(readQuote(answer(), request), { route: "evm", address: DEPOSIT, arriveMicros: 19_972_047, seconds: 1, refundTo: null });
+    assert.deepEqual(readQuote(answer(), request), { route: "evm", address: DEPOSIT, arriveMicros: 19_972_047, seconds: 1 });
     assert.equal(readQuote(answer(solana, SOL_DEPOSIT), { ...request, route: "solana" }).address, SOL_DEPOSIT);
   });
 
@@ -77,7 +74,7 @@ describe("checking Relay's quote", () => {
     ["a malformed address", (a) => (a.steps[0].depositAddress.address = "0x1234")],
     ["the zero address", (a) => (a.steps[0].depositAddress.address = "0x0000000000000000000000000000000000000000")],
     ["the wallet's own address", (a) => (a.steps[0].depositAddress.address = ME)],
-    ["the token's address", (a) => (a.steps[0].depositAddress.address = base.token)],
+    ["the token's address", (a) => (a.steps[0].depositAddress.address = base.usdc)],
     ["a Solana address for Base", (a) => (a.steps[0].depositAddress.address = SOL_DEPOSIT)],
   ];
   for (const [name, change] of wrong) {
@@ -92,7 +89,7 @@ describe("checking Relay's quote", () => {
   });
   it("refuses a Solana token that differs only in letter case", () => {
     const a = answer(solana, SOL_DEPOSIT);
-    a.details.currencyIn.currency.address = solana.token.toLowerCase();
+    a.details.currencyIn.currency.address = solana.usdc.toLowerCase();
     assert.throws(() => readQuote(a, { ...request, route: "solana" }), RelayMismatch);
   });
 });
@@ -182,7 +179,7 @@ function fakeDb(w: World) {
       match: (m: Record<string, unknown>) => (where.push(...Object.entries(m)), q),
       update: (v: Record<string, unknown>) => ((write = v), q),
       upsert: async (v: Record<string, unknown>) => {
-        if (!w.rows.some((r) => r.user_id === v.user_id && r.route === v.route && r.refund_to === v.refund_to && r.recipient === v.recipient)) w.rows.push({ ...v });
+        if (!w.rows.some((r) => r.user_id === v.user_id && r.route === v.route && r.recipient === v.recipient)) w.rows.push({ ...v });
         return { error: null };
       },
       maybeSingle: async () => ({ data: run().data?.[0] ?? null, error: null }),
@@ -198,7 +195,7 @@ function fakeApi(over: Partial<RelayApi> = {}): RelayApi & { asked: Record<strin
 }
 const world = (): World => ({ profile: { id: "ada", evm_wallet_address: ME, dynamic_wallet_address: SOL_WALLET }, rows: [] });
 
-const ask = (w: World, api: RelayApi, route: unknown = "evm", now = NOW, refundTo?: unknown) => relayAddress(fakeDb(w), api, "ada", route, refundTo, now);
+const ask = (w: World, api: RelayApi, route: unknown = "evm", now = NOW) => relayAddress(fakeDb(w), api, "ada", route, now);
 
 describe("getting an address", () => {
   it("always delivers to the account's own wallet", async () => {
@@ -238,7 +235,7 @@ describe("getting an address", () => {
   });
   it("gives a new address when the account's wallet has changed", async () => {
     const w = world();
-    w.rows.push({ user_id: "ada", route: "evm", refund_to: "", recipient: OTHER, deposit_address: "0x2222222222222222222222222222222222222222", quoted_at: ago(1) });
+    w.rows.push({ user_id: "ada", route: "evm", recipient: OTHER, deposit_address: "0x2222222222222222222222222222222222222222", quoted_at: ago(1) });
     const res = await ask(w, fakeApi());
     assert.ok(res.ok);
     assert.equal(res.quote.address, DEPOSIT);
@@ -273,61 +270,8 @@ describe("getting an address", () => {
   });
 });
 
-describe("Tron", () => {
-  const tronAnswer = () => {
-    const a = answer(tron, TRON_DEPOSIT);
-    a.details.currencyOut.amount = "17664791";
-    return a;
-  };
-  const asking = () => {
-    const asked: Any[] = [];
-    return { asked, api: fakeApi({ quote: async (b) => (asked.push(b), tronAnswer()) }) };
-  };
-  it("knows a real address from a typo", () => {
-    for (const a of [TRON_ME, TRON_DEPOSIT, tron.token]) assert.equal(isTronAddress(a), true);
-    for (const a of [TRON_ME.slice(0, -1) + "8", TRON_ME.toLowerCase(), TRON_ME.slice(1), ME, SOL_WALLET, "", null, `T${"1".repeat(33)}`]) assert.equal(isTronAddress(a), false);
-  });
-  it("asks where failed payments go before asking Relay", async () => {
-    const { asked, api } = asking();
-    const w = world();
-    for (const bad of [undefined, "", "hello", ME, tron.token]) {
-      const res = await ask(w, api, "tron", NOW, bad);
-      assert.ok(!res.ok && res.askRefund);
-    }
-    assert.equal(asked.length, 0);
-    assert.throws(() => quoteBody({ route: "tron", recipient: ME, recovery: null }), RelayMismatch);
-  });
-  it("sends failed payments there, and remembers it", async () => {
-    const { asked, api } = asking();
-    const w = world();
-    const first = await ask(w, api, "tron", NOW, ` ${TRON_ME} `);
-    assert.ok(first.ok);
-    assert.deepEqual([first.quote.address, first.quote.refundTo, first.quote.arriveMicros], [TRON_DEPOSIT, TRON_ME, 17_664_791]);
-    assert.equal(asked[0].refundTo, TRON_ME);
-    assert.equal(asked[0].recipient, ME);
-    const again = await ask(w, api, "tron");
-    assert.ok(again.ok && again.quote.refundTo === TRON_ME);
-    assert.equal(asked.length, 1);
-  });
-  it("won't send failed payments back to the deposit address", async () => {
-    const { api } = asking();
-    const w = world();
-    await ask(w, api, "tron", NOW, TRON_ME);
-    assert.equal((await ask(w, api, "tron", NOW, TRON_DEPOSIT)).ok, false);
-    assert.throws(() => readQuote(tronAnswer(), { route: "tron", recipient: ME, recovery: null, refundTo: TRON_DEPOSIT }), RelayMismatch);
-  });
-  it("keeps following the old address after a change", async () => {
-    const w = world();
-    await ask(w, asking().api, "tron", NOW, TRON_ME);
-    const other = tronAnswer();
-    other.steps[0].depositAddress.address = "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8";
-    assert.equal((await ask(w, fakeApi({ quote: async () => other }), "tron", NOW, "TPYmHEhy5n8TCEfYGqW2rPxsghSfzghPDn")).ok, true);
-    assert.equal(w.rows.length, 2);
-  });
-});
-
 describe("coming back to a deposit", () => {
-  const saved = { user_id: "ada", route: "evm", refund_to: "", recipient: ME, deposit_address: DEPOSIT, arrive_micros: 19_972_047, seconds: 1, quoted_at: ago(9000) };
+  const saved = { user_id: "ada", route: "evm", recipient: ME, deposit_address: DEPOSIT, arrive_micros: 19_972_047, seconds: 1, quoted_at: ago(9000) };
   const see = (requests: () => Promise<unknown>) => relayDepositsOf(fakeDb({ ...world(), rows: [saved] }), fakeApi({ requests }), "ada", NOW);
 
   it("finds money sent to an address from days ago", async () => {

@@ -5,7 +5,6 @@
 
 import { isAddress } from "viem";
 import { EXAMPLE_DOLLARS, ROUTE_NETWORK, type RelayDeposit, type RelayDepositState, type RelayNetwork, type RelayQuote, type RelayRoute } from "./networks.ts";
-import { isTronAddress } from "./tron.ts";
 
 export const ELYSIUM_CHAIN_ID = 99_901;
 export const ELYSIUM_USDC = "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65";
@@ -15,16 +14,12 @@ const ELYSIUM_ORDER_NAME = "elysium";
 const NOBODY = "0x000000000000000000000000000000000000dEaD";
 /** Relay's documented value for "send refunds back to whoever sent the money". */
 export const REFUND_TO_SENDER = { evm: "0x0000000000000000000000000000000000000000", solana: "11111111111111111111111111111111" } as const;
-/** Tron has no such value: Relay has to be given an address there. */
-const refundsGoTo = (route: RelayRoute, own: string): string => (route === "tron" ? own : REFUND_TO_SENDER[route]);
 
 const EXAMPLE_MICROS = EXAMPLE_DOLLARS * 1_000_000;
 /** The example amount in a network's own smallest unit. */
 const exampleUnits = (n: RelayNetwork): string => `${EXAMPLE_DOLLARS}${"0".repeat(n.decimals)}`;
 /** A fee above this share of the amount is refused. */
-const MAX_FEE_SHARE: Record<RelayRoute, number> = { evm: 0.1, solana: 0.1, tron: 0.2 };
-/** The most the example may come to. USDT, on Tron, can be worth a touch more than USDC. */
-const MOST: Record<RelayRoute, number> = { evm: EXAMPLE_MICROS, solana: EXAMPLE_MICROS, tron: EXAMPLE_MICROS * 1.01 };
+const MAX_FEE_SHARE = 0.1;
 const LATE_AFTER_MS = 10 * 60_000;
 
 /** Relay's answer didn't match the request. Never shown word for word. */
@@ -43,28 +38,25 @@ function units(v: unknown): number {
   return n;
 }
 
-/** Base58 (Solana, Tron) is case sensitive; 0x addresses aren't. */
-const sameAddress = (route: RelayRoute, a: unknown, b: string) => (route === "evm" ? same(a, b) : a === b);
+/** Base58 is case sensitive; 0x addresses aren't. */
+const sameAddress = (route: RelayRoute, a: unknown, b: string) => (route === "solana" ? a === b : same(a, b));
 
 export interface QuoteRequest {
   route: RelayRoute;
   recipient: string;
   /** The person's own wallet on the sending side, able to recover money Relay can't send back by itself. */
   recovery: string | null;
-  /** Tron only: the person's own address, for a payment that fails. */
-  refundTo?: string | null;
 }
 
 /** The body for POST /quote/v3. The address it returns takes any amount, on any network of the route. */
 export function quoteBody(q: QuoteRequest) {
   const network = ROUTE_NETWORK[q.route];
-  if (q.route === "tron" && !isTronAddress(q.refundTo)) throw new RelayMismatch("no refund address");
-  const sender = refundsGoTo(q.route, q.refundTo ?? "");
+  const sender = REFUND_TO_SENDER[q.route];
   return {
     user: sender,
     recipient: q.recipient,
     originChainId: network.chainId,
-    originCurrency: network.token,
+    originCurrency: network.usdc,
     destinationChainId: ELYSIUM_CHAIN_ID,
     destinationCurrency: ELYSIUM_USDC,
     amount: exampleUnits(network),
@@ -82,12 +74,12 @@ export function quoteBody(q: QuoteRequest) {
  * one's wallet.
  */
 export function priceBody(network: RelayNetwork) {
-  const sender = refundsGoTo(network.route, network.token);
+  const sender = REFUND_TO_SENDER[network.route];
   return {
     user: sender,
     recipient: NOBODY,
     originChainId: network.chainId,
-    originCurrency: network.token,
+    originCurrency: network.usdc,
     destinationChainId: ELYSIUM_CHAIN_ID,
     destinationCurrency: ELYSIUM_USDC,
     amount: exampleUnits(network),
@@ -103,15 +95,15 @@ export function readPrice(raw: unknown, network: RelayNetwork): number {
   const sent = obj(details.currencyIn);
   const sentToken = obj(sent.currency);
   if (sentToken.chainId !== network.chainId) throw new RelayMismatch("origin network");
-  if (!sameAddress(network.route, sentToken.address, network.token)) throw new RelayMismatch("origin token");
+  if (!sameAddress(network.route, sentToken.address, network.usdc)) throw new RelayMismatch("origin token");
   if (sent.amount !== exampleUnits(network)) throw new RelayMismatch("origin amount");
   const out = obj(details.currencyOut);
   const outToken = obj(out.currency);
   if (outToken.chainId !== ELYSIUM_CHAIN_ID) throw new RelayMismatch("destination network");
   if (!same(outToken.address, ELYSIUM_USDC)) throw new RelayMismatch("destination token");
   const arrive = units(out.amount);
-  if (arrive <= 0 || arrive > MOST[network.route]) throw new RelayMismatch("destination amount");
-  if (EXAMPLE_MICROS - arrive > EXAMPLE_MICROS * MAX_FEE_SHARE[network.route]) throw new RelayMismatch("fee too high");
+  if (arrive <= 0 || arrive > EXAMPLE_MICROS) throw new RelayMismatch("destination amount");
+  if (EXAMPLE_MICROS - arrive > EXAMPLE_MICROS * MAX_FEE_SHARE) throw new RelayMismatch("fee too high");
   return arrive;
 }
 
@@ -135,10 +127,10 @@ export function readQuote(raw: unknown, q: QuoteRequest): RelayQuote {
   const deposit = obj(steps[0]?.depositAddress);
   if (steps.length !== 1 || deposit.type !== "open") throw new RelayMismatch("deposit step");
   const address = deposit.address;
-  const valid = { evm: typeof address === "string" && isAddress(address), solana: isSolanaAddress(address), tron: isTronAddress(address) }[q.route];
-  if (!valid || address === refundsGoTo(q.route, q.refundTo ?? "")) throw new RelayMismatch("deposit address");
+  const valid = q.route === "solana" ? isSolanaAddress(address) : typeof address === "string" && isAddress(address);
+  if (!valid || address === REFUND_TO_SENDER[q.route]) throw new RelayMismatch("deposit address");
   // The wallet's own address would work on Elysium only: money sent to it elsewhere wouldn't show up.
-  if (same(address, q.recipient) || same(address, ROUTE_NETWORK[q.route].token) || same(address, ELYSIUM_USDC)) throw new RelayMismatch("deposit address");
+  if (same(address, q.recipient) || same(address, ROUTE_NETWORK[q.route].usdc) || same(address, ELYSIUM_USDC)) throw new RelayMismatch("deposit address");
 
   const seconds = Number(details.timeEstimate);
   return {
@@ -146,7 +138,6 @@ export function readQuote(raw: unknown, q: QuoteRequest): RelayQuote {
     address: address as string,
     arriveMicros,
     seconds: Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 0,
-    refundTo: q.route === "tron" ? (q.refundTo ?? null) : null,
   };
 }
 
@@ -204,7 +195,6 @@ export function readDeposits(raw: unknown, route: RelayRoute, address: string, r
     if (!state) continue;
     out.push({
       id: r.id,
-      route,
       state,
       arrivedMicros: state === "arrived" ? arrivedMicros(obj(r.data)) : null,
       startedAt: new Date(startedAt).toISOString(),

@@ -47,7 +47,7 @@ export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => 
   const relay = useRelayDeposits({ open: open && !!address && realMoney === true, offered: otherNetworks, onArrived: refresh });
   // Also with the switch off, while money that was already sent is on its way.
   if (address && realMoney && (otherNetworks || relay.current)) {
-    return <RelayDepositSheet open={open} onClose={onClose} elysiumAddress={address} offered={otherNetworks} deposit={relay.current} onDismiss={relay.dismiss} />;
+    return <RelayDepositSheet key={address} open={open} onClose={onClose} elysiumAddress={address} offered={otherNetworks} deposit={relay.current} onDismiss={relay.dismiss} />;
   }
 
   async function copyAddress() {

@@ -78,10 +78,10 @@ const TOPICS: { id: string; title: string; items: Faq[] }[] = [
         "My deposit from another network hasn't arrived.",
         <>
           Deposits from other networks, when the Deposit screen offers them, are carried by Relay, a separate company. Open Deposit to see how
-          yours is getting on. If it can&rsquo;t be delivered, Relay sends it back to the wallet it came from (on Tron, to the address you gave), less network costs. If it says
+          yours is getting on. If it can&rsquo;t be delivered, Relay sends it back to the wallet it came from, less network costs. If it says
           it needs help, or you sent it from an exchange, email us the reference shown there.
         </>,
-        "Deposits from other networks, when the Deposit screen offers them, are carried by Relay, a separate company. Open Deposit to see how yours is getting on. If it can't be delivered, Relay sends it back to the wallet it came from (on Tron, to the address you gave), less network costs. If it says it needs help, or you sent it from an exchange, email us the reference shown there.",
+        "Deposits from other networks, when the Deposit screen offers them, are carried by Relay, a separate company. Open Deposit to see how yours is getting on. If it can't be delivered, Relay sends it back to the wallet it came from, less network costs. If it says it needs help, or you sent it from an exchange, email us the reference shown there.",
       ),
       faq(
         "How do I withdraw?",

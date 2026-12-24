@@ -5,7 +5,8 @@ import { relayDeposits } from "@/app/wallet/relay-actions";
 import type { RelayDeposit } from "@/lib/relay/networks";
 import { notifyWalletTransactionsChanged } from "@/lib/wallet/use-wallet-transactions";
 
-const POLL_MS = 10_000;
+/** Closer watch while money is moving. */
+const POLL_MS = { waiting: 8_000, moving: 4_000 };
 const SEEN_KEY = "rivaly:deposits-seen";
 
 const going = (d: RelayDeposit) => d.state === "moving" || d.state === "late";
@@ -59,13 +60,14 @@ export function useRelayDeposits({ open, offered, onArrived }: { open: boolean; 
   }, [open, check]);
 
   const watching = open && (current ? going(current) : offered);
+  const every = current ? POLL_MS.moving : POLL_MS.waiting;
   useEffect(() => {
     if (!watching) return;
     const id = setInterval(() => {
       if (document.visibilityState === "visible") void check();
-    }, POLL_MS);
+    }, every);
     return () => clearInterval(id);
-  }, [watching, check]);
+  }, [watching, every, check]);
 
   const arrived = current?.state === "arrived" ? current.id : null;
   useEffect(() => {

@@ -1,7 +1,7 @@
 "use server";
 
 // Deposits from other networks (lib/relay/flow.ts): works out who's asking and
-// whether the switch is on. The wallet that receives money never comes from the browser.
+// whether the switch is on. Nothing here takes a wallet address from the browser.
 
 import { chainConfig } from "@/lib/chain/config";
 import { syncNetwork } from "@/lib/chain/network";
@@ -11,7 +11,7 @@ import type { RelayDeposit, RelayPrices, RelayRoute } from "@/lib/relay/networks
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-const PER_MINUTE = { address: 10, status: 20, prices: 10 } as const;
+const PER_MINUTE = { address: 10, status: 40, prices: 10 } as const;
 const hits = new Map<string, { count: number; resetAt: number }>();
 
 function limited(kind: keyof typeof PER_MINUTE, userId: string): boolean {
@@ -36,13 +36,25 @@ async function signedInUser(): Promise<string | null> {
 
 const onMainnet = async () => (await syncNetwork()) === "mainnet" && relayFits(chainConfig()) && relayKey() !== null;
 
-export async function relayDepositAddress(route: RelayRoute, refundTo?: string): Promise<RelayQuoteResult> {
+export async function relayDepositAddress(route: RelayRoute): Promise<RelayQuoteResult> {
   const userId = await signedInUser();
   if (!userId) return { ok: false, error: "Sign in to add money." };
   if (limited("address", userId)) return { ok: false, error: "That's a lot of tries. Wait a minute and try again." };
   const db = createAdminClient();
   if (!(await onMainnet()) || !(await relayFlagOn(db))) return { ok: false, error: RELAY_OFF };
-  return relayAddress(db, relayApi, userId, route, refundTo);
+  return relayAddress(db, relayApi, userId, route);
+}
+
+/** Both addresses in one request. Each is a promise, so the browser shows each one the moment it's ready. */
+export async function relayDepositStart(): Promise<Record<RelayRoute, Promise<RelayQuoteResult>>> {
+  const all = (error: string) => ({ evm: Promise.resolve({ ok: false as const, error }), solana: Promise.resolve({ ok: false as const, error }) });
+  const userId = await signedInUser();
+  if (!userId) return all("Sign in to add money.");
+  if (limited("address", userId)) return all("That's a lot of tries. Wait a minute and try again.");
+  const db = createAdminClient();
+  if (!(await onMainnet()) || !(await relayFlagOn(db))) return all(RELAY_OFF);
+  const one = (route: RelayRoute) => relayAddress(db, relayApi, userId, route).catch(() => ({ ok: false as const, error: "Check your connection and try again." }));
+  return { evm: one("evm"), solana: one("solana") };
 }
 
 /** Null when it can't be read right now: the screen keeps what it has. */
