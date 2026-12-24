@@ -12,7 +12,7 @@ export interface StakeEntry {
 export interface PlannedPayout {
   entryId: string;
   cents: number;
-  /** null = refunded (void room or nobody backed the winning side). */
+  /** null = refunded (void room, or only one side had money in it). */
   isWinner: boolean | null;
 }
 
@@ -20,8 +20,8 @@ export interface PlannedPayout {
  * Winners split the whole pool pro rata to their stake — Rivaly takes
  * nothing. Cents are floored per winner and the leftover cent or two goes to
  * the largest winning stake (earliest wins a tie), so exactly the pool is
- * paid out. A void room, or one where nobody backed the winning side, refunds
- * every stake in full.
+ * paid out. A void room, or one with money on only one side, refunds every
+ * stake in full: with no rival there is nothing to win or lose.
  */
 /**
  * floor(a × b ÷ c) in exact whole numbers. Plain JS numbers stop being exact
@@ -37,7 +37,7 @@ export function planPayouts(entries: StakeEntry[], outcome: Outcome | "void"): P
   const winners = outcome === "void" ? [] : entries.filter((e) => e.side === outcome);
   const winningTotal = winners.reduce((s, e) => s + e.amountCents, 0);
 
-  if (winningTotal === 0) {
+  if (winningTotal === 0 || winningTotal === pool) {
     return entries.map((e) => ({ entryId: e.id, cents: e.amountCents, isWinner: null }));
   }
 
@@ -89,7 +89,7 @@ export function planSettlement(entries: StakeEntry[], outcome: Outcome | "void",
   const winners = outcome === "void" ? [] : entries.filter((e) => e.side === outcome);
   const winningTotal = winners.reduce((s, e) => s + e.amountCents, 0);
 
-  if (winningTotal === 0) {
+  if (winningTotal === 0 || winningTotal === pool) {
     return { payouts: planPayouts(entries, outcome), profitCents: 0, rivalyCents: 0, hostCents: 0 };
   }
 

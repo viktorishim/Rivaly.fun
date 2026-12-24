@@ -32,6 +32,14 @@ describe("planPayouts", () => {
     assert.equal(plan.every((p) => p.isWinner === null), true);
     assert.equal(total(plan), 1200);
   });
+  it("a right call with nobody on the other side is a refund, not a win", () => {
+    for (const entries of [[e("a", "yes", 500)], [e("a", "yes", 500), e("b", "yes", 700)]]) {
+      const back = entries.map((x) => ({ entryId: x.id, cents: x.amountCents, isWinner: null }));
+      assert.deepEqual(planPayouts(entries, "yes"), back);
+      const plan = planSettlement(entries, "yes", { rivalyBps: 300, hostBps: 200 });
+      assert.deepEqual(plan, { payouts: back, profitCents: 0, rivalyCents: 0, hostCents: 0 });
+    }
+  });
   it("a lone winner takes the whole pool", () => {
     const plan = planPayouts([e("a", "yes", 100), e("b", "no", 900)], "yes");
     assert.deepEqual(plan[0], { entryId: "a", cents: 1000, isWinner: true });
