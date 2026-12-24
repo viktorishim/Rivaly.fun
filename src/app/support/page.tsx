@@ -69,9 +69,19 @@ const TOPICS: { id: string; title: string; items: Faq[] }[] = [
         "How do I add funds?",
         <>
           Open Wallet and tap Deposit. You&rsquo;ll see your Rivaly wallet address and a QR code. Send USDC to it on the Elysium network.
-          Anything else, or USDC on another network, won&rsquo;t arrive, so check the network before you send.
+          Anything else, or USDC on another network, won&rsquo;t arrive, so check the network before you send. If the Deposit screen shows
+          other networks too, you can send USDC or USDT from any network it names, to the address it gives you.
         </>,
-        "Open Wallet and tap Deposit. You'll see your Rivaly wallet address and a QR code. Send USDC to it on the Elysium network. Anything else, or USDC on another network, won't arrive, so check the network before you send.",
+        "Open Wallet and tap Deposit. You'll see your Rivaly wallet address and a QR code. Send USDC to it on the Elysium network. Anything else, or USDC on another network, won't arrive, so check the network before you send. If the Deposit screen shows other networks too, you can send USDC or USDT from any network it names, to the address it gives you.",
+      ),
+      faq(
+        "My deposit from another network hasn't arrived.",
+        <>
+          Deposits from other networks, when the Deposit screen offers them, are carried by Relay, a separate company. Open Deposit to see how
+          yours is getting on. If it can&rsquo;t be delivered, Relay sends it back to the wallet it came from, less network costs. If it says
+          it needs help, or you sent it from an exchange, email us the reference shown there.
+        </>,
+        "Deposits from other networks, when the Deposit screen offers them, are carried by Relay, a separate company. Open Deposit to see how yours is getting on. If it can't be delivered, Relay sends it back to the wallet it came from, less network costs. If it says it needs help, or you sent it from an exchange, email us the reference shown there.",
       ),
       faq(
         "How do I withdraw?",

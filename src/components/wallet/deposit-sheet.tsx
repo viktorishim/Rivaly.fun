@@ -5,6 +5,8 @@ import { BottomSheet } from "@/components/bottom-sheet";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { notifyWalletTransactionsChanged } from "@/lib/wallet/use-wallet-transactions";
 import { AddressQr } from "./address-qr";
+import { RelayDepositSheet } from "./relay-deposit-sheet";
+import { useRelayDeposits } from "./use-relay-deposits";
 
 // While this sheet is open the user is actively mid-deposit, so it's worth
 // paying for a read every few seconds — that's what makes "it shows up the
@@ -18,8 +20,11 @@ const POLL_MS = 6000;
 // USDC on mainnet. No
 // exchange-linking or connect-external-wallet picker: pasting this address
 // already covers "fund from a wallet you're already holding."
+//
+// With deposits from other networks on (lib/relay), RelayDepositSheet takes
+// over; it still has this same address, under Elysium.
 export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { balanceAddress: address, usdcBalance, hasLoaded, realMoney, refresh } = useWallet();
+  const { balanceAddress: address, usdcBalance, hasLoaded, realMoney, otherNetworks, refresh } = useWallet();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -38,6 +43,12 @@ export function DepositSheet({ open, onClose }: { open: boolean; onClose: () => 
     lastSeen.current = usdcBalance;
     if (previous !== null && usdcBalance !== previous) notifyWalletTransactionsChanged();
   }, [usdcBalance, hasLoaded]);
+
+  const relay = useRelayDeposits({ open: open && !!address && realMoney === true, offered: otherNetworks, onArrived: refresh });
+  // Also with the switch off, while money that was already sent is on its way.
+  if (address && realMoney && (otherNetworks || relay.current)) {
+    return <RelayDepositSheet open={open} onClose={onClose} elysiumAddress={address} offered={otherNetworks} deposit={relay.current} onDismiss={relay.dismiss} />;
+  }
 
   async function copyAddress() {
     if (!address) return;

@@ -32,6 +32,8 @@ export interface WalletState {
   hasLoaded: boolean;
   /** Real USDC (mainnet) or test USDC (testnet). Null until the server has said which. */
   realMoney: boolean | null;
+  /** Deposits from other networks are on (mainnet only, switched in Admin). */
+  otherNetworks: boolean;
   /** The Elysium wallet object that can actually sign — matched to `address`. */
   signingWallet: UserWallet | null;
   /**
@@ -61,11 +63,11 @@ const WalletContext = createContext<WalletState | null>(null);
 const ELYSIUM_POLL_MS = 6_000;
 
 // Through our server (it holds the chain settings).
-async function readBalance(address: string): Promise<{ usdc: number; realMoney: boolean }> {
+async function readBalance(address: string): Promise<{ usdc: number; realMoney: boolean; otherNetworks: boolean }> {
   const res = await fetch(`/api/wallet/balance?address=${encodeURIComponent(address)}`, { cache: "no-store" });
   if (!res.ok) throw new Error("balance unavailable");
-  const body = (await res.json()) as { usdc: number; network?: string };
-  return { usdc: body.usdc, realMoney: body.network === "mainnet" };
+  const body = (await res.json()) as { usdc: number; network?: string; otherNetworks?: boolean };
+  return { usdc: body.usdc, realMoney: body.network === "mainnet", otherNetworks: body.network === "mainnet" && body.otherNetworks === true };
 }
 
 // One balance read for the whole app. Every wallet surface (top bar chip,
@@ -205,11 +207,12 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   // its owner, so switching accounts on the same page (sign out, sign in as
   // someone else — no reload) can never show the previous account's money,
   // and a slow read for the old wallet landing late is simply ignored.
-  const [read, setRead] = useState<{ owner: string; usdc: number; realMoney: boolean } | null>(null);
+  const [read, setRead] = useState<{ owner: string; usdc: number; realMoney: boolean; otherNetworks: boolean } | null>(null);
   const current = read && read.owner === balanceAddress ? read : null;
   const usdcBalance = current?.usdc ?? 0;
   const hasLoaded = current !== null;
   const realMoney = current?.realMoney ?? null;
+  const otherNetworks = current?.otherNetworks ?? false;
 
   // Signing needs the wallet object, and it must be this account's Elysium
   // wallet — never just whichever wallet Dynamic considers primary.
@@ -346,13 +349,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       usdcBalance,
       hasLoaded,
       realMoney,
+      otherNetworks,
       signingWallet,
       status,
       connectedAddress,
       reconnect,
       refresh,
     }),
-    [chain, balanceAddress, address, usdcBalance, hasLoaded, realMoney, signingWallet, status, connectedAddress, reconnect, refresh],
+    [chain, balanceAddress, address, usdcBalance, hasLoaded, realMoney, otherNetworks, signingWallet, status, connectedAddress, reconnect, refresh],
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;

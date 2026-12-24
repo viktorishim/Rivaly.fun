@@ -23,6 +23,8 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 //      from Cloudinary. Neither table has an update policy for clients.
 //   5. The withdrawal PIN (src/lib/withdraw-pin). No client may read or write
 //      a PIN row, so its rules run only here, for the signed-in user's id.
+//   6. Deposits from other networks (src/app/wallet/relay-actions.ts) save the
+//      address each account was given, for the signed-in user's id.
 //
 // Never import this from anywhere else, and never let it anywhere near a
 // client component — it bypasses every RLS policy in the database.

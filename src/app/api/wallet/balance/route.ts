@@ -2,6 +2,9 @@ import { syncNetwork } from "@/lib/chain/network";
 import { chainConfig } from "@/lib/chain/config";
 import { chainReader } from "@/lib/chain/server";
 import { usdcCents } from "@/lib/chain/stakes";
+import { relayKey } from "@/lib/relay/api";
+import { relayFits, relayFlagOn } from "@/lib/relay/flow";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 // Balance reads for the browser: an Elysium wallet's USDC, read on the
 // server (it holds the chain settings). Deliberately narrow — one question,
@@ -33,6 +36,15 @@ async function read(address: string) {
   return { usdc: cents / 100, sol: 0 };
 }
 
+// Whether the Deposit screen offers other networks. Read at most every 30
+// seconds, and never the reason a balance fails.
+let relay = { on: false, readAt: 0 };
+async function relayOffered(): Promise<boolean> {
+  if (!relayKey() || !relayFits(chainConfig())) return false;
+  if (Date.now() - relay.readAt > 30_000) relay = { on: await relayFlagOn(createAdminClient()).catch(() => false), readAt: Date.now() };
+  return relay.on;
+}
+
 export async function GET(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   if (limited(ip)) return Response.json({ error: "slow down" }, { status: 429 });
@@ -50,9 +62,9 @@ export async function GET(request: Request) {
     inFlight.set(key, pending);
   }
   try {
-    const balances = await pending;
+    const [balances, otherNetworks] = await Promise.all([pending, network === "mainnet" ? relayOffered() : false]);
     // Balances move with every stake and payout — never cached.
-    return Response.json({ ...balances, network }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ ...balances, network, otherNetworks }, { headers: { "cache-control": "no-store" } });
   } catch {
     return Response.json({ error: "balance unavailable" }, { status: 502 });
   }

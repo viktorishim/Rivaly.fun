@@ -140,6 +140,15 @@ export default function TermsPage() {
             <>
               Rivaly charges nothing to deposit or withdraw, and we pay the network fee when you stake or withdraw.
             </>,
+            <>
+              When the Deposit screen offers other networks, that money is moved by Relay (relay.link), a separate company, and not by Rivaly.
+              Relay takes a fee, shown before you send. What arrives can differ slightly from the estimate. If Relay can&rsquo;t deliver, it
+              sends the money back to the wallet it came from, less network costs. It can&rsquo;t always do that for money sent from an
+              exchange, or for amounts too small to cover those costs.
+            </>,
+            <>
+              Send only the tokens the Deposit screen names, and only from the networks it names. Anything else can be lost.
+            </>,
             <>Rivaly is not a bank. Balances are not deposits and are not covered by any deposit-protection scheme.</>,
           ]}
         />
@@ -319,6 +328,12 @@ export default function TermsPage() {
           them carefully, but we don&rsquo;t control them. If one of them is unavailable or makes an error, rooms may be delayed, settled on
           corrected data, or refunded as these terms describe.
         </p>
+        <p>
+          Using Rivaly can involve products run by other companies, such as Relay. They are provided by those companies, not by us, and to
+          the extent the law allows we aren&rsquo;t responsible for them. You may not use them, or Rivaly, for anything unlawful, fraudulent,
+          abusive or manipulative, or if you are subject to sanctions or in a place under comprehensive sanctions. The disclaimers and limits
+          on liability in these terms also protect those companies and their providers, who may rely on them.
+        </p>
       </DocSection>
 
       <DocSection id="disclaimers" n={n("disclaimers")} title="Disclaimers">
@@ -365,7 +380,8 @@ export default function TermsPage() {
           after a change means you accept it.
         </p>
         <p className="text-caption text-tertiary">
-          {effective}: updated for real money: beta limits and the end of test balances.
+          {effective}: updated for real money: beta limits, the end of test balances, and how deposits from other networks work when they
+          are offered.
         </p>
       </DocSection>
 
