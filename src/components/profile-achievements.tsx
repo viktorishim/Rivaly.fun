@@ -6,9 +6,9 @@ import { useHasSeenAchievementsIntro, markAchievementsIntroSeen } from "@/lib/us
 import { useDailyStreak } from "@/lib/use-daily-streak";
 import { AchievementsIntroSheet } from "./achievements-intro-sheet";
 import { BottomSheet } from "./bottom-sheet";
+import { Chevron } from "./profile/record-card";
+import { ListRow } from "./ui";
 import type { Profile } from "@/lib/types";
-
-const PREVIEW_COUNT = 6;
 
 function ProgressBar({ current, target }: { current: number; target: number }) {
   const pct = Math.min(100, Math.round((current / target) * 100));
@@ -22,7 +22,7 @@ function ProgressBar({ current, target }: { current: number; target: number }) {
   );
 }
 
-// The header trigger stays a small preview row + count — every badge is an
+// The trigger is one row with a count — every badge is an
 // honest predicate over real Profile/Entry data (src/lib/achievements.ts).
 // Tapping it shows the first-time intro once (gated per-viewer, not
 // per-profile — it's explaining the concept, not this person's stats),
@@ -33,35 +33,20 @@ export function ProfileAchievements({ profile, isSelf, stats }: { profile: Profi
   const hasSeenIntro = useHasSeenAchievementsIntro();
   const streak = useDailyStreak();
 
-  const preview = achievements.slice(0, PREVIEW_COUNT).map((a) => ({ achievement: a, unlocked: a.isUnlocked(profile, stats) }));
   const unlockedCount = achievements.filter((a) => a.isUnlocked(profile, stats)).length;
   const categories = achievementsByCategory(profile, stats);
 
   return (
     <>
-      <button
+      <ListRow
         onClick={() => setFullOpen(true)}
-        className="hover-link flex items-center gap-2 text-body text-secondary transition-colors"
-      >
-        <div className="flex -space-x-1.5">
-          {preview.map(({ achievement, unlocked }) => (
-            <span
-              key={achievement.id}
-              className="flex h-6 w-6 items-center justify-center rounded-full border text-caption"
-              style={{
-                borderColor: unlocked ? "var(--yes)" : "var(--line)",
-                background: unlocked ? "var(--yes-tint)" : "var(--surface-elevated)",
-                opacity: unlocked ? 1 : 0.4,
-              }}
-            >
-              {achievement.icon}
-            </span>
-          ))}
-        </div>
-        <span>
-          {unlockedCount} achievement{unlockedCount === 1 ? "" : "s"}
-        </span>
-      </button>
+        title="Achievements"
+        trailing={
+          <span className="flex items-center gap-2 text-body tabular-nums">
+            {unlockedCount > 0 && unlockedCount} <Chevron size={16} />
+          </span>
+        }
+      />
 
       <AchievementsIntroSheet
         open={!hasSeenIntro && fullOpen}
