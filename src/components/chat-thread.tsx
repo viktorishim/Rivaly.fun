@@ -10,6 +10,7 @@ import { KLIPY_MEDIA } from "@/lib/klipy";
 import { decodeMoment, type EventTone } from "@/lib/match-event-label";
 import { formatMoneyCompact } from "@/lib/mock-data";
 import type { EntrySide } from "@/lib/types";
+import { LocalTime, useAwake } from "./local-time";
 import { RivalCharacter } from "./rival-character";
 import { haptic } from "@/lib/haptics";
 
@@ -52,29 +53,30 @@ type Row =
   | { kind: "system"; id: string; message: DisplayChatMessage }
   | { kind: "message"; id: string; message: DisplayChatMessage; head: boolean };
 
-function dayLabel(d: Date, now: Date): string {
-  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+/** `zone`: UTC until the page is awake in the reader's own time zone (local-time.tsx). */
+const dayKey = (d: Date, zone?: string) => d.toLocaleDateString("en-GB", { timeZone: zone });
+
+function dayLabel(d: Date, now: Date, zone?: string): string {
+  const same = (a: Date, b: Date) => dayKey(a, zone) === dayKey(b, zone);
   if (same(d, now)) return "Today";
   const y = new Date(now);
   y.setDate(now.getDate() - 1);
   if (same(d, y)) return "Yesterday";
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+  return d.toLocaleDateString("en-GB", { timeZone: zone, day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 }
 
 /** One line for quotes and the action sheet: the text, or what it carries. */
 const summary = (m: DisplayChatMessage) => m.body || (m.attachment?.type === "gif" ? "GIF" : m.attachment ? "📷 Photo" : "");
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-
-function buildRows(items: DisplayChatMessage[], now: Date): Row[] {
+function buildRows(items: DisplayChatMessage[], now: Date, zone?: string): Row[] {
   const rows: Row[] = [];
   let lastDay = "";
   let prev: DisplayChatMessage | null = null;
   for (const m of items) {
     const d = new Date(m.createdAt);
-    if (d.toDateString() !== lastDay) {
-      lastDay = d.toDateString();
-      rows.push({ kind: "day", id: `day-${lastDay}`, label: dayLabel(d, now) });
+    if (dayKey(d, zone) !== lastDay) {
+      lastDay = dayKey(d, zone);
+      rows.push({ kind: "day", id: `day-${lastDay}`, label: dayLabel(d, now, zone) });
       prev = null;
     }
     if (m.kind === "system") {
@@ -142,7 +144,8 @@ export function ChatThread({
     const t = setTimeout(() => setNow(new Date()), 0);
     return () => clearTimeout(t);
   }, []);
-  const rows = buildRows(items, now ?? new Date(items[items.length - 1]?.createdAt ?? 0));
+  const awake = useAwake();
+  const rows = buildRows(items, now ?? new Date(items[items.length - 1]?.createdAt ?? 0), awake ? undefined : "UTC");
   const byId = new Map(items.map((m) => [m.id, m]));
 
   // Open at the newest message.
@@ -425,7 +428,7 @@ function SystemLine({ message }: { message: DisplayChatMessage }) {
       <span className={`min-w-0 flex-1 text-label ${big ? "font-bold" : "font-medium"}`} style={{ color: big ? tone.color : "var(--foreground)" }}>
         {label}
       </span>
-      <span className="shrink-0 text-caption tabular-nums text-tertiary">{time(message.createdAt)}</span>
+      <span className="shrink-0 text-caption tabular-nums text-tertiary"><LocalTime iso={message.createdAt} /></span>
     </div>
   );
 }
@@ -641,7 +644,7 @@ function MessageRow({
                 ) : (
                   <span className="rounded-tag px-1 py-px text-micro font-bold leading-tight text-tertiary edge-strong">WATCHING</span>
                 )}
-                <span className="text-caption tabular-nums text-tertiary">{time(message.createdAt)}</span>
+                <span className="text-caption tabular-nums text-tertiary"><LocalTime iso={message.createdAt} /></span>
               </p>
               <div className="mt-0.5">{body}</div>
             </div>
@@ -649,7 +652,7 @@ function MessageRow({
         </>
       ) : (
         <div className="flex gap-3">
-          <span className="w-10 shrink-0 pt-1 text-right text-micro tabular-nums text-transparent group-hover:text-tertiary">{time(message.createdAt)}</span>
+          <span className="w-10 shrink-0 pt-1 text-right text-micro tabular-nums text-transparent group-hover:text-tertiary"><LocalTime iso={message.createdAt} /></span>
           <div className="min-w-0 flex-1">{body}</div>
         </div>
       )}
@@ -663,9 +666,10 @@ function MessageRow({
 // ring while it's on its way, and full screen on tap.
 const PHOTO_BOX = { w: 260, h: 320 };
 
-export function Photo({ attachment: a }: { attachment: ChatAttachment }) {
+/** `first`: the main picture of the page, loaded straight away instead of when it scrolls near. */
+export function Photo({ attachment: a, first = false }: { attachment: ChatAttachment; first?: boolean }) {
   if (a.type === "gif") return <Gif attachment={a} />;
-  return <Still attachment={a} />;
+  return <Still attachment={a} first={first} />;
 }
 
 // Only inline previews render — never a link that calls out to another server.
@@ -700,7 +704,7 @@ function Gif({ attachment: a }: { attachment: ChatAttachment }) {
   );
 }
 
-function Still({ attachment: a }: { attachment: ChatAttachment }) {
+function Still({ attachment: a, first }: { attachment: ChatAttachment; first: boolean }) {
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const { w, h } = boxFor(a);
@@ -723,13 +727,18 @@ function Still({ attachment: a }: { attachment: ChatAttachment }) {
         {src && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
+            // Already loaded before the app woke up: no load event is coming.
+            ref={(el) => {
+              if (el?.complete && el.naturalWidth > 0) setLoaded(true);
+            }}
             src={src}
             alt="Photo"
-            loading="lazy"
+            loading={first ? "eager" : "lazy"}
+            fetchPriority={first ? "high" : "auto"}
             decoding="async"
             onLoad={() => setLoaded(true)}
             className="absolute inset-0 h-full w-full object-cover transition-opacity duration-300"
-            style={{ opacity: loaded ? 1 : 0 }}
+            style={{ opacity: loaded || first ? 1 : 0 }}
           />
         )}
         {a.expired && (

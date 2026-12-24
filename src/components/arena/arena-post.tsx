@@ -9,6 +9,9 @@ import { openAuthModal } from "@/lib/auth-modal-store";
 import { deletePost, fetchPost, fetchThread, setReaction } from "@/lib/arena/data";
 import { ARENA_POST_FAILED, ARENA_POSTED, openArenaComposer, type FailedDetail, type PostedDetail } from "@/lib/arena/composer-store";
 import { toggleReaction, type ArenaEmoji, type ArenaItem, type PostItem, type ReceiptItem } from "@/lib/arena/model";
+import { patchCachedPost } from "@/lib/arena/feed-cache";
+import { useRetry } from "@/lib/use-retry";
+import { LoadFailed } from "@/components/empty-rooms";
 import { PostCard, type CardActions } from "./arena-cards";
 import { reportContent, type ReportReason } from "@/lib/report";
 
@@ -16,22 +19,43 @@ const handle = (p: PostItem) => (p.author.username ? `@${p.author.username}` : p
 
 // A post's own page, X-style: the post big at the top with its time and
 // views, a "Post your reply" bar, then every reply as a full post.
-export function ArenaPost({ postId, preload }: { postId: string; /** Skip the fetch (tests). */ preload?: { post: PostItem; replies: PostItem[] } }) {
+export function ArenaPost({
+  postId,
+  initial = null,
+  waiting = false,
+}: {
+  postId: string;
+  /** What the server already read (or the feed already had). `replies: null` = still to come. */
+  initial?: { post: PostItem | null; replies: PostItem[] | null } | null;
+  /** Standing in while the page itself is on its way: nothing is fetched twice. */
+  waiting?: boolean;
+}) {
   const me = useCurrentUser();
   const router = useRouter();
-  const [post, setPost] = useState<PostItem | null | undefined>(preload?.post);
-  const [replies, setReplies] = useState<PostItem[] | null>(preload?.replies ?? null);
+  const [post, setPost] = useState<PostItem | null | undefined>(initial ? initial.post : undefined);
+  const [replies, setReplies] = useState<PostItem[] | null>(initial?.replies ?? null);
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry(failed);
+  const needPost = !waiting && initial === null;
+  const needReplies = !waiting && !initial?.replies;
+  const viewerId = me?.id ?? null;
 
   useEffect(() => {
-    if (preload) return;
+    if (!needPost && !needReplies) return;
     let live = true;
-    const ok = /^[0-9a-f-]{36}$/i.test(postId);
-    void (ok ? fetchPost(postId, me?.id ?? null) : Promise.resolve(null)).then((p) => live && setPost(p));
-    void (ok ? fetchThread(postId, me?.id ?? null) : Promise.resolve([])).then((r) => live && setReplies(r));
+    void Promise.all([needPost ? fetchPost(postId, viewerId) : undefined, needReplies ? fetchThread(postId, viewerId) : undefined]).then(
+      ([p, r]) => {
+        if (!live) return;
+        if (p !== undefined) setPost(p);
+        if (r) setReplies(r);
+        setFailed(false);
+      },
+      () => live && setFailed(true),
+    );
     return () => {
       live = false;
     };
-  }, [postId, me?.id, preload]);
+  }, [postId, viewerId, needPost, needReplies, attempt]);
 
   // Replies you post show at once (and come off again if refused).
   useEffect(() => {
@@ -74,17 +98,20 @@ export function ArenaPost({ postId, preload }: { postId: string; /** Skip the fe
         const on = !item.mine.includes(emoji);
         const flipPost = (p: PostItem | null | undefined) => (p && p.id === item.id ? toggleReaction(p, emoji) : p);
         const flipReplies = (list: PostItem[] | null) => list?.map((r) => (r.id === item.id ? toggleReaction(r, emoji) : r)) ?? null;
-        setPost(flipPost);
-        setReplies(flipReplies);
-        void setReaction({ kind: "post", id: item.id }, emoji, on).then((ok) => {
-          if (ok) return;
+        const flip = () => {
           setPost(flipPost);
           setReplies(flipReplies);
+          patchCachedPost(item.id, (i) => toggleReaction(i, emoji)); // the feed behind shows it too
+        };
+        flip();
+        void setReaction({ kind: "post", id: item.id }, emoji, on).then((ok) => {
+          if (!ok) flip();
         });
       },
       onSignIn: () => openAuthModal({ next: `/arena/p/${postId}` }),
       onReport: (item: PostItem, reason: ReportReason) => {
         void reportContent("post", item.id, reason);
+        patchCachedPost(item.id, () => null);
         if (item.id === post?.id) {
           router.push("/arena");
           return;
@@ -93,7 +120,10 @@ export function ArenaPost({ postId, preload }: { postId: string; /** Skip the fe
       },
       onDelete: async (item: PostItem) => {
         if (item.id === post?.id) {
-          if (await deletePost(item.id)) router.push("/arena");
+          if (await deletePost(item.id)) {
+            patchCachedPost(item.id, () => null);
+            router.push("/arena");
+          }
           return;
         }
         setReplies((list) => list?.filter((r) => r.id !== item.id) ?? null);
@@ -117,7 +147,7 @@ export function ArenaPost({ postId, preload }: { postId: string; /** Skip the fe
       {/* No box around the thread: the post sits on the page, one hairline
           before the replies, and the replies divided only from each other. */}
       <div className="-mx-4 mt-2 md:mx-0">
-        {post === undefined && <div className="h-40 skeleton" />}
+        {post === undefined && (failed ? <LoadFailed what="post" onRetry={retry} /> : <div className="h-40 skeleton" />)}
         {post === null && <p className="px-4 py-14 text-center text-body text-secondary">This post isn&apos;t here any more.</p>}
         {post && (
           <>
@@ -140,7 +170,7 @@ export function ArenaPost({ postId, preload }: { postId: string; /** Skip the fe
               </button>
             </div>
             <div className="divide-y divide-divider border-t border-divider">
-              {replies === null && <div className="h-20 skeleton" />}
+              {replies === null && (failed ? <LoadFailed what="replies" onRetry={retry} /> : <div className="h-20 skeleton" />)}
               {replies?.map((r) => (
                 <div key={r.id} className="chat-row-enter">
                   <PostCard item={r} actions={actions} variant="reply" replyingTo={handle(post)} />

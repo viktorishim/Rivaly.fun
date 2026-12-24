@@ -1,13 +1,9 @@
-import { PostShape } from "@/components/loading-shapes";
+import { ArenaPostWaiting } from "@/components/arena/arena-post-waiting";
 
-// One Arena post and its replies.
-export default function PostLoading() {
+export default function ArenaPostLoading() {
   return (
     <main className="mx-auto min-w-0 max-w-2xl px-4 py-6 md:px-6 md:py-12">
-      <div className="flex flex-col gap-3">
-        <PostShape />
-        <PostShape />
-      </div>
+      <ArenaPostWaiting />
     </main>
   );
 }

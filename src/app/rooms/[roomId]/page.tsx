@@ -116,10 +116,17 @@ export default async function RoomPage({
     );
   }
 
-  const creator = await getProfileById(room.creatorId);
-  const myEntry = await getMyEntryForRoom(room.id);
-  const viewer = await getCurrentProfile();
-  const testRoom = await isTestRoom(room.id);
+  // Everything about the room at once, instead of one read after another.
+  const rest = Promise.all([
+    getRoomMessages(room.id),
+    getMatchEventRows(match.id),
+    getRoomRivals(room.id, 200),
+    getRoomMessageLog(room.id),
+    getRoomReactions(room.id),
+    stakeCapCents(),
+  ]);
+  rest.catch(() => undefined); // awaited below; until then a failure isn't "unhandled"
+  const [creator, myEntry, viewer, testRoom] = await Promise.all([getProfileById(room.creatorId), getMyEntryForRoom(room.id), getCurrentProfile(), isTestRoom(room.id)]);
   // Chat is for the people with money on it: the host and anyone who took a
   // side. Spectators (when the room allows them) read along; otherwise the
   // chat is blurred shut until they stake. The database enforces the same rule.
@@ -136,14 +143,7 @@ export default async function RoomPage({
   if (unfinished && (match.status !== "scheduled" || outcome)) {
     after(() => settleRoom(room.id).then(() => undefined, () => undefined));
   }
-  const [messages, eventRows, rivals, messageLog, reactions, capCents] = await Promise.all([
-    getRoomMessages(room.id),
-    getMatchEventRows(match.id),
-    getRoomRivals(room.id, 200),
-    getRoomMessageLog(room.id),
-    getRoomReactions(room.id),
-    stakeCapCents(),
-  ]);
+  const [messages, eventRows, rivals, messageLog, reactions, capCents] = await rest;
   // Player names from the line-ups, so moments can say who scored.
   const names = playerNames(eventRows);
   const teams = { home: teamIdentity(match.homeTeam).code, away: teamIdentity(match.awayTeam).code };

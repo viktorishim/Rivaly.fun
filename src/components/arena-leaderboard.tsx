@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { formatSignedMoney } from "@/lib/mock-data";
 import { fetchLeaderboard, type LeaderMetric, type LeaderPeriod, type LeaderRow } from "@/lib/arena/data";
+import { useRetry } from "@/lib/use-retry";
+import { LoadFailed } from "./empty-rooms";
 import { useCurrentUser } from "./current-user-provider";
 import { RivalCharacter } from "./rival-character";
 
@@ -34,6 +36,14 @@ function show(metric: LeaderMetric, v: number): string {
   }
 }
 
+interface Board {
+  key: string;
+  metric: LeaderMetric;
+  rows: LeaderRow[];
+}
+/** Every board opened since the app loaded, per person. */
+const boards = new Map<string, Board>();
+
 // One row of what's ranked, and a small period picker beside it. Every
 // number comes from settled public rooms (arena_leaderboard() in the
 // database). People you follow are marked in the list rather than filtered
@@ -43,22 +53,32 @@ export function ArenaLeaderboard({ load = fetchLeaderboard }: { /** Swappable fo
   const me = useCurrentUser();
   const [metric, setMetric] = useState<LeaderMetric>("profit");
   const [period, setPeriod] = useState<LeaderPeriod>("all");
-  const [rows, setRows] = useState<LeaderRow[] | null>(null);
+  const boardKey = `${me?.id ?? ""}|${metric}|${metric === "streak" ? "all" : period}`;
+  const [loaded, setLoaded] = useState<Board | null>(() => boards.get(boardKey) ?? null);
+  // A board we already have is there in the same tap; otherwise the last one
+  // stays, dimmed and still in its own units, until the new one arrives.
+  if (loaded?.key !== boardKey && boards.has(boardKey)) setLoaded(boards.get(boardKey)!);
+  const waiting = loaded !== null && loaded.key !== boardKey;
+  const rows = loaded?.rows ?? null;
+  const shownMetric = loaded?.metric ?? metric;
   const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry(failed);
 
   useEffect(() => {
     let live = true;
     void load(metric, period)
       .then((r) => {
+        const board: Board = { key: boardKey, metric, rows: r };
+        boards.set(boardKey, board);
         if (!live) return;
-        setRows(r);
+        setLoaded(board);
         setFailed(false);
       })
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [metric, period, me?.id, load]);
+  }, [metric, period, boardKey, load, attempt]);
 
   const board = rows?.filter((r) => r.rank <= 50) ?? [];
   const podium = board.slice(0, 3);
@@ -83,9 +103,9 @@ export function ArenaLeaderboard({ load = fetchLeaderboard }: { /** Swappable fo
         {metric !== "streak" && <PeriodPicker value={period} onChange={setPeriod} />}
       </div>
 
-      {failed && <p className="py-14 text-center text-body text-secondary">Couldn&apos;t load the leaderboard — try again in a moment.</p>}
+      {failed && (rows === null || waiting) && <LoadFailed what="leaderboard" onRetry={retry} />}
       {!failed && rows === null && <div className="mt-8 h-48 skeleton rounded-card bg-foreground/5" />}
-      {!failed && rows !== null && board.length === 0 && (
+      {!waiting && rows !== null && board.length === 0 && (
         <div className="mt-6 rounded-card px-6 py-12 text-center edge">
           <p className="font-display text-lg font-bold text-foreground">
             {metric === "streak" ? "No streaks yet" : period === "all" ? "The board is empty — for now" : `Nothing settled ${periodLabel.toLowerCase()} yet`}
@@ -103,16 +123,16 @@ export function ArenaLeaderboard({ load = fetchLeaderboard }: { /** Swappable fo
         </div>
       )}
 
-      {podium.length > 0 && (
-        <div className="mt-8 flex items-end gap-3 px-2">
-          {[1, 0, 2].map((i) => podium[i] && <PodiumSpot key={podium[i].userId} rank={(i + 1) as 1 | 2 | 3} row={podium[i]} value={show(metric, podium[i].value)} />)}
+      {podium.length > 0 && !(failed && waiting) && (
+        <div className={`mt-8 flex items-end gap-3 px-2 transition-opacity duration-150 ease-out ${waiting ? "opacity-40" : ""}`} aria-busy={waiting}>
+          {[1, 0, 2].map((i) => podium[i] && <PodiumSpot key={podium[i].userId} rank={(i + 1) as 1 | 2 | 3} row={podium[i]} value={show(shownMetric, podium[i].value)} />)}
         </div>
       )}
 
-      {rest.length > 0 && (
-        <div className="mt-6 flex flex-col divide-y divide-line rounded-card bg-surface edge">
+      {rest.length > 0 && !(failed && waiting) && (
+        <div className={`mt-6 flex flex-col divide-y divide-line rounded-card bg-surface edge transition-opacity duration-150 ease-out ${waiting ? "opacity-40" : ""}`}>
           {rest.map((r) => (
-            <BoardRow key={r.userId} row={r} value={show(metric, r.value)} />
+            <BoardRow key={r.userId} row={r} value={show(shownMetric, r.value)} />
           ))}
         </div>
       )}
@@ -126,7 +146,7 @@ export function ArenaLeaderboard({ load = fetchLeaderboard }: { /** Swappable fo
                 <span className="w-9 shrink-0 tabular-nums text-body font-bold text-foreground">#{mine.rank}</span>
                 <RivalCharacter name={me.displayName} imageUrl={me.avatarUrl} size={28} />
                 <p className="min-w-0 flex-1 truncate text-body font-semibold text-foreground">You</p>
-                <span className="shrink-0 tabular-nums text-body font-bold text-foreground">{show(metric, mine.value)}</span>
+                <span className="shrink-0 tabular-nums text-body font-bold text-foreground">{show(shownMetric, mine.value)}</span>
               </>
             ) : (
               <>

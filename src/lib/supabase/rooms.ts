@@ -17,7 +17,8 @@ export const getRoomById = cache(async function getRoomById(id: string): Promise
   if (!ROOM_UUID_RE.test(id)) return undefined;
 
   const supabase = await createClient();
-  const { data } = await supabase.from("rooms").select(ROOM_COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await supabase.from("rooms").select(ROOM_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message); // "couldn't read it" isn't "not found"
   if (!data) return undefined;
   return mapRoomRow(data as RoomRow);
 });

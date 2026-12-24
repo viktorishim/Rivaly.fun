@@ -2,6 +2,7 @@ import { ArenaScreen, type ArenaTab } from "@/components/arena-screen";
 import { ArenaSignedOut } from "@/components/arena/arena-signed-out";
 import { pageMeta } from "@/lib/seo";
 import { getCurrentProfile } from "@/lib/supabase/current-user";
+import { getFeedSeed } from "@/lib/arena/feed-seed";
 
 // Not for search results: signed out, the page is only the way in.
 export const metadata = pageMeta({
@@ -19,12 +20,13 @@ export const metadata = pageMeta({
 export default async function ArenaPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
   const initialTab: ArenaTab = tab === "leaderboard" || tab === "leagues" ? tab : "feed";
-  if (!(await getCurrentProfile())) {
+  const me = await getCurrentProfile();
+  if (!me) {
     return (
       <main className="mx-auto min-w-0 max-w-5xl px-4 pb-6 pt-3 md:px-6 md:py-12">
         <ArenaSignedOut tab={initialTab} />
       </main>
     );
   }
-  return <ArenaScreen initialTab={initialTab} />;
+  return <ArenaScreen initialTab={initialTab} seed={initialTab === "feed" ? await getFeedSeed(me.id) : null} />;
 }

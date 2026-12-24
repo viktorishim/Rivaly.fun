@@ -280,7 +280,7 @@ function StartsIn({ kickoffAt }: { kickoffAt: string }) {
   const since = (now - +new Date(kickoffAt)) / 60_000;
   if (since > PENDING_MIN) return <span className="text-white/75">Result pending</span>;
   if (since > GRACE_MIN) return <span className="text-white/75">Awaiting feed</span>;
-  return <span className="text-card-yellow">{kickoffLabel(kickoffAt, now).replace("Kicks off in", "Starts in").replace("Kicking off", "Starting now")}</span>;
+  return <span suppressHydrationWarning className="text-card-yellow">{kickoffLabel(kickoffAt, now).replace("Kicks off in", "Starts in").replace("Kicking off", "Starting now")}</span>;
 }
 
 function Team({ name, code }: { name: string; code: string }) {

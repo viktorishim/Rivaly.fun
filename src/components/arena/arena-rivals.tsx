@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/current-user-provider";
 import { useOnlineRivals } from "@/lib/online-presence";
 import { RivalCharacter } from "@/components/rival-character";
+import { useAwake } from "@/components/local-time";
 import { FollowButton } from "@/components/follow-button";
 
 // Rivals, at the top of the Arena feed: who's in the app right now (green
@@ -53,20 +54,25 @@ function shownThisSession(): boolean {
 /** Five at a time, in the rail and the phone row alike. */
 const VISIBLE = 5;
 
+/** The last suggestions, so coming back shows them at once. */
+let last: { viewerId: string; list: Suggested[] } | null = null;
+
 export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = {}) {
   const me = useCurrentUser();
   const online = useOnlineRivals();
-  const [suggested, setSuggested] = useState<Suggested[] | null>(null);
-  // Read once when the row mounts (it renders nothing until suggestions
-  // load, so the server and first client render agree either way).
+  const [suggested, setSuggested] = useState<Suggested[] | null>(() => (last && last.viewerId === me?.id ? last.list : null));
+  const awake = useAwake();
+  // Read once when the row mounts.
   const [alreadyShown] = useState(() => variant === "row" && typeof window !== "undefined" && shownThisSession());
 
   useEffect(() => {
     let cancelled = false;
     void createClient()
       .rpc("suggested_rivals", { p_limit: 12 })
-      .then(({ data }) => {
-        if (!cancelled) setSuggested((data as Suggested[] | null) ?? []);
+      .then(({ data, error }) => {
+        const list = (data as Suggested[] | null) ?? [];
+        if (!error && me?.id) last = { viewerId: me.id, list };
+        if (!cancelled) setSuggested((cur) => (error ? (cur ?? []) : list));
       });
     return () => {
       cancelled = true;
@@ -104,7 +110,10 @@ export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = 
     }
   }, [variant, alreadyShown, hasPeople]);
 
-  if (people.length === 0 || alreadyShown) return null;
+  if (awake && alreadyShown) return null;
+  // The row's own height while the names come, so the posts under it don't jump.
+  if (variant === "row" && (!awake || (suggested === null && people.length === 0))) return <div className="mt-4 h-[200px]" aria-hidden />;
+  if (people.length === 0) return null;
   const onlineCount = people.filter((p) => p.online).length;
 
   const action = (p: Person) =>

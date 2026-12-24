@@ -1,14 +1,11 @@
 import Link from "next/link";
 import type { Match } from "@/lib/types";
+import { LocalTime } from "./local-time";
 import { LiveBadge } from "./live-badge";
 import { BookmarkButton } from "./bookmark-button";
 import { PlusIcon } from "./icons";
 import { LeagueMark } from "./league-mark";
 import { buttonClasses } from "./ui/button";
-
-function formatKickoff(iso: string): string {
-  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-}
 
 export function MatchChip({ match }: { match: Match }) {
   return (
@@ -24,7 +21,7 @@ export function MatchChip({ match }: { match: Match }) {
           {match.status === "live" ? (
             <LiveBadge />
           ) : (
-            <span className="text-caption tabular-nums text-secondary">{match.status === "finished" ? "FT" : formatKickoff(match.kickoffAt)}</span>
+            <span className="text-caption tabular-nums text-secondary">{match.status === "finished" ? "FT" : <LocalTime iso={match.kickoffAt} />}</span>
           )}
           <span className="relative z-[1]">
             <BookmarkButton type="match" id={match.id} label="match" />

@@ -9,6 +9,7 @@ import { buildLineups } from "@/lib/match-lineups";
 import { useMatchFeed } from "@/lib/use-match-feed";
 import type { EventRow } from "@/lib/match-timeline";
 import type { Match } from "@/lib/types";
+import { LocalTime } from "../local-time";
 import { TeamCrest } from "../team-crest";
 import { RivalCharacter } from "../rival-character";
 import { LineupPanel, kitsFrom } from "./room-lineup";
@@ -325,7 +326,7 @@ function MiniScoreboard({ match, minute }: { match: Match; minute: string | null
           ) : finished ? (
             "FT"
           ) : (
-            new Date(match.kickoffAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+            <LocalTime iso={match.kickoffAt} />
           )}
         </span>
       </span>
@@ -442,7 +443,7 @@ function ActivityPanel({ items }: { items: ActivityItem[] }) {
           <p className="min-w-0 flex-1 text-body text-foreground">
             <ActivityText item={it} />
           </p>
-          <span className="shrink-0 text-caption tabular-nums text-tertiary">{ago(now, it.at)}</span>
+          <span suppressHydrationWarning className="shrink-0 text-caption tabular-nums text-tertiary">{ago(now, it.at)}</span>
         </li>
       ))}
     </ul>

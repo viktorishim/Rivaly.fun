@@ -2,13 +2,14 @@
 
 import { withRef } from "@/lib/referral";
 import Link from "next/link";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useViewOnScreen } from "@/lib/arena/use-view";
 import { formatMoney } from "@/lib/mock-data";
 import { TeamCrest } from "@/components/team-crest";
 import { RivalCharacter } from "@/components/rival-character";
 import { Photo } from "@/components/chat-thread";
+import { LocalTime } from "@/components/local-time";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { ReportReasons } from "@/components/report-reasons";
 import type { ReportReason } from "@/lib/report";
@@ -61,7 +62,8 @@ export interface CardActions {
 const SIDE_COLOR: Record<Side, string> = { yes: "var(--yes-ink)", no: "var(--no-ink)" };
 const TONE: Record<MomentTone, string> = { goal: "var(--rival-green)", card: "var(--no)", var: "var(--warning)", whistle: "var(--foreground)" };
 
-export function ArenaCard({ item, actions }: { item: ArenaItem; actions: CardActions }) {
+// Redrawn only when its own item changes, so a reaction or a new page doesn't redraw a long feed.
+export const ArenaCard = memo(function ArenaCard({ item, actions }: { item: ArenaItem; actions: CardActions }) {
   switch (item.kind) {
     case "moment":
       return <MomentCard item={item} actions={actions} />;
@@ -76,7 +78,7 @@ export function ArenaCard({ item, actions }: { item: ArenaItem; actions: CardAct
     case "hot":
       return <HotCard item={item} />;
   }
-}
+});
 
 // ── Pieces ────────────────────────────────────────────────────────────
 
@@ -94,7 +96,7 @@ function Who({ author, at, extra }: { author: ArenaAuthor; at: string; extra?: R
         name
       )}
       {author.username && <span className="hidden truncate text-secondary sm:inline">@{author.username}</span>}
-      <span className="shrink-0 text-secondary">· {ago(at)}</span>
+      <span suppressHydrationWarning className="shrink-0 text-secondary">· {ago(at)}</span>
       {extra}
     </div>
   );
@@ -262,18 +264,23 @@ function Row({
   face,
   children,
   onOpen,
+  openHref,
   rowRef,
   context,
 }: {
   face: React.ReactNode;
   children: React.ReactNode;
   onOpen?: () => void;
+  /** Where onOpen goes: fetched as the finger lands, so it's on its way before the tap ends. */
+  openHref?: string;
   rowRef?: (el: HTMLElement | null) => void;
   context?: React.ReactNode;
 }) {
+  const router = useRouter();
   return (
     <article
       ref={rowRef}
+      onPointerDown={openHref ? () => router.prefetch(openHref) : undefined}
       onClick={
         onOpen
           ? (e) => {
@@ -501,7 +508,6 @@ export function PostCard({
   if (detail) {
     // The post on its own page, X-style: the author on top, then the post at
     // full width and a size up, the exact time, and the actions between rules.
-    const at = new Date(item.at);
     return (
       <article ref={viewRef} className="px-4 pt-4">
         <div className="flex items-center gap-3">
@@ -521,7 +527,7 @@ export function PostCard({
         {item.body && <p className="mt-4 whitespace-pre-wrap break-words text-title-3 font-normal leading-snug text-foreground">{item.body}</p>}
         {item.attachment && (
           <div className="mt-3">
-            <Photo attachment={item.attachment} />
+            <Photo attachment={item.attachment} first />
           </div>
         )}
         {item.room && <CallSlip room={item.room} side={item.side} authorId={item.author.id} viewerId={actions.viewerId} />}
@@ -531,9 +537,7 @@ export function PostCard({
           </div>
         )}
         <p className="mt-4 text-label text-secondary">
-          <time dateTime={item.at}>
-            {at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })} · {at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-          </time>
+          <LocalTime iso={item.at} date />
           {item.views > 0 && (
             <>
               {" · "}
@@ -548,7 +552,7 @@ export function PostCard({
     );
   }
   return (
-    <Row face={<Face author={item.author} />} onOpen={variant === "feed" ? () => router.push(`/arena/p/${item.id}`) : undefined} rowRef={viewRef}>
+    <Row face={<Face author={item.author} />} onOpen={variant === "feed" ? () => router.push(`/arena/p/${item.id}`) : undefined} openHref={variant === "feed" ? `/arena/p/${item.id}` : undefined} rowRef={viewRef}>
       <Who
         author={item.author}
         at={item.at}
@@ -584,10 +588,11 @@ function ReceiptCard({ item, actions }: { item: ReceiptItem; actions: CardAction
     <Row
       face={<Face author={item.author} />}
       onOpen={() => router.push(`/arena/p/${item.id}`)}
+      openHref={`/arena/p/${item.id}`}
       rowRef={viewRef}
       context={
         <Context glyph={item.won ? "check" : "miss"} color={item.won ? "var(--rival-green)" : undefined}>
-          <span className={item.won ? "font-semibold text-money-ink" : "font-semibold"}>{item.won ? "Called it" : "Missed it"}</span> · called {ago(item.calledAt)} ago
+          <span className={item.won ? "font-semibold text-money-ink" : "font-semibold"}>{item.won ? "Called it" : "Missed it"}</span> · called <span suppressHydrationWarning>{ago(item.calledAt)}</span> ago
         </Context>
       }
     >
@@ -670,7 +675,7 @@ function SettledCard({ item }: { item: SettledItem }) {
   const outcome = (item.room.outcome as Side) ?? "yes";
   const shown = item.winners.slice(0, 3);
   return (
-    <Row face={<Gutter />} onOpen={() => router.push(`/rooms/${item.room.id}`)} context={<Context glyph="trophy">Room settled · {ago(item.at)}</Context>}>
+    <Row face={<Gutter />} onOpen={() => router.push(`/rooms/${item.room.id}`)} context={<Context glyph="trophy">Room settled · <span suppressHydrationWarning>{ago(item.at)}</span></Context>}>
       <Link href={`/rooms/${item.room.id}`} className="block text-body-lg font-semibold leading-snug text-foreground hover:underline">
         {item.room.prediction}
       </Link>
@@ -734,7 +739,7 @@ function MomentCard({ item, actions }: { item: MomentItem; actions: CardActions 
         <LeagueMark name={item.match.competition} size={12} />
         <span className="truncate">{item.match.competition}</span>
         {minute && <span>· {minute}</span>}
-        <span className="ml-auto font-medium normal-case tracking-normal">{ago(item.at)}</span>
+        <span suppressHydrationWarning className="ml-auto font-medium normal-case tracking-normal">{ago(item.at)}</span>
       </div>
       <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <TeamSide name={item.match.home} lit={scorer === "home"} align="right" />

@@ -35,9 +35,11 @@ export async function contractCapCents(): Promise<number | null> {
 
 /** For screens. Never fails: with nothing to go on it says there's no limit to show, and the server still checks. */
 export async function stakeCapCents(): Promise<number | null> {
-  const [contract, settings] = await Promise.all([
-    contractCapCents().catch(() => null),
-    Promise.resolve(createAdminClient().from("platform_settings").select("max_stake_cents").eq("id", true).maybeSingle()).catch(() => ({ data: null })),
-  ]);
-  return lowestCap(contract, (settings.data as { max_stake_cents?: number | null } | null)?.max_stake_cents ?? null);
+  const [contract, setting] = await Promise.all([contractCapCents().catch(() => null), settingCapCents().catch(() => null)]);
+  return lowestCap(contract, setting);
+}
+
+async function settingCapCents(): Promise<number | null> {
+  const { data } = await createAdminClient().from("platform_settings").select("max_stake_cents").eq("id", true).maybeSingle();
+  return (data as { max_stake_cents?: number | null } | null)?.max_stake_cents ?? null;
 }

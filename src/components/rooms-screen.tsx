@@ -12,7 +12,9 @@ import { JoinPrivateRoomButton } from "@/components/join-private-room-button";
 import Link from "next/link";
 import { LeagueMark } from "@/components/league-mark";
 import { MatchBanner } from "@/components/create-room/match-hero";
-import { useRealMatches } from "@/lib/use-real-matches";
+import type { HomeData } from "@/lib/home-data";
+import { PublicRoomsSeed, seedPublicRooms } from "@/lib/use-real-rooms";
+import { MatchesSeed, seedMatches, useRealMatches } from "@/lib/use-real-matches";
 import { createClient } from "@/lib/supabase/client";
 import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
 import type { Match } from "@/lib/types";
@@ -39,11 +41,20 @@ const tabs: { id: RoomsTab; label: string }[] = [
 // useSearchParams needs a Suspense boundary around whatever reads it (Next
 // bails out of static rendering otherwise) — split into a thin wrapper so
 // the actual page doesn't have to care.
-export function RoomsScreen() {
+// `initial`: the server's first read, shared with Home (home-screen.tsx).
+export function RoomsScreen({ initial }: { initial?: HomeData | null }) {
+  if (initial) {
+    seedPublicRooms(initial.rooms);
+    seedMatches(initial.matches);
+  }
   return (
-    <Suspense fallback={null}>
-      <RoomsPageContent />
-    </Suspense>
+    <PublicRoomsSeed value={initial?.rooms ?? null}>
+      <MatchesSeed value={initial?.matches ?? null}>
+        <Suspense fallback={null}>
+          <RoomsPageContent />
+        </Suspense>
+      </MatchesSeed>
+    </PublicRoomsSeed>
   );
 }
 

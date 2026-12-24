@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { connectionSpeed } from "@/lib/connection";
+import { preloadFeed } from "@/lib/arena/feed-cache";
+import { useCurrentUser } from "@/components/current-user-provider";
 import { preloadMatches } from "@/lib/use-real-matches";
 
 // Whether this page load has moved between pages inside Rivaly — so "back"
@@ -20,6 +22,7 @@ export const hasInAppHistory = () => movedInApp;
 export function AppPreloader() {
   const router = useRouter();
   const pathname = usePathname();
+  const viewerId = useCurrentUser()?.id ?? null;
   // The path this page load started on; any other path means a move in-app.
   // (A "first run" flag isn't enough: effects run twice in development.)
   const landed = useRef(pathname);
@@ -38,6 +41,8 @@ export function AppPreloader() {
       router.prefetch("/rooms/create");
       router.prefetch("/home");
       void preloadMatches().catch(() => undefined);
+      // The Arena opens on its posts, not on grey shapes (it loads its own when you start there).
+      if (viewerId && !window.location.pathname.startsWith("/arena")) void preloadFeed(viewerId);
     };
     const w = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -49,7 +54,7 @@ export function AppPreloader() {
     }
     const t = window.setTimeout(warm, 1200);
     return () => window.clearTimeout(t);
-  }, [router]);
+  }, [router, viewerId]);
 
   return null;
 }

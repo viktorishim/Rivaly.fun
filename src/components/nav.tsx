@@ -19,6 +19,7 @@ import { StreakTracker } from "./streak-tracker";
 import { useCurrentUser } from "./current-user-provider";
 import { useSearchOverlayOpen, openSearchOverlay } from "@/lib/search-overlay-store";
 import { openArenaComposer } from "@/lib/arena/composer-store";
+import { OfflineBar } from "./offline-bar";
 import { ArenaComposerHost } from "./arena/arena-composer-host";
 import { useEffect } from "react";
 import { useLinkStatus } from "next/link";
@@ -153,6 +154,7 @@ export function Nav({ children }: { children: ReactNode }) {
       <StreakTracker />
       <AppPreloader />
       <ArenaComposerHost />
+      <OfflineBar />
 
       {/* Fixed positioning throughout (sidebar, header, mobile bars) means
           this wrapper only ever needs padding, never flex, to make room for

@@ -14,6 +14,7 @@ export const getMatchById = cache(async function getMatchById(id: string): Promi
   if (!ROOM_UUID_RE.test(id)) return undefined;
 
   const supabase = await createClient();
-  const { data } = await supabase.from("matches").select(MATCH_COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await supabase.from("matches").select(MATCH_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message); // "couldn't read it" isn't "not found"
   return data ? mapMatchRow(data as MatchRow) : undefined;
 });

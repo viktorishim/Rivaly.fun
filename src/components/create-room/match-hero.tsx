@@ -28,7 +28,8 @@ export function Countdown({ kickoffAt }: { kickoffAt: string }) {
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(t);
   }, []);
-  return <>{kickoffLabel(kickoffAt, now)}</>;
+  // A minute can pass between the server drawing this and the phone waking it.
+  return <span suppressHydrationWarning>{kickoffLabel(kickoffAt, now)}</span>;
 }
 
 /**

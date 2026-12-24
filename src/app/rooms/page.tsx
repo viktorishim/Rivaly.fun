@@ -1,4 +1,5 @@
 import { RoomsScreen } from "@/components/rooms-screen";
+import { getHomeData } from "@/lib/home-data";
 import { pageMeta } from "@/lib/seo";
 
 export const metadata = pageMeta({
@@ -9,7 +10,7 @@ export const metadata = pageMeta({
 });
 
 // The screen itself is components/rooms-screen.tsx (it runs in the browser);
-// this wrapper only gives the page its title and description.
-export default function RoomsPage() {
-  return <RoomsScreen />;
+// this wrapper gives the page its title, description and first rooms.
+export default async function RoomsPage() {
+  return <RoomsScreen initial={await getHomeData()} />;
 }

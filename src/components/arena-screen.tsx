@@ -7,6 +7,7 @@ import { ArenaLeaderboard } from "@/components/arena-leaderboard";
 import { Tabs } from "@/components/ui/controls";
 import { ArenaRivals } from "@/components/arena/arena-rivals";
 import { useWideScreen } from "@/lib/use-wide-screen";
+import type { FeedSeed } from "@/lib/arena/feed-seed";
 import { PinnedHeader } from "@/components/arena/pinned-header";
 
 export type ArenaTab = "feed" | "leagues" | "leaderboard";
@@ -23,7 +24,7 @@ const tabs: { id: ArenaTab; label: string }[] = [
 // ranked list. No page title, no per-tab hint copy, matching the same call
 // already made on Rooms — the tabs speak for themselves. The online-rivals
 // badge lives inside arena-feed.tsx now, not here — see that file for why.
-export function ArenaScreen({ initialTab }: { initialTab: ArenaTab }) {
+export function ArenaScreen({ initialTab, seed = null }: { initialTab: ArenaTab; /** The feed's first page, already read by the server. */ seed?: FeedSeed | null }) {
   // ?tab=leaderboard / ?tab=leagues opens straight on that tab (e.g. from a
   // profile's rank) — read by the server page and handed in ready, so nothing
   // waits on it while the screen loads.
@@ -55,7 +56,7 @@ export function ArenaScreen({ initialTab }: { initialTab: ArenaTab }) {
           )}
 
           <div className={tab === "feed" ? "" : "mt-3"}>
-            {tab === "feed" && <ArenaFeed tabs={<Tabs tabs={tabs} value={tab} onChange={setTab} />} />}
+            {tab === "feed" && <ArenaFeed seed={seed} tabs={<Tabs tabs={tabs} value={tab} onChange={setTab} />} />}
             {tab === "leagues" && <ArenaLeagues />}
             {tab === "leaderboard" && <ArenaLeaderboard />}
           </div>

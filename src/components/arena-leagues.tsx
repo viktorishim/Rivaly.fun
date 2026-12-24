@@ -2,7 +2,9 @@
 
 import { withRef } from "@/lib/referral";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useRetry } from "@/lib/use-retry";
+import { LoadFailed } from "./empty-rooms";
 import { createLeague, fetchLeagueTable, fetchMyLeagues, joinLeague, leaveLeague, type League, type TableRow } from "@/lib/arena/data";
 import { openAuthModal } from "@/lib/auth-modal-store";
 import { useCurrentUser } from "./current-user-provider";
@@ -22,12 +24,24 @@ export function ArenaLeagues() {
   const [sheet, setSheet] = useState<"create" | "join" | null>(null);
   const [justMade, setJustMade] = useState<string | null>(null);
 
-  const reload = useCallback(() => {
-    if (!me) return;
-    void fetchMyLeagues().then(setLeagues);
-  }, [me]);
-
-  useEffect(reload, [reload]);
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry: reload } = useRetry(failed);
+  const signedIn = me !== null;
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    void fetchMyLeagues().then(
+      (l) => {
+        if (!live) return;
+        setLeagues(l);
+        setFailed(false);
+      },
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [signedIn, attempt]);
 
   function open(kind: "create" | "join") {
     if (!me) {
@@ -51,6 +65,7 @@ export function ArenaLeagues() {
         </div>
       </div>
 
+      {failed && leagues === null && <LoadFailed what="leagues" onRetry={reload} />}
       {me && leagues !== null && leagues.length === 0 && (
         <div className="rounded-card px-6 py-8 text-center edge">
           <p className="font-display text-body-lg font-bold text-foreground">Start a league with your people</p>
@@ -88,16 +103,22 @@ function LeagueTable({ league, highlight = false, onLeft }: { league: League | n
   const me = useCurrentUser();
   const [rows, setRows] = useState<TableRow[] | null>(null);
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { attempt, retry } = useRetry(failed);
 
   useEffect(() => {
     let live = true;
     void fetchLeagueTable(league?.id ?? null)
-      .then((r) => live && setRows(r))
-      .catch(() => live && setRows([]));
+      .then((r) => {
+        if (!live) return;
+        setRows(r);
+        setFailed(false);
+      })
+      .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [league?.id]);
+  }, [league?.id, attempt]);
 
   async function share() {
     if (!league) return;
@@ -135,7 +156,7 @@ function LeagueTable({ league, highlight = false, onLeft }: { league: League | n
         )}
       </div>
       <div className="mt-3 flex flex-col divide-y divide-line rounded-card bg-surface edge">
-        {rows === null && <div className="h-24 skeleton" />}
+        {rows === null && (failed ? <LoadFailed what="table" onRetry={retry} /> : <div className="h-24 skeleton" />)}
         {rows?.length === 0 && (
           <p className="px-4 py-6 text-center text-body text-secondary">
             {league ? "No one here yet." : "The table fills in when the first rooms settle."}

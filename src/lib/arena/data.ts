@@ -2,6 +2,7 @@
 // triggers are the guard — see the arena_v2 migration). Everything here is
 // real; there is no sample data anywhere in the Arena.
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { ChatAttachment } from "@/lib/supabase/message-mapper";
 import { playerNames } from "@/lib/match-lineups";
@@ -125,14 +126,14 @@ export async function fetchReplies(postId: string): Promise<Reply[]> {
 }
 
 /** A post's replies as full posts (X-style thread), oldest first, with their reactions and views. */
-export async function fetchThread(postId: string, viewerId: string | null): Promise<PostItem[]> {
-  const supabase = createClient();
-  const { data } = await supabase
+export async function fetchThread(postId: string, viewerId: string | null, supabase: SupabaseClient = createClient()): Promise<PostItem[]> {
+  const { data, error } = await supabase
     .from("posts")
     .select("id, body, attachment, created_at, author_id, reply_count, view_count, author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url)")
     .eq("parent_id", postId)
     .order("created_at", { ascending: true })
     .limit(200);
+  if (error) throw new Error(error.message);
   type Row = { id: string; body: string; attachment: ChatAttachment | null; created_at: string; author_id: string; reply_count: number; view_count: number; author: AuthorRow };
   const rows = (data ?? []) as unknown as Row[];
   const counts = new Map<string, Record<string, number>>();
@@ -172,15 +173,15 @@ export function recordViews(ids: string[]) {
 }
 
 /** One post as a feed item (for its own page), found by paging the feed isn't needed — read it directly. */
-export async function fetchPost(id: string, viewerId: string | null): Promise<PostItem | null> {
-  const supabase = createClient();
-  const { data } = await supabase
+export async function fetchPost(id: string, viewerId: string | null, supabase: SupabaseClient = createClient()): Promise<PostItem | null> {
+  const { data, error } = await supabase
     .from("posts")
     .select(
       "id, body, attachment, side, moment_id, reply_count, view_count, created_at, author_id, parent_id, match_id, room_id, author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url)",
     )
     .eq("id", id)
     .maybeSingle();
+  if (error) throw new Error(error.message); // not the same as "this post is gone"
   if (!data) return null;
   const r = data as unknown as {
     id: string; body: string; attachment: ChatAttachment | null; side: Side | null; moment_id: string | null; reply_count: number; view_count: number;
@@ -278,12 +279,13 @@ const roomsCache = new Map<string, MatchRoom[]>();
 export async function fetchMatchRooms(matchIds: string[]): Promise<Record<string, MatchRoom[]>> {
   const missing = [...new Set(matchIds)].filter((id) => !roomsCache.has(id));
   if (missing.length > 0) {
-    const { data } = await createClient()
+    const { data, error } = await createClient()
       .from("money_rooms")
       .select("id, prediction, status, resolved_outcome, pool_total_cents, participant_count, match_id, market_side_definition")
       .eq("visibility", "public")
       .in("match_id", missing)
       .order("participant_count", { ascending: false });
+    if (error) return Object.fromEntries(matchIds.map((id) => [id, roomsCache.get(id) ?? []])); // not kept: asked again next time
     type Row = { id: string; prediction: string; status: string; resolved_outcome: string | null; pool_total_cents: number; participant_count: number; match_id: string; market_side_definition: MarketSideDefinition | null };
     const byMatch = new Map<string, MatchRoom[]>(missing.map((id) => [id, []]));
     for (const r of (data ?? []) as Row[]) {
@@ -299,11 +301,12 @@ const namesCache = new Map<string, Record<number, string>>();
 export async function fetchPlayerNames(matchIds: string[]): Promise<Record<string, Record<number, string>>> {
   const missing = [...new Set(matchIds)].filter((id) => !namesCache.has(id));
   if (missing.length > 0) {
-    const { data } = await createClient()
+    const { data, error } = await createClient()
       .from("match_events")
       .select("match_id, action, minute, payload")
       .eq("action", "lineups")
       .in("match_id", missing);
+    if (error) return Object.fromEntries(matchIds.map((id) => [id, namesCache.get(id) ?? {}])); // as above
     const byMatch = new Map<string, { action: string; minute: number | null; payload: Record<string, unknown> | null }[]>();
     for (const r of (data ?? []) as { match_id: string; action: string; minute: number | null; payload: Record<string, unknown> | null }[]) {
       byMatch.set(r.match_id, [...(byMatch.get(r.match_id) ?? []), r]);
@@ -367,7 +370,8 @@ export interface TableRow {
 }
 
 export async function fetchMyLeagues(): Promise<League[]> {
-  const { data } = await createClient().from("leagues").select("id, name, code, league_members(count)").order("created_at", { ascending: true });
+  const { data, error } = await createClient().from("leagues").select("id, name, code, league_members(count)").order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
   type Row = { id: string; name: string; code: string; league_members: { count: number }[] };
   return ((data ?? []) as unknown as Row[]).map((r) => ({ id: r.id, name: r.name, code: r.code, members: r.league_members?.[0]?.count ?? 0 }));
 }
