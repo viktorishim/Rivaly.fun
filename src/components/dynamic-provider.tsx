@@ -9,6 +9,8 @@ import { useCurrentUser } from "@/components/current-user-provider";
 
 /** On 3G, how long a signed-out reader's page has the connection to itself. */
 const SLOW_WAIT_MS = 12_000;
+/** Sign-in was tapped and its service still hasn't answered: long enough to say so. */
+const NO_ANSWER_MS = 12_000;
 
 // Sign-in and wallets (Dynamic) without holding up the app. This wrapper
 // imports none of Dynamic's SDK: the page renders and works first, then the
@@ -70,6 +72,15 @@ export function DynamicProvider({ children }: { children: React.ReactNode }) {
     };
   }, [load, Runtime]);
 
+  // The kit is here but its service isn't answering (blocked, or down).
+  const [unanswered, setUnanswered] = useState(0);
+  useEffect(() => {
+    if (openId === 0 || load === "ready") return;
+    const t = window.setTimeout(() => setUnanswered(openId), NO_ANSWER_MS);
+    return () => window.clearTimeout(t);
+  }, [openId, load]);
+  const noAnswer = Runtime !== null && load === "loading" && openId > 0 && unanswered === openId;
+
   // Only while the kit itself is still downloading (or failed): once its code
   // is here, Dynamic shows its own sign-in window straight away.
   const opening = openId > 0 && load !== "ready" && (!Runtime || load === "failed");
@@ -79,12 +90,16 @@ export function DynamicProvider({ children }: { children: React.ReactNode }) {
       {children}
       {Runtime && <Runtime />}
       {/* Tapped Sign in before the sign-in kit arrived: say so instead of looking dead. */}
-      {opening && (
+      {(opening || noAnswer) && (
         <div
           role="status"
-          className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex w-fit items-center gap-2 rounded-full bg-surface-elevated px-4 py-2 text-label text-foreground shadow-pop md:bottom-8"
+          className="fixed left-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 flex w-fit items-center gap-2 rounded-full bg-surface-elevated px-4 py-2 text-label text-foreground shadow-pop md:inset-x-0 md:bottom-8 md:mx-auto"
         >
-          {load === "failed" ? (
+          {noAnswer ? (
+            <button type="button" onClick={() => window.location.reload()} className="font-semibold">
+              Sign-in isn&rsquo;t answering. Tap to try again
+            </button>
+          ) : load === "failed" ? (
             <button type="button" onClick={() => requestDynamic()} className="font-semibold">
               Sign-in didn&rsquo;t load — tap to retry
             </button>
