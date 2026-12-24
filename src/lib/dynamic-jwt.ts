@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { embeddedEvmAddress, type TokenCredential } from "./wallet/evm-credential";
+import { embeddedEvmAddress } from "./wallet/evm-credential";
+import { verifiedIdentity, type IdentityCredential, type VerifiedIdentity } from "./verified-identity";
 import { readIdentityProof, type IdentityProof } from "./withdraw-pin/proof";
 
 // Server-side verification of a Dynamic-issued JWT — never trust one just
@@ -30,7 +31,7 @@ function getJwks() {
   return jwks;
 }
 
-type DynamicVerifiedCredential = TokenCredential;
+type DynamicVerifiedCredential = IdentityCredential;
 
 export interface DynamicUser {
   dynamicUserId: string;
@@ -38,6 +39,8 @@ export interface DynamicUser {
   walletAddress: string | null;
   /** The account's embedded Elysium (EVM) wallet, if Dynamic has made one. */
   evmWalletAddress: string | null;
+  /** Emails and outside wallets this person has proved are theirs. */
+  verified: VerifiedIdentity;
 }
 
 export async function verifyDynamicToken(token: string): Promise<DynamicUser> {
@@ -65,6 +68,7 @@ export async function verifyDynamicToken(token: string): Promise<DynamicUser> {
     email,
     walletAddress: walletCredential?.address ?? null,
     evmWalletAddress: embeddedEvmAddress(verifiedCredentials),
+    verified: verifiedIdentity(verifiedCredentials),
   };
 }
 

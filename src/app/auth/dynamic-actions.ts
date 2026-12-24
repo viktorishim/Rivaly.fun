@@ -33,11 +33,29 @@ export async function bridgeDynamicSession(dynamicJwt: string): Promise<BridgeDy
 
   const admin = createAdminClient();
 
-  const { data: existing } = await admin
-    .from("profiles")
-    .select("id, username_is_placeholder, dynamic_wallet_address")
-    .eq("dynamic_user_id", dynamicUser.dynamicUserId)
-    .maybeSingle();
+  const find = () =>
+    admin
+      .from("profiles")
+      .select("id, username_is_placeholder, dynamic_wallet_address")
+      .eq("dynamic_user_id", dynamicUser.dynamicUserId)
+      .maybeSingle();
+  let { data: existing, error: findError } = await find();
+  if (!existing && !findError) {
+    // Not known by this id: an account from before sign-in moved, given back
+    // on an email or wallet they've proved is theirs (the database does it once).
+    const { data: claimed, error } = await admin.rpc("claim_retired_sign_in", {
+      p_dynamic_user_id: dynamicUser.dynamicUserId,
+      p_emails: dynamicUser.verified.emails,
+      p_wallets: dynamicUser.verified.wallets,
+    });
+    findError = error;
+    if (claimed) ({ data: existing, error: findError } = await find());
+  }
+  // A failed read must never look like a new person: that would open a second account.
+  if (findError) {
+    timer.done(false, { at: "lookup" });
+    return { ok: false, error: "Couldn't sign you in — try again." };
+  }
   timer.mark("lookup");
 
   let userId = existing?.id as string | undefined;
@@ -61,6 +79,9 @@ export async function bridgeDynamicSession(dynamicJwt: string): Promise<BridgeDy
     });
     if (createError || !created.user) {
       timer.done(false, { at: "create" });
+      if (createError?.code === "email_exists") {
+        return { ok: false, error: "That email already has an account. Sign in with the email itself, or with Google." };
+      }
       return { ok: false, error: "Couldn't create your account — try again." };
     }
     userId = created.user.id;
@@ -68,10 +89,10 @@ export async function bridgeDynamicSession(dynamicJwt: string): Promise<BridgeDy
     // tracker), for acquisition analytics. Best-effort.
     await recordAcquisition(admin, userId).catch(() => undefined);
     timer.mark("create");
-  } else if (!email) {
-    // Returning user, this login didn't carry an email (e.g. logged in via
-    // wallet this time) — look up the one already on file rather than
-    // re-derive it, so the magiclink below always targets a stable address.
+  } else {
+    // Returning user: always the email on their account, never the one this
+    // login carries. The two can differ, and the link below opens the session
+    // of whichever account it names.
     const { data: userRow } = await admin.auth.admin.getUserById(userId);
     email = userRow.user?.email ?? null;
     timer.mark("email");
