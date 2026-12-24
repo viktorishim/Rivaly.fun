@@ -252,7 +252,7 @@ function resolveRaw(def: MarketSideDefinition | null, match: MatchFacts, events:
       if (scored) return { kind: "locked", outcome: "yes" };
       if (!fullTime) return { kind: "open" };
       // Full time without their goal is "No" — including a player who never
-      // got on the pitch (product decision, 2026-10-07: no goal is no goal).
+      // got on the pitch: no goal is no goal.
       return { kind: "final", outcome: "no" };
     }
   }

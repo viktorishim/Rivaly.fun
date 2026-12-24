@@ -2,15 +2,14 @@ import { SiteFooter } from "@/components/seo/site-footer";
 import { pageMeta } from "@/lib/seo";
 
 // The roadmap: one line from what's shipped to mainnet, then what follows.
-// The list and its order are the founder's (2026-12-11). Move a step by
-// changing its group; when mainnet is live, the line has reached its end.
-// Linked from the footers only, not the menu or the company tabs (founder).
+// Move a step by changing its group.
+// Linked from the footers only, not the menu or the company tabs.
 // No dates on anything unfinished, and "Done" only for what people can use.
 
 export const metadata = pageMeta({
   title: "Roadmap",
   description:
-    "Where Rivaly is and what comes next: live match rooms, automatic payouts and host earnings are done, the public testnet is running, then the $RIVALY token and mainnet.",
+    "Where Rivaly is and what comes next: live match rooms, automatic payouts and host earnings are done, the $RIVALY token is live with its first burn made, the public testnet is running, and mainnet is next.",
   path: "/roadmap",
 });
 
@@ -25,6 +24,8 @@ const ROADMAP: { state: State; label: string; steps: Step[] }[] = [
       { title: "Live match rooms", body: "Pick a side, chat and watch it together." },
       { title: "Automatic payouts", body: "Winners are paid once the result is in." },
       { title: "Hosts earn 2%", body: "A share of the winners’ profit in rooms you open." },
+      { title: "$RIVALY token", body: "Live on Elysium." },
+      { title: "First $RIVALY burn", body: "Bought from the market, then destroyed." },
     ],
   },
   {
@@ -36,7 +37,6 @@ const ROADMAP: { state: State; label: string; steps: Step[] }[] = [
     state: "next",
     label: "Next",
     steps: [
-      { title: "$RIVALY token", body: "Launches on Elysium." },
       { title: "Mainnet", body: "Rooms open with real money." },
     ],
   },

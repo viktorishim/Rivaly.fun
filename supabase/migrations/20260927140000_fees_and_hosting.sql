@@ -1,5 +1,4 @@
--- Fees and host earnings (product decision 2026-09-27; overrides the V1
--- scope's "creator monetization is V2").
+-- Fees and host earnings.
 --
 --   · 5% of the winners' PROFIT (the losing side's money they take) — never
 --     of a stake: 3% to Rivaly, 2% to the room's host. Refunds pay nothing.

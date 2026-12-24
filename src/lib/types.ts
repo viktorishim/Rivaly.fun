@@ -51,7 +51,7 @@ export interface Profile {
   usernameIsPlaceholder?: boolean;
   /** Own profile only: the Elysium switch covers this account (its money is on Elysium). */
   elysium?: boolean;
-  /** Own profile only: the account's Elysium (EVM) wallet, once saved (Phase 5, step 5b). */
+  /** Own profile only: the account's Elysium (EVM) wallet, once saved. */
   evmWalletAddress?: string | null;
 }
 
@@ -136,9 +136,8 @@ export type RoomStatus = "open" | "live" | "settled" | "cancelled" | "refunded";
 // total. anytime_scorer (Premier League) settles by the scorer's PlayerId,
 // matched against the player picked from the match's own line-up. Tier 3 (custom)
 // is a free-text claim the creator confirms after the match; the
-// create-room UI no longer offers it (product decision), but existing rooms
-// (including the seeded demo roster) still use it, so it stays supported
-// here. See the create-room plan for the full tiering — settlementMode
+// create-room UI no longer offers it, but existing rooms
+// still use it, so it stays supported here. settlementMode
 // below is the queryable fact of which one a given room is.
 export type MarketType =
   | "winner"

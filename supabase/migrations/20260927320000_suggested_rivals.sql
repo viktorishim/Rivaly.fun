@@ -5,8 +5,7 @@
 --   3. backed a match you backed, in another room  ("Backing your matches")
 --   4. otherwise the best callers on Rivaly        ("Top caller")
 -- Excludes you, people you already follow, banned accounts and placeholders.
--- Signed out, it's just the top callers. Engagement mechanism #5 (named
--- rivalry) and #9 (social proof from people like you).
+-- Signed out, it's just the top callers.
 create or replace function public.suggested_rivals(p_limit int default 12)
 returns table(id uuid, username text, display_name text, avatar_url text, reason text, follower_count int)
 language sql stable security definer set search_path = public as $$

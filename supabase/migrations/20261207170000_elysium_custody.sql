@@ -1,6 +1,6 @@
--- Elysium (EVM) escrow, Phase 4 step 2: the database side. Additive only and
+-- Elysium (EVM) escrow: the database side. Additive only and
 -- switched off: no room can use it until create_room_with_stake learns the
--- 'elysium' custody (Phase 4 step 4) and an admin turns a switch on.
+-- 'elysium' custody and an admin turns a switch on.
 -- Contracts: contracts/SPEC.md, addresses in contracts/DEPLOYMENTS.md.
 
 -- 1. A room's custody can be the RivalyRooms contract on Elysium. Like the

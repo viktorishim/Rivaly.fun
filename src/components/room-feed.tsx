@@ -205,7 +205,7 @@ export function RoomFeed({
       {/* One column on phones; on desktop the cards keep their natural
           ~320px size and repeat in a grid (2 across on a laptop, 3 on a wide
           screen) instead of stretching. One list in the chosen order, whatever
-          the league (Polymarket-style) — every card carries its own
+          the league — every card carries its own
           competition mark, so no league headings. */}
       <div className={`${hideChips ? "" : "mt-4 "}flex flex-col gap-3 lg:grid lg:grid-cols-2 xl:grid-cols-3`}>
         {rows.map(({ room, match }, i) => (

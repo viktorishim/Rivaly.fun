@@ -13,9 +13,8 @@
 --   follow      someone followed you
 --   league_join someone joined a league you made
 --
--- Engagement mechanisms (rivaly-engagement-psychology): #2 anticipation —
--- kickoff and big-stake pings arrive before the result, not only after;
--- #5 rivalry — every line names the person; #9 social proof — a real stake
+-- Kickoff and big-stake pings arrive before the result, not only after;
+-- every line names the person, and a stake shown is a real stake
 -- by a real person, never an invented "people are joining" nudge.
 
 create table if not exists public.notifications (

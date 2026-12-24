@@ -2,8 +2,8 @@
 
 import { ExplodingCarousel, useExplodingSlides } from "./exploding-carousel";
 
-// Rooms' own Exploding Now — the same carousel as Home, by design
-// (2026-09-24): the hottest real rooms, topped up with upcoming fixtures.
+// Rooms' own Exploding Now — the same carousel as Home:
+// the hottest real rooms, topped up with upcoming fixtures.
 export function RoomsExplodingSection() {
   const { slides } = useExplodingSlides();
   if (slides.length === 0) return null;

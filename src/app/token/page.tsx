@@ -7,6 +7,7 @@ import { SiteFooter } from "@/components/seo/site-footer";
 import { CopyAddress } from "@/components/token/copy-address";
 import { LaunchClock } from "@/components/token/launch-clock";
 import { formatPolicyDate } from "@/lib/company";
+import { MAINNET } from "@/lib/mainnet";
 import { pageMeta } from "@/lib/seo";
 import { APP_HOME } from "@/lib/site";
 import { BURNS, TOKEN } from "@/lib/token";
@@ -50,11 +51,16 @@ const BIG_MATCHES = [
   ["Barcelona", "Real Madrid"],
 ];
 
-const PATH: { when: string; title: string; body: string }[] = [
-  { when: "Now", title: "Testnet", body: "Rivaly is open for anyone to try." },
-  { when: TOKEN.address ? "Now" : "Next", title: "$RIVALY", body: TOKEN.address ? `The token is live on ${TOKEN.network}.` : `The token launches on ${TOKEN.network} on ${TOKEN.launchDay}.` },
-  { when: "Then", title: "Mainnet", body: "Rivaly leaves testing, and holders cast their first vote." },
+// Where $RIVALY has got to. Each step reads the fact behind it, so it ticks
+// itself: the token's address, the burn record and the mainnet switch.
+const STEPS: { title: string; body: string; done: boolean; when: string }[] = [
+  { title: `${TOKEN.symbol} launches`, body: `Live on ${TOKEN.network}.`, done: TOKEN.address !== null, when: TOKEN.launchDay },
+  { title: "First burn", body: "Bought from the market, then destroyed.", done: BURNS.length > 0, when: "After launch" },
+  { title: "Mainnet", body: "Rooms open with real money.", done: MAINNET.live, when: `${MAINNET.date}, ${MAINNET.time}` },
+  { title: "First holder vote", body: "Holders pick what Rivaly adds.", done: false, when: "January" },
 ];
+/** The step we're on: the first one that hasn't happened. */
+const CURRENT = STEPS.findIndex((s) => !s.done);
 
 const QUESTIONS: { q: string; a: ReactNode }[] = [
   {
@@ -242,16 +248,33 @@ export default function TokenPage() {
 
       <section aria-labelledby="t-path" className="mt-20 md:mt-28">
         <h2 id="t-path" className={H2}>Where we&rsquo;re going</h2>
-        <ol className="mt-8 grid md:grid-cols-3">
-          {PATH.map((p, i) => (
-            <li key={p.title} className="relative pb-8 pl-8 md:pb-0 md:pl-0 md:pr-8 md:pt-8">
-              {i < PATH.length - 1 && <span aria-hidden className="absolute bottom-0 left-[7px] top-4 w-0.5 bg-line-strong md:bottom-auto md:left-4 md:right-0 md:top-[7px] md:h-0.5 md:w-auto" />}
-              <span aria-hidden className={`absolute left-0 top-1 h-4 w-4 rounded-full md:top-0 ${i === 0 ? "bg-yes" : "border-2 border-tertiary bg-background"}`} />
-              <p className={`text-label font-medium ${i === 0 ? "text-yes-ink" : "text-tertiary"}`}>{p.when}</p>
-              <h3 className={`mt-1 ${H3}`}>{p.title}</h3>
-              <p className="mt-1 max-w-xs text-pretty text-body-lg font-normal leading-relaxed text-secondary">{p.body}</p>
-            </li>
-          ))}
+        <ol className="mt-8 grid md:grid-cols-4">
+          {STEPS.map((s, i) => {
+            const current = i === CURRENT;
+            return (
+              <li key={s.title} aria-current={current ? "step" : undefined} className="relative pb-8 pl-8 last:pb-0 md:pb-0 md:pl-0 md:pr-6 md:pt-8">
+                {i < STEPS.length - 1 && (
+                  <span
+                    aria-hidden
+                    className={`absolute bottom-0 left-[7px] top-4 w-0.5 md:bottom-auto md:left-4 md:right-0 md:top-[7px] md:h-0.5 md:w-auto ${s.done ? "bg-yes" : "bg-line-strong"}`}
+                  />
+                )}
+                <span
+                  aria-hidden
+                  className={`absolute left-0 top-1 flex h-4 w-4 items-center justify-center rounded-full md:top-0 ${s.done ? "bg-yes text-white" : `border-2 bg-background ${current ? "border-yes" : "border-tertiary"}`}`}
+                >
+                  {s.done && (
+                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                      <path d="M2 5.2 4.2 7.4 8 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </span>
+                <p className={`text-label font-medium ${s.done || current ? "text-yes-ink" : "text-tertiary"}`}>{s.done ? "Done" : current ? `Next: ${s.when}` : s.when}</p>
+                <h3 className={`mt-1 ${H3}`}>{s.title}</h3>
+                <p className="mt-1 max-w-xs text-pretty text-body-lg font-normal leading-relaxed text-secondary">{s.body}</p>
+              </li>
+            );
+          })}
         </ol>
       </section>
 
@@ -347,10 +370,14 @@ function BurnRecord() {
             <li key={b.burnTx} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-line py-4 first:border-0">
               <p className="text-body-lg font-normal leading-relaxed text-secondary">
                 <span className="font-semibold tabular-nums text-foreground">{b.amount.toLocaleString("en-GB")} {TOKEN.symbol}</span>, {formatPolicyDate(b.date)}
-                {b.founderAdded && ". Includes the founder’s personal money"}
+                {b.founderAdded && `. Includes ${b.founderUsd ? `$${b.founderUsd} of ` : ""}the founder’s personal money`}
               </p>
-              <p className="flex gap-4 text-label text-yes-ink">
-                <a href={b.buyTx} className="underline underline-offset-4">Purchase</a>
+              <p className="flex flex-wrap gap-4 text-label text-yes-ink">
+                {b.buyTxs.map((tx, i) => (
+                  <a key={tx} href={tx} className="underline underline-offset-4">
+                    {b.buyTxs.length > 1 ? `Purchase ${i + 1}` : "Purchase"}
+                  </a>
+                ))}
                 <a href={b.burnTx} className="underline underline-offset-4">Burn</a>
               </p>
             </li>

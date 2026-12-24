@@ -1,4 +1,4 @@
--- Founder's call (2026-09-23): the balance is the user's own Dynamic
+-- The balance is the user's own Dynamic
 -- embedded Solana wallet — its devnet USDC, funded from the faucet via the
 -- address/QR on the top-bar wallet. No separate Rivaly balance. This removes
 -- the internal ledger added by 20260923190000_rivaly_balance (unused: zero

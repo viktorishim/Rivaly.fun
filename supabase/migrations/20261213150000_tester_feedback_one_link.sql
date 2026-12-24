@@ -1,7 +1,7 @@
--- Testers' feedback, one link for everyone (founder, 2026-12-13, replacing the
+-- Testers' feedback, one link for everyone (replacing the
 -- private links of 20261213130000). Anyone signed in can answer once at
 -- rivaly.fun/feedback and gives their Telegram username; only usernames in the
--- testers' Telegram group get a reward, which the founder checks by hand.
+-- testers' Telegram group get a reward, which is checked by hand.
 -- Admin → Tester feedback shows whether each username is on the testers list
 -- and whether two accounts gave the same one.
 --

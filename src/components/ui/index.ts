@@ -1,4 +1,4 @@
-// Rivaly's component kit (design system v2 —).
+// Rivaly's component kit (design system v2).
 // Screens compose these; they don't style buttons, chips or cards by hand.
 export { Button, ButtonLink, buttonClasses, type ButtonSize, type ButtonVariant } from "./button";
 export { IconButton, Chip, SidePill, Tabs, Segmented } from "./controls";

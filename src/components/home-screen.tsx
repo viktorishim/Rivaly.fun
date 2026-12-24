@@ -13,8 +13,8 @@ import { PublicRoomsSeed, seedPublicRooms } from "@/lib/use-real-rooms";
 import { MatchesSeed, seedMatches } from "@/lib/use-real-matches";
 import type { HomeData } from "@/lib/home-data";
 
-// Redesigned against our sketch (2026-08-15): search pill, an
-// "Exploding Now" carousel (Apple-style — see exploding-carousel.tsx), Top
+// Home, top to bottom: search pill, an
+// "Exploding Now" carousel (see exploding-carousel.tsx), Top
 // rivals (the five biggest real wins and the rooms that paid them — see
 // top-rivals.tsx), then the same [filter icon][Rooms][Matches]
 // browser Search uses (see rooms-matches-browser.tsx) so both pages share

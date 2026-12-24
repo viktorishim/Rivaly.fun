@@ -1,8 +1,8 @@
--- Elysium (EVM) escrow, Phase 4 step 4: rooms can be created with their stakes
+-- Elysium (EVM) escrow: rooms can be created with their stakes
 -- held by RivalyRooms on Elysium. Still switched off (elysium_escrow and
 -- elysium_escrow_admins stay false); nothing changes for wallet/program rooms.
 
--- 1. A user's Elysium wallet. Filled in by the wallet work (Phase 5); one
+-- 1. A user's Elysium wallet. Filled in by the wallet work; one
 --    wallet = one account, like dynamic_wallet_address.
 alter table public.profiles
   add column if not exists evm_wallet_address text

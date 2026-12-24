@@ -24,8 +24,7 @@ import { useEffect } from "react";
 import { useLinkStatus } from "next/link";
 import { joinOnline } from "@/lib/online-presence";
 
-// V1 sitemap only — Do not add links for
-// Communities, Streaming, Tournaments, etc. until V1 scope changes.
+// Links only to screens that exist.
 //
 // Two physically different navs, not one responsive one: 95% of the target
 // audience is mobile, so
@@ -182,7 +181,7 @@ export function Nav({ children }: { children: ReactNode }) {
         </button>
       )}
       {/* Not in rooms (the chat box lives there), Arena (its own post button),
-          profiles (product decision, 2026-09-30: it sat over the stats and the
+          profiles (it sat over the stats and the
           wallet's Deposit/Withdraw) or the company and legal pages, which
           are for reading. */}
       {!pathname.startsWith("/rooms/") && pathname !== "/arena" && !pathname.startsWith("/profile") && pathname !== "/roadmap" && pathname !== "/token" && !COMPANY_TABS.some((t) => t.href === pathname) && (

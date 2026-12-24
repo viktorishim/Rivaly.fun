@@ -1,0 +1,84 @@
+<!-- The page has two moments. The server sends only the one that is true now: "soon" before real money is live, "live" after. -->
+<header class="bar">
+  <a class="brand" href="/" aria-label="Rivaly">{{LOGO}}</a>
+  <a class="pill" href="/home">Open app</a>
+</header>
+<main class="stage">
+  <div class="sky">
+    <div class="world" aria-hidden="true">
+      <img class="cloud c1" src="/landing/sky/a_n.webp" alt="" loading="lazy" decoding="async">
+      <img class="cloud c2" src="/landing/sky/c_n.webp" alt="" loading="lazy" decoding="async">
+      <div class="mast l"><img src="/landing/sky/mast_off.webp" alt="" decoding="async"><img class="lit" src="/landing/sky/mast_on.webp" alt="" decoding="async"></div>
+      <div class="mast r"><img src="/landing/sky/mast_off.webp" alt="" decoding="async"><img class="lit" src="/landing/sky/mast_on.webp" alt="" decoding="async"></div>
+    </div>
+    <div class="beam l" aria-hidden="true"></div>
+    <div class="beam r" aria-hidden="true"></div>
+
+    <div class="copy">
+      <p class="lead">Rivaly mainnet</p>
+<!--soon-->
+      <h1>Real money kicks off {{DAY_SHORT}}</h1>
+      <p class="when">{{DAY}}, {{TIME}}</p>
+<!--/soon--><!--live-->
+      <h1>Real money is live</h1>
+      <p class="when">On {{NETWORK}} since {{DATE}}</p>
+<!--/live-->
+    </div>
+
+    <!-- The stadium scoreboard. Its dots are drawn by the script; the words above say the same thing for anyone who can't see it. -->
+    <div class="board" aria-hidden="true">
+      <div class="screen">
+<!--soon-->
+        <p class="board-top">Kick-off in</p>
+        <div class="led" data-led="clock"><span class="lab" style="grid-column:1/3">Days</span><span class="lab" style="grid-column:4/6">Hours</span><span class="lab" style="grid-column:7/9">Minutes</span><span class="lab" style="grid-column:10/12">Seconds</span></div>
+<!--/soon--><!--live-->
+        <p class="board-top">Kicked off</p>
+        <div class="led" data-led="live"></div>
+<!--/live-->
+      </div>
+      <i class="leg l"></i><i class="leg r"></i>
+    </div>
+  </div>
+
+  <div class="stands" aria-hidden="true">
+    <div class="crowd"></div>
+    <div class="boards"><p><span>{{BOARD}}</span><span>{{BOARD}}</span></p></div>
+  </div>
+
+  <section class="pitch" aria-label="Kickoff">
+    <svg class="field" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect class="home" x="0" y="0" width="500" height="300"/>
+      <rect class="away" x="500" y="0" width="500" height="300"/>
+      <g class="mow">
+        <rect x="0" y="0" width="1000" height="18"/><rect x="0" y="40" width="1000" height="26"/><rect x="0" y="96" width="1000" height="36"/>
+        <rect x="0" y="174" width="1000" height="48"/><rect x="0" y="278" width="1000" height="22"/>
+      </g>
+      <g class="marks">
+        <path d="M0 1.5H1000M500 0V300"/>
+        <ellipse cx="500" cy="150" rx="172" ry="54"/>
+        <ellipse class="spotmark" cx="500" cy="150" rx="6.5" ry="3.2"/>
+      </g>
+    </svg>
+
+    <div class="body">
+<!--soon-->
+      <p class="say">Pick a side, someone takes the other, and the winner is paid in USDC.</p>
+      <p class="due" role="status"></p>
+      <div class="go">
+        <a class="btn" href="/home">Get your account ready</a>
+        <a class="link" href="/mainnet.ics">Add to calendar</a>
+      </div>
+<!--/soon--><!--live-->
+      <p class="say">Pick a side, someone takes the other, and the winner is paid in USDC.</p>
+      <div class="go">
+        <a class="btn" href="/rooms/create">Make your first room</a>
+        <a class="link" href="/docs">How Rivaly works</a>
+      </div>
+<!--/live-->
+    </div>
+
+    <footer class="foot">
+      <a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/responsible-play">Play responsibly</a>
+    </footer>
+  </section>
+</main>
