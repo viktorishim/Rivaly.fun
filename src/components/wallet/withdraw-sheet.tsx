@@ -8,8 +8,14 @@ import { useWallet } from "@/lib/wallet/wallet-context";
 import { dynamic, useDynamicState } from "@/lib/wallet/dynamic-bridge";
 import { SendError, signSendDraft } from "@/lib/chain/sends";
 import { elysiumTxUrl } from "@/lib/chain/config";
+import { prepareRelayWithdraw, submitRelayWithdraw } from "@/app/wallet/relay-withdraw-actions";
 import { prepareElysiumWithdraw, saveWithdrawPin, submitElysiumWithdraw, withdrawPinStatus } from "@/app/wallet/elysium-withdraw-actions";
 import { Button, SlideToConfirm } from "@/components/ui";
+import { destinationError } from "@/lib/relay/destination";
+import { relayNetwork, type RelayNetwork } from "@/lib/relay/networks";
+import { notifyWalletTransactionsChanged } from "@/lib/wallet/use-wallet-transactions";
+import { useRelayWithdrawals, useWithdrawPrice } from "./use-relay-withdrawals";
+import { NetworkPicker, PROGRESS_TITLE, WithdrawForm, WithdrawProgress } from "./withdraw-networks";
 import { pinStepMessage, type PinStep } from "@/lib/withdraw-pin/types";
 import { clearWithdrawResume, readWithdrawResume, saveWithdrawResume } from "@/lib/withdraw-pin/resume";
 import { ChoosePinStep, EnterPinStep, IdentityStep, LockedStep, WaitingStep } from "./withdraw-pin-steps";
@@ -38,7 +44,7 @@ function readableError(error: unknown): string {
 }
 
 /** Which screen is up. "details" (address and amount) is the only one while the PIN is off. */
-type View = "details" | "enter" | "choose" | "again" | "identity" | "locked" | "waiting";
+type View = "details" | "network" | "enter" | "choose" | "again" | "identity" | "locked" | "waiting";
 
 // Google's answer comes back with a page load (phones), a moment after the sheet reopens.
 const RETURN_WAIT_MS = 20_000;
@@ -55,6 +61,10 @@ const RETURN_WAIT_MS = 20_000;
 //   forgot       confirm it's you → new PIN → again → wait 24 hours
 // Google sign-ins confirm it's them before choosing the PIN, because on phones
 // that leaves the page and a typed PIN is never stored to survive the trip.
+//
+// With withdrawals to other networks on, they pick one first and the same send
+// goes to a one-time Relay address instead (lib/relay/withdraw.ts). Off, this
+// sheet is Elysium only, as it always was.
 export function WithdrawSheet({
   open,
   onClose,
@@ -64,7 +74,7 @@ export function WithdrawSheet({
   onClose: () => void;
   onSuccess: () => void;
 }) {
-  const { usdcBalance, hasLoaded, balanceAddress } = useWallet();
+  const { usdcBalance, hasLoaded, balanceAddress, realMoney, withdrawNetworks, refresh } = useWallet();
   const dynamicState = useDynamicState();
   const { identity } = dynamicState;
   const evmWallet = dynamicState.wallets.find((w) => w.isEvm && w.address.toLowerCase() === balanceAddress?.toLowerCase()) ?? null;
@@ -92,9 +102,17 @@ export function WithdrawSheet({
   // Bumped when the sheet closes, so an answer that arrives later is ignored.
   const session = useRef(0);
 
+  const [picked, setPicked] = useState<RelayNetwork | null>(null);
+  const network = withdrawNetworks ? picked : null;
+  const away = useRelayWithdrawals({ open: open && realMoney === true, onSettled: refresh });
+
   const amountNum = parseFloat(amount);
   const walletReady = !!evmWallet?.signTypedData && !!balanceAddress;
-  const readyToSend = walletReady && hasLoaded && EVM_ADDRESS_RE.test(toAddress) && amountNum > 0 && amountNum <= usdcBalance;
+  const affordable = hasLoaded && amountNum > 0 && amountNum <= usdcBalance;
+  const amountCents = affordable ? Math.round(amountNum * 100) : 0;
+  const price = useWithdrawPrice(network?.id ?? null, amountCents, open && amountCents >= (network?.min ?? 0) * 100);
+  const goodAddress = network ? toAddress !== "" && !!balanceAddress && destinationError(network, toAddress, balanceAddress) === null : EVM_ADDRESS_RE.test(toAddress);
+  const readyToSend = walletReady && goodAddress && affordable && (!network || price?.ok === true);
   const canSubmit = readyToSend && !sending;
 
   function handleClose() {
@@ -113,6 +131,9 @@ export function WithdrawSheet({
     setChange(false);
     setBusy(false);
     setCodeSent(false);
+    setPicked(null);
+    // Put away once the sheet has slid shut, so it doesn't change on the way down.
+    if (away.current && away.current.state !== "moving" && away.current.state !== "late") window.setTimeout(away.dismiss, 400);
     onClose();
   }
 
@@ -161,6 +182,7 @@ export function WithdrawSheet({
         // Back from confirming with Google: pick up where they left.
         setToAddress(back.to);
         setAmount(back.amount);
+        setPicked(relayNetwork(back.network));
         setChange(back.change);
         setView("identity");
         setBusy(true);
@@ -196,7 +218,7 @@ export function WithdrawSheet({
         } else setError("Couldn't send the code. Try again in a moment.");
         return;
       }
-      if (identity.kind === "google") saveWithdrawResume({ to: toAddress, amount, change });
+      if (identity.kind === "google") saveWithdrawResume({ to: toAddress, amount, network: network?.id ?? null, change });
       const got = await dynamic.askWalletOrGoogle();
       if (mine !== session.current) return;
       clearWithdrawResume();
@@ -296,13 +318,45 @@ export function WithdrawSheet({
     onSuccess();
   }
 
+  // The same send, to the address Relay made for it. The server checked that
+  // this address pays the person's own, on the network they picked.
+  async function submitAway(to: RelayNetwork, shownMicros: number, pin?: string) {
+    if (!evmWallet?.signTypedData || !balanceAddress) return;
+    const mine = session.current;
+    const prep = await prepareRelayWithdraw({ network: to.id, to: toAddress, amountCents, shownMicros, pin });
+    if (!prep.ok && prep.pin) return mine === session.current ? follow(prep.pin) : undefined;
+    if (!prep.ok) throw new SendError(prep.error);
+    const sigs = await signSendDraft(prep.draft, { to: prep.payTo, amountCents, signer: balanceAddress }, evmWallet.signTypedData);
+    const res = await submitRelayWithdraw(prep.draft, sigs);
+    if (!res.ok) {
+      if (res.pin) return mine === session.current ? follow(res.pin) : undefined;
+      throw new SendError(res.error);
+    }
+    if (mine === session.current) {
+      setView("details");
+      setToAddress("");
+      setAmount("");
+      away.start(res.withdrawal);
+    }
+    refresh();
+    notifyWalletTransactionsChanged();
+  }
+
+  function pickNetwork(next: RelayNetwork | null) {
+    // A Solana address means nothing anywhere else, and the other way round.
+    if ((next?.route ?? "evm") !== (network?.route ?? "evm")) setToAddress("");
+    setPicked(next);
+    show("details");
+  }
+
   async function submit(pin?: string) {
     if (!canSubmit) return;
     setSending(true);
     setError(null);
     setNotice(null);
     try {
-      await submitElysium(pin);
+      if (!network) await submitElysium(pin);
+      else if (price?.ok) await submitAway(network, price.arriveMicros, pin);
     } catch (e) {
       if (isOutdatedPage(e)) return askForRefresh();
       setView("details");
@@ -312,8 +366,35 @@ export function WithdrawSheet({
     }
   }
 
+  const action = outdated ? (
+    <Button variant="inverse" size="cta" onClick={() => window.location.reload()}>
+      Refresh
+    </Button>
+  ) : canSubmit && pinStep ? (
+    <Button variant="inverse" size="cta" onClick={() => follow(pinStep)}>
+      Continue
+    </Button>
+  ) : canSubmit ? (
+    // Money leaves on a deliberate slide, not a stray tap.
+    <SlideToConfirm
+      label={`Withdraw $${amountNum.toFixed(2)}`}
+      onConfirm={() => void submit()}
+      track="var(--foreground)"
+      knob="var(--background)"
+      ink="var(--background)"
+    />
+  ) : (
+    <button
+      disabled
+      className="h-14 rounded-control bg-foreground px-4 text-body-lg font-semibold text-background disabled:opacity-40"
+    >
+      {sending ? "Sending…" : "Confirm withdrawal"}
+    </button>
+  );
+  const progress = view === "details" && !signature ? away.current : null;
+
   return (
-    <BottomSheet open={open} onClose={handleClose} title="Withdraw">
+    <BottomSheet open={open} onClose={handleClose} title={progress ? PROGRESS_TITLE[progress.state] : view === "network" ? "Send to" : "Withdraw"}>
       {signature ? (
         <div className="flex flex-col items-center gap-3 text-center">
           <p className="text-body text-foreground">Sent {formatUsdc(amountNum)} USDC.</p>
@@ -336,7 +417,7 @@ export function WithdrawSheet({
           </button>
         </div>
       ) : view === "enter" ? (
-        <EnterPinStep amount={formatUsdc(amountNum)} to={toAddress} busy={sending} error={error} attempt={attempt} onPin={(pin) => void submit(pin)} onBack={() => show("details")} onForgot={() => startPin(true)} />
+        <EnterPinStep amount={formatUsdc(amountNum)} to={toAddress} on={network?.name} busy={sending} error={error} attempt={attempt} onPin={(pin) => void submit(pin)} onBack={() => show("details")} onForgot={() => startPin(true)} />
       ) : view === "choose" || view === "again" ? (
         <ChoosePinStep
           again={view === "again"}
@@ -356,6 +437,31 @@ export function WithdrawSheet({
         <LockedStep until={until} onForgot={() => startPin(true)} onClose={handleClose} />
       ) : view === "waiting" ? (
         <WaitingStep until={until} justChanged={change} onClose={handleClose} />
+      ) : view === "network" ? (
+        <NetworkPicker value={network} onPick={pickNetwork} />
+      ) : progress ? (
+        <WithdrawProgress withdrawal={progress} onClose={handleClose} onAgain={away.dismiss} />
+      ) : withdrawNetworks ? (
+        <WithdrawForm
+          network={network}
+          wallet={balanceAddress ?? ""}
+          to={toAddress}
+          onTo={(v) => {
+            setError(null);
+            setToAddress(v);
+          }}
+          amount={amount}
+          onAmount={(v) => {
+            setError(null);
+            setAmount(v);
+          }}
+          balance={hasLoaded ? usdcBalance : null}
+          price={price}
+          message={error ? { text: error, bad: true } : notice ? { text: notice, bad: false } : !walletReady ? { text: "Getting your wallet ready…", bad: false } : null}
+          onPick={() => show("network")}
+        >
+          {action}
+        </WithdrawForm>
       ) : (
         <div className="flex flex-col gap-3">
           <input
@@ -388,31 +494,7 @@ export function WithdrawSheet({
           {error && <p className="text-caption text-no-ink">{error}</p>}
           {notice && <p className="text-caption text-secondary">{notice}</p>}
 
-          {outdated ? (
-            <Button variant="inverse" size="cta" onClick={() => window.location.reload()}>
-              Refresh
-            </Button>
-          ) : canSubmit && pinStep ? (
-            <Button variant="inverse" size="cta" onClick={() => follow(pinStep)}>
-              Continue
-            </Button>
-          ) : canSubmit ? (
-            // Money leaves on a deliberate slide, not a stray tap.
-            <SlideToConfirm
-              label={`Withdraw $${amountNum.toFixed(2)}`}
-              onConfirm={() => void submit()}
-              track="var(--foreground)"
-              knob="var(--background)"
-              ink="var(--background)"
-            />
-          ) : (
-            <button
-              disabled
-              className="h-14 rounded-control bg-foreground px-4 text-body-lg font-semibold text-background disabled:opacity-40"
-            >
-              {sending ? "Sending…" : "Confirm withdrawal"}
-            </button>
-          )}
+          {action}
         </div>
       )}
     </BottomSheet>

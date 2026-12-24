@@ -8,6 +8,8 @@ const MAX_AGE_MS = 10 * 60 * 1000;
 export interface WithdrawResume {
   to: string;
   amount: string;
+  /** The network it's going to, when it isn't Elysium. */
+  network: string | null;
   change: boolean;
 }
 
@@ -29,7 +31,7 @@ export function readWithdrawResume(): WithdrawResume | null {
   try {
     const r = JSON.parse(sessionStorage.getItem(KEY) ?? "null") as (WithdrawResume & { at: number }) | null;
     if (!r || typeof r.to !== "string" || typeof r.amount !== "string" || !(Date.now() - r.at < MAX_AGE_MS)) return null;
-    return { to: r.to, amount: r.amount, change: r.change === true };
+    return { to: r.to, amount: r.amount, network: typeof r.network === "string" ? r.network : null, change: r.change === true };
   } catch {
     return null;
   }

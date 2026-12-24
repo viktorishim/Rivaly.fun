@@ -134,15 +134,15 @@ export default function TermsPage() {
           items={[
             <>Rivaly doesn&rsquo;t lend, invest or otherwise use your balance.</>,
             <>
-              Withdrawals go to the Elysium address you enter. Blockchain transfers can&rsquo;t be reversed, so check the address — we
-              can&rsquo;t recover funds sent to the wrong one.
+              Withdrawals go to the address you enter, on Elysium or on another network if you pick one when it&rsquo;s offered. Blockchain
+              transfers can&rsquo;t be reversed, so check the address and the network — we can&rsquo;t recover funds sent to the wrong one.
             </>,
             <>
               Rivaly charges nothing to deposit or withdraw, and we pay the network fee when you stake or withdraw.
             </>,
             <>
-              When the Deposit screen offers other networks, that money is moved by Relay (relay.link), a separate company, and not by Rivaly.
-              Relay takes a fee, shown before you send. What arrives can differ slightly from the estimate. If Relay can&rsquo;t deliver, it
+              When Deposit or Withdraw offers other networks, money to or from them is moved by Relay (relay.link), a separate company, and not
+              by Rivaly. Relay takes a fee, and you see about how much arrives before you send. What arrives can differ slightly from that. If Relay can&rsquo;t deliver, it
               sends the money back to the wallet it came from, less network costs. It can&rsquo;t always do that for money sent from an
               exchange, or for amounts too small to cover those costs.
             </>,

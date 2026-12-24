@@ -16,6 +16,7 @@ import { isRelayRoute, RELAY_NETWORKS, type RelayDeposit, type RelayPrices, type
 type Db = Pick<SupabaseClient, "from" | "rpc">;
 
 export const RELAY_FLAG = "relay_deposits";
+export const RELAY_WITHDRAW_FLAG = "relay_withdrawals";
 /** A price this fresh is shown again without asking Relay. */
 const FRESH_MS = 10 * 60_000;
 /** Finished deposits stop showing after a day; the wallet history keeps them. */
@@ -24,13 +25,20 @@ const SHOW_FINISHED_MS = 24 * 60 * 60_000;
 export const RELAY_OFF = "Deposits from other networks are off right now. You can still send USDC on Elysium.";
 const TRY_AGAIN = "We couldn't get an address just now. Try again in a moment.";
 
-/** The switch, read from the database. Money paused, or anything unreadable, counts as off. */
-export async function relayFlagOn(db: Pick<Db, "from">): Promise<boolean> {
-  const { data, error } = await db.from("feature_flags").select("key, enabled").in("key", [RELAY_FLAG, "money_paused"]);
-  if (error || !data) return false;
-  const on = (key: string) => (data as { key: string; enabled: boolean }[]).some((f) => f.key === key && f.enabled === true);
-  return on(RELAY_FLAG) && !on("money_paused");
+export interface RelaySwitches {
+  deposits: boolean;
+  withdrawals: boolean;
 }
+
+/** The switches, read from the database. Money paused, or anything unreadable, counts as off. */
+export async function relaySwitches(db: Pick<Db, "from">): Promise<RelaySwitches> {
+  const { data, error } = await db.from("feature_flags").select("key, enabled").in("key", [RELAY_FLAG, RELAY_WITHDRAW_FLAG, "money_paused"]);
+  if (error || !data) return { deposits: false, withdrawals: false };
+  const on = (key: string) => (data as { key: string; enabled: boolean }[]).some((f) => f.key === key && f.enabled === true);
+  const paused = on("money_paused");
+  return { deposits: on(RELAY_FLAG) && !paused, withdrawals: on(RELAY_WITHDRAW_FLAG) && !paused };
+}
+export const relayFlagOn = async (db: Pick<Db, "from">): Promise<boolean> => (await relaySwitches(db)).deposits;
 
 /** Only mainnet, and only while Rivaly's USDC is the one Relay delivers. */
 export const relayFits = (cfg: ChainConfig | null): boolean => cfg !== null && cfg.chain.id === ELYSIUM_CHAIN_ID && getAddress(cfg.usdc) === getAddress(ELYSIUM_USDC);

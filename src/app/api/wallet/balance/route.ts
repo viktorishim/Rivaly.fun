@@ -3,7 +3,7 @@ import { chainConfig } from "@/lib/chain/config";
 import { chainReader } from "@/lib/chain/server";
 import { usdcCents } from "@/lib/chain/stakes";
 import { relayKey } from "@/lib/relay/api";
-import { relayFits, relayFlagOn } from "@/lib/relay/flow";
+import { relayFits, relaySwitches, type RelaySwitches } from "@/lib/relay/flow";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Balance reads for the browser: an Elysium wallet's USDC, read on the
@@ -36,13 +36,14 @@ async function read(address: string) {
   return { usdc: cents / 100, sol: 0 };
 }
 
-// Whether the Deposit screen offers other networks. Read at most every 30
+// Whether Deposit and Withdraw offer other networks. Read at most every 30
 // seconds, and never the reason a balance fails.
-let relay = { on: false, readAt: 0 };
-async function relayOffered(): Promise<boolean> {
-  if (!relayKey() || !relayFits(chainConfig())) return false;
-  if (Date.now() - relay.readAt > 30_000) relay = { on: await relayFlagOn(createAdminClient()).catch(() => false), readAt: Date.now() };
-  return relay.on;
+const RELAY_OFF: RelaySwitches = { deposits: false, withdrawals: false };
+let relay = { ...RELAY_OFF, readAt: 0 };
+async function relayOffered(): Promise<RelaySwitches> {
+  if (!relayKey() || !relayFits(chainConfig())) return RELAY_OFF;
+  if (Date.now() - relay.readAt > 30_000) relay = { ...(await relaySwitches(createAdminClient()).catch(() => RELAY_OFF)), readAt: Date.now() };
+  return relay;
 }
 
 export async function GET(request: Request) {
@@ -62,9 +63,9 @@ export async function GET(request: Request) {
     inFlight.set(key, pending);
   }
   try {
-    const [balances, otherNetworks] = await Promise.all([pending, network === "mainnet" ? relayOffered() : false]);
+    const [balances, offered] = await Promise.all([pending, network === "mainnet" ? relayOffered() : RELAY_OFF]);
     // Balances move with every stake and payout — never cached.
-    return Response.json({ ...balances, network, otherNetworks }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ ...balances, network, otherNetworks: offered.deposits, withdrawNetworks: offered.withdrawals }, { headers: { "cache-control": "no-store" } });
   } catch {
     return Response.json({ error: "balance unavailable" }, { status: 502 });
   }

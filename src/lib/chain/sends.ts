@@ -80,6 +80,9 @@ export function sendMessages(d: SendDraft) {
   };
 }
 
+/** The queue's name for a withdrawal: its signed nonce, so one signature is never sent twice. */
+export const withdrawKey = (wallet: Address, nonce: bigint) => `withdraw:${wallet.toLowerCase()}:${nonce.toString(16)}`;
+
 export interface SendSignatures {
   send: Hex;
   usdcPermit?: Hex | null;

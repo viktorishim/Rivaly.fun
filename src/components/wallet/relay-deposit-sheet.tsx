@@ -8,9 +8,10 @@ import { RivalyMark } from "@/components/rivaly-wordmark";
 import { Button, buttonClasses, IconButton } from "@/components/ui";
 import { COMPANY } from "@/lib/company";
 import type { RelayQuoteResult } from "@/lib/relay/flow";
-import { EXAMPLE_DOLLARS, RELAY_MIN_DOLLARS, RELAY_NETWORKS, ROUTE_NETWORK, type RelayDeposit, type RelayPrices, type RelayQuote, type RelayRoute } from "@/lib/relay/networks";
+import { EXAMPLE_DOLLARS, RELAY_NETWORKS, ROUTE_NETWORK, type RelayDeposit, type RelayPrices, type RelayQuote, type RelayRoute } from "@/lib/relay/networks";
 import { formatUsdc } from "@/lib/wallet/format";
 import { MoneyDots } from "./money-dots";
+import { NetworkLogo } from "./network-logo";
 import { SwapText } from "./swap-text";
 
 // Deposit, with other networks on: one address, one button. The Rivaly mark in
@@ -28,7 +29,7 @@ type Stage = "send" | "fees" | RelayDeposit["state"];
 /** The sheet's height on each screen, where the mark rests, and where the text under it starts. */
 const LAYOUT: Record<Stage, { height: number; mark: number; text: number }> = {
   send: { height: 598, mark: 276, text: 428 },
-  fees: { height: 592, mark: 276, text: 428 },
+  fees: { height: 736, mark: 276, text: 428 },
   moving: { height: 438, mark: 180, text: 312 },
   late: { height: 438, mark: 180, text: 312 },
   arrived: { height: 362, mark: 124, text: 180 },
@@ -37,6 +38,8 @@ const LAYOUT: Record<Stage, { height: number; mark: number; text: number }> = {
 };
 const CANVAS = { width: 300, height: 360, top: 60 };
 const CODE_SIZE = 214.5;
+/** Logos beside the fee line. The first few take both coins; the list behind it says what each one takes. */
+const SHOWN = 4;
 
 const cents = (micros: number) => formatUsdc(Math.floor(micros / 10_000) / 100);
 const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
@@ -110,6 +113,7 @@ export function RelayDepositSheet({
   const own = pane === "elysium";
   const quote = own ? null : quotes[pane];
   const error = own || quote ? null : errors[pane];
+  const here = RELAY_NETWORKS.filter((n) => n.route === pane);
   const address = own ? elysiumAddress : quote?.address;
 
   const answered = useCallback((route: RelayRoute, res: RelayQuoteResult | null) => {
@@ -311,10 +315,11 @@ export function RelayDepositSheet({
                             ) : (
                               <span className="flex items-center justify-center gap-2">
                                 <span className="flex gap-1">
-                                  {RELAY_NETWORKS.filter((n) => n.route === pane).map((n) => (
+                                  {here.slice(0, SHOWN).map((n) => (
                                     <NetworkLogo key={n.id} id={n.id} name={n.name} size={20} />
                                   ))}
                                 </span>
+                                {here.length > SHOWN && <span className="-ml-1 tabular-nums">+{here.length - SHOWN}</span>}
                                 Moved by Relay
                                 <span className="text-foreground">Fees ›</span>
                               </span>
@@ -372,16 +377,10 @@ function NetworkTabs({ value, onChange }: { value: Pane; onChange: (p: Pane) => 
   );
 }
 
-/** Named when it stands alone; silent beside the network's name. */
-function NetworkLogo({ id, name = "", size }: { id: string; name?: string; size: number }) {
-  // eslint-disable-next-line @next/next/no-img-element -- tiny static SVGs, nothing to optimise
-  return <img src={`/networks/${id}.svg`} alt={name} width={size} height={size} className="rounded-full" />;
-}
-
 function Fees({ prices }: { prices: RelayPrices | null }) {
   const rows = [
-    ...RELAY_NETWORKS.map((n) => ({ id: n.id, name: n.name, micros: prices?.[n.id] })),
-    { id: "elysium" as const, name: "Elysium", micros: EXAMPLE_DOLLARS * 1_000_000 },
+    ...RELAY_NETWORKS.map((n) => ({ id: n.id, name: n.name, coins: n.coins, micros: prices?.[n.id] })),
+    { id: "elysium" as const, name: "Elysium", coins: "USDC only", micros: EXAMPLE_DOLLARS * 1_000_000 },
   ];
   return (
     <div className="absolute inset-x-6 top-20">
@@ -391,15 +390,16 @@ function Fees({ prices }: { prices: RelayPrices | null }) {
       </p>
       <ul className="mt-3">
         {rows.map((r) => (
-          <li key={r.id} className="flex h-12 items-center gap-3 text-body-lg text-foreground">
+          <li key={r.id} className="flex h-10 items-center gap-3 text-body-lg text-foreground">
             <NetworkLogo id={r.id} size={28} />
             {r.name}
+            {r.coins && <span className="text-label text-secondary">{r.coins}</span>}
             <span className="ml-auto tabular-nums text-secondary">{r.micros ? cents(r.micros) : prices ? "–" : <span aria-label="Loading" className="block h-3 w-12 rounded-full bg-overlay-2" />}</span>
           </li>
         ))}
       </ul>
       <p className="mt-4 text-label text-secondary">
-        Send at least ${RELAY_MIN_DOLLARS}. Other coins can be lost. Don’t send from KuCoin, MEXC, HTX or Kraken. Relay, a separate company, moves the money.{" "}
+        USDC or USDT, unless it says otherwise. Other coins can be lost. At least $2, or $7 on Ethereum. Don’t send from KuCoin, MEXC, HTX or Kraken. Relay, a separate company, moves the money.{" "}
         <Link href="/terms#wallet" className="underline underline-offset-2 hover:text-foreground">
           Terms
         </Link>

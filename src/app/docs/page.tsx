@@ -232,8 +232,8 @@ export default function DocsPage() {
             <>Losers pay nothing beyond their stake, and winners always get back at least what they put in.</>,
             <>A room&rsquo;s fee is fixed when it&rsquo;s created and shown before you stake. Refunded rooms pay none.</>,
             <>
-              Rivaly charges nothing to deposit or withdraw. When the Deposit screen offers other networks, Relay, the company that moves the
-              money, takes its own fee, shown before you send.
+              Rivaly charges nothing to deposit or withdraw. When Deposit or Withdraw offers other networks, Relay, the company that
+              moves the money, takes its own fee, and you see about how much arrives before you send.
             </>,
           ]}
         />

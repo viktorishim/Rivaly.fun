@@ -36,6 +36,7 @@ import {
   sendMessages,
   type SendDraft,
   type SendSignatures,
+  withdrawKey,
 } from "./sends.ts";
 
 if (typeof window !== "undefined") {
@@ -132,7 +133,7 @@ export async function submitSend(admin: Admin, userId: string, wallet: Address, 
   if (stopped) return { ok: false, ...stopped };
 
   const row = await settleJob(queueDeps(admin), {
-    key: `withdraw:${wallet.toLowerCase()}:${t.nonce.toString(16)}`,
+    key: withdrawKey(wallet, t.nonce),
     role: "relayer",
     kind: "withdraw",
     to: cfg.transfers,

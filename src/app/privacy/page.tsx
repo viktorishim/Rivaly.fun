@@ -165,9 +165,9 @@ export default function PrivacyPage() {
               Cloudinary (photos), Klipy (GIF search, which receives a coded ID, not your name) and Render (scheduled jobs).
             </>,
             <>
-              <strong>Relay</strong>, only if you ask to deposit from another network when the Deposit screen offers it. We send it your wallet
-              addresses and which kind of network you picked, never your name, username or email. It sees the payments you send to the
-              address it gives you. Relay checks wallet addresses against sanctions and
+              <strong>Relay</strong>, only if you deposit from, or withdraw to, another network when that&rsquo;s offered. We send it your wallet
+              addresses, the network, and for a withdrawal the address and amount you enter, never your name, username or email. It sees the
+              payments made through the addresses it gives. Relay checks wallet addresses against sanctions and
               risk lists, under its own privacy policy.
             </>,
             <>
@@ -282,7 +282,7 @@ export default function PrivacyPage() {
         <p>
           When this policy changes, we&rsquo;ll update the date at the top, and tell you in the app before material changes take effect.
         </p>
-        <p className="text-caption text-tertiary">{effective}: what Relay receives if you deposit from another network, when that is offered.</p>
+        <p className="text-caption text-tertiary">{effective}: what Relay receives if you deposit from, or withdraw to, another network, when that is offered.</p>
       </DocSection>
 
       <DocSection id="contact" n={n("contact")} title="Contact">

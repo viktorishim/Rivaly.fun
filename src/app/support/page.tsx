@@ -69,27 +69,27 @@ const TOPICS: { id: string; title: string; items: Faq[] }[] = [
         "How do I add funds?",
         <>
           Open Wallet and tap Deposit. You&rsquo;ll see your Rivaly wallet address and a QR code. Send USDC to it on the Elysium network.
-          Anything else, or USDC on another network, won&rsquo;t arrive, so check the network before you send. If the Deposit screen shows
-          other networks too, you can send USDC or USDT from any network it names, to the address it gives you.
+          Anything else, or USDC on another network, won&rsquo;t arrive, so check the network before you send. If the Deposit screen shows other networks too, you can send the coins it names, on the networks it names, to the address it gives you.
         </>,
-        "Open Wallet and tap Deposit. You'll see your Rivaly wallet address and a QR code. Send USDC to it on the Elysium network. Anything else, or USDC on another network, won't arrive, so check the network before you send. If the Deposit screen shows other networks too, you can send USDC or USDT from any network it names, to the address it gives you.",
+        "Open Wallet and tap Deposit. You'll see your Rivaly wallet address and a QR code. Send USDC to it on the Elysium network. Anything else, or USDC on another network, won't arrive, so check the network before you send. If the Deposit screen shows other networks too, you can send the coins it names, on the networks it names, to the address it gives you.",
       ),
       faq(
-        "My deposit from another network hasn't arrived.",
+        "My money to or from another network hasn't arrived.",
         <>
-          Deposits from other networks, when the Deposit screen offers them, are carried by Relay, a separate company. Open Deposit to see how
-          yours is getting on. If it can&rsquo;t be delivered, Relay sends it back to the wallet it came from, less network costs. If it says
-          it needs help, or you sent it from an exchange, email us the reference shown there.
+          When Rivaly offers other networks, that money is carried by Relay, a separate company. Open Deposit or Withdraw to see how it&rsquo;s
+          getting on. If it can&rsquo;t be delivered, Relay sends it back to the wallet it came from, less network costs. If it says it needs
+          help, or you sent it from an exchange, email us the reference shown there.
         </>,
-        "Deposits from other networks, when the Deposit screen offers them, are carried by Relay, a separate company. Open Deposit to see how yours is getting on. If it can't be delivered, Relay sends it back to the wallet it came from, less network costs. If it says it needs help, or you sent it from an exchange, email us the reference shown there.",
+        "When Rivaly offers other networks, that money is carried by Relay, a separate company. Open Deposit or Withdraw to see how it's getting on. If it can't be delivered, Relay sends it back to the wallet it came from, less network costs. If it says it needs help, or you sent it from an exchange, email us the reference shown there.",
       ),
       faq(
         "How do I withdraw?",
         <>
-          Open Wallet, tap Withdraw and enter an Elysium address (0x…). Rivaly charges nothing and pays the network fee. Blockchain transfers
-          can&rsquo;t be reversed, so check the address.
+          Open Wallet, tap Withdraw and enter an Elysium address (0x…). Rivaly charges nothing and pays the network fee. If
+          the Withdraw screen offers other networks, pick one and enter your address there: Relay, a separate company, moves the money and takes
+          a fee, and you see what arrives before you confirm. Blockchain transfers can&rsquo;t be reversed, so check the address and the network.
         </>,
-        "Open Wallet, tap Withdraw and enter an Elysium address (0x…). Rivaly charges nothing and pays the network fee. Blockchain transfers can't be reversed, so check the address.",
+        "Open Wallet, tap Withdraw and enter an Elysium address (0x…). Rivaly charges nothing and pays the network fee. If the Withdraw screen offers other networks, pick one and enter your address there: Relay, a separate company, moves the money and takes a fee, and you see what arrives before you confirm. Blockchain transfers can't be reversed, so check the address and the network.",
       ),
     ],
   },
