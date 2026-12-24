@@ -271,6 +271,8 @@ async function settleHasWork(): Promise<boolean> {
     nearIds.length === 0
       ? 0
       : count(supabase.from("rooms").select("id", { count: "exact", head: true }).in("status", ["open", "live"]).in("match_id", nearIds)),
+    // Rooms with a result whose money hasn't gone out yet, such as one voided early.
+    count(supabase.from("rooms").select("id", { count: "exact", head: true }).in("status", ["open", "live"]).not("resolved_outcome", "is", null)),
     // Stakes, fee claims and welcome credits still landing on chain.
     count(supabase.from("stake_intents").select("id", { count: "exact", head: true }).eq("status", "submitted")),
     count(supabase.from("fee_claims").select("id", { count: "exact", head: true }).in("status", ["pending", "sent"])),

@@ -207,7 +207,9 @@ export interface SettleRunResult {
  * The rooms a pass visits, soonest first: those whose stakes close within six
  * hours (or already have), and any further out whose match has changed (it
  * kicked off, finished, was postponed or cancelled, or moved within six
- * hours). A room on a match months away that nothing has happened to has
+ * hours). A room that already has its result, such as one voided early, is
+ * always visited: its money is owed however far off the match is.
+ * A room on a match months away that nothing has happened to has
  * nothing to settle and mustn't take a slot from one that does.
  */
 async function dueRoomIds(admin: Admin): Promise<string[]> {
@@ -220,10 +222,14 @@ async function dueRoomIds(admin: Admin): Promise<string[]> {
       .or(`chain_lock_at.is.null,chain_lock_at.lte.${soon}`)
       .order("chain_lock_at", { ascending: true, nullsFirst: true })
       .limit(200),
-    admin.from("rooms").select("id, match_id").in("status", ["open", "live"]).gt("chain_lock_at", soon).limit(1000),
+    admin.from("rooms").select("id, match_id, resolved_outcome").in("status", ["open", "live"]).gt("chain_lock_at", soon).limit(1000),
   ]);
   const ids = ((near ?? []) as { id: string }[]).map((r) => r.id);
-  const farRooms = (far ?? []) as { id: string; match_id: string }[];
+  const farRooms: { id: string; match_id: string }[] = [];
+  for (const r of (far ?? []) as { id: string; match_id: string; resolved_outcome: string | null }[]) {
+    if (r.resolved_outcome) ids.push(r.id);
+    else farRooms.push(r);
+  }
   const matchIds = [...new Set(farRooms.map((r) => String(r.match_id)))];
   const moved = new Set<string>();
   // In batches, so the request stays a sensible size.
