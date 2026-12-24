@@ -143,7 +143,7 @@ export default function TermsPage() {
             <>
               When the Deposit screen offers other networks, that money is moved by Relay (relay.link), a separate company, and not by Rivaly.
               Relay takes a fee, shown before you send. What arrives can differ slightly from the estimate. If Relay can&rsquo;t deliver, it
-              sends the money back to the wallet it came from, less network costs. It can&rsquo;t always do that for money sent from an
+              sends the money back to the wallet it came from (on Tron, to the address you gave), less network costs. It can&rsquo;t always do that for money sent from an
               exchange, or for amounts too small to cover those costs.
             </>,
             <>

@@ -166,7 +166,7 @@ export default function PrivacyPage() {
             </>,
             <>
               <strong>Relay</strong>, only if you ask to deposit from another network when the Deposit screen offers it. We send it your wallet
-              addresses and which kind of network you picked, never your name, username or email. It sees the payments you send to the
+              addresses (with the Tron address you give for returns, if you use Tron) and which kind of network you picked, never your name, username or email. It sees the payments you send to the
               address it gives you. Relay checks wallet addresses against sanctions and
               risk lists, under its own privacy policy.
             </>,

@@ -1,8 +1,9 @@
 // Server-only. Deposits from other networks: who may start one, whose wallet it
 // goes to, and how it's getting on.
 //
-// The browser only ever says which kind of network the money is on. The wallet is read from
-// the account's own profile here, and Relay's answer has to name that same
+// The browser only ever says which kind of network the money is on and, for
+// Tron, where a failed payment goes back. The wallet is read from the account's
+// own profile here, and Relay's answer has to name that same
 // wallet (check.ts) before its address is saved or shown. The money goes from
 // the sender to Relay to the person's wallet; it never passes through Rivaly.
 
@@ -11,7 +12,8 @@ import { getAddress, isAddress } from "viem";
 import type { ChainConfig } from "../chain/config.ts";
 import { RelayError, type RelayApi } from "./api.ts";
 import { ELYSIUM_CHAIN_ID, ELYSIUM_USDC, isSolanaAddress, priceBody, quoteBody, readDeposits, readPrice, readQuote, RelayMismatch } from "./check.ts";
-import { isRelayRoute, RELAY_NETWORKS, type RelayDeposit, type RelayPrices, type RelayQuote, type RelayRoute } from "./networks.ts";
+import { isRelayRoute, RELAY_NETWORKS, type RelayDeposit, type RelayPrices, type RelayQuote, type RelayRoute, ROUTE_NETWORK } from "./networks.ts";
+import { isTronAddress } from "./tron.ts";
 
 type Db = Pick<SupabaseClient, "from" | "rpc">;
 
@@ -35,7 +37,7 @@ export async function relayFlagOn(db: Pick<Db, "from">): Promise<boolean> {
 /** Only mainnet, and only while Rivaly's USDC is the one Relay delivers. */
 export const relayFits = (cfg: ChainConfig | null): boolean => cfg !== null && cfg.chain.id === ELYSIUM_CHAIN_ID && getAddress(cfg.usdc) === getAddress(ELYSIUM_USDC);
 
-export type RelayQuoteResult = { ok: true; quote: RelayQuote } | { ok: false; error: string };
+export type RelayQuoteResult = { ok: true; quote: RelayQuote } | { ok: false; error: string; askRefund?: true };
 
 interface SavedRow {
   route: string;
@@ -43,8 +45,10 @@ interface SavedRow {
   arrive_micros: number;
   seconds: number;
   quoted_at: string;
+  /** Empty everywhere but Tron. */
+  refund_to: string;
 }
-const COLUMNS = "route, deposit_address, arrive_micros, seconds, quoted_at";
+const COLUMNS = "route, deposit_address, arrive_micros, seconds, quoted_at, refund_to";
 
 async function walletOf(db: Db, userId: string): Promise<{ wallet: string; solana: string | null } | null> {
   const { data, error } = await db.from("profiles").select("evm_wallet_address, dynamic_wallet_address").eq("id", userId).maybeSingle();
@@ -54,7 +58,7 @@ async function walletOf(db: Db, userId: string): Promise<{ wallet: string; solan
   return { wallet: getAddress(p.evm_wallet_address), solana: isSolanaAddress(p.dynamic_wallet_address) ? p.dynamic_wallet_address : null };
 }
 
-const quoteFrom = (route: RelayRoute, r: SavedRow): RelayQuote => ({ route, address: r.deposit_address, arriveMicros: Number(r.arrive_micros), seconds: r.seconds });
+const quoteFrom = (route: RelayRoute, r: SavedRow): RelayQuote => ({ route, address: r.deposit_address, arriveMicros: Number(r.arrive_micros), seconds: r.seconds, refundTo: r.refund_to || null });
 
 function messageFor(e: unknown): string {
   if (e instanceof RelayError) {
@@ -65,8 +69,11 @@ function messageFor(e: unknown): string {
   return TRY_AGAIN;
 }
 
-/** This person's address for a kind of network. The caller has checked the switch and the network. */
-export async function relayAddress(db: Db, api: RelayApi, userId: string, route: unknown, now = Date.now()): Promise<RelayQuoteResult> {
+/**
+ * This person's address for a kind of network. The caller has checked the switch
+ * and the network. `refundTo` is for Tron: given once, then remembered.
+ */
+export async function relayAddress(db: Db, api: RelayApi, userId: string, route: unknown, refundTo?: unknown, now = Date.now()): Promise<RelayQuoteResult> {
   if (!isRelayRoute(route)) return { ok: false, error: "Pick a network." };
   const { data: restricted, error: restrictedError } = await db.rpc("is_restricted", { p_user: userId });
   if (restrictedError) return { ok: false, error: TRY_AGAIN };
@@ -77,14 +84,25 @@ export async function relayAddress(db: Db, api: RelayApi, userId: string, route:
   // One address per person and route, for good: it takes any number of
   // deposits, so one that was copied yesterday still works today and every
   // deposit can be followed from the same place.
-  const key = { user_id: userId, route, recipient: me.wallet };
-  const { data: known, error: readError } = await db.from("relay_addresses").select(COLUMNS).match(key).maybeSingle();
-  if (readError) return { ok: false, error: TRY_AGAIN };
-  if (known && now - Date.parse((known as SavedRow).quoted_at) < FRESH_MS) return { ok: true, quote: quoteFrom(route, known as SavedRow) };
+  // (On Tron, one for each place a failed payment may go back to.)
+  const { data: rows, error: readError } = await db.from("relay_addresses").select(COLUMNS).match({ user_id: userId, route, recipient: me.wallet }).order("quoted_at", { ascending: false });
+  if (readError || !rows) return { ok: false, error: TRY_AGAIN };
+  const mine = rows as SavedRow[];
+  let returns = "";
+  if (route === "tron") {
+    const given = typeof refundTo === "string" ? refundTo.trim() : null;
+    if (given === null && !mine[0]) return { ok: false, error: "", askRefund: true };
+    returns = given ?? mine[0].refund_to;
+    if (!isTronAddress(returns) || returns === ROUTE_NETWORK.tron.token) return { ok: false, error: "That isn't a Tron address. Check for a typo.", askRefund: true };
+    if (mine.some((r) => r.deposit_address === returns)) return { ok: false, error: "That's your deposit address. Use your own.", askRefund: true };
+  }
+  const key = { user_id: userId, route, recipient: me.wallet, refund_to: returns };
+  const known = mine.find((r) => r.refund_to === returns);
+  if (known && refundTo === undefined && now - Date.parse(known.quoted_at) < FRESH_MS) return { ok: true, quote: quoteFrom(route, known) };
 
   let quote: RelayQuote;
   try {
-    const q = { route, recipient: me.wallet, recovery: route === "evm" ? me.wallet : me.solana };
+    const q = { route, recipient: me.wallet, recovery: { evm: me.wallet, solana: me.solana, tron: null }[route], refundTo: returns || null };
     quote = readQuote(await api.quote(quoteBody(q)), q);
   } catch (e) {
     console.error("[relay] quote refused", route, e instanceof Error ? e.message : "unknown error");
@@ -94,7 +112,7 @@ export async function relayAddress(db: Db, api: RelayApi, userId: string, route:
   const price = { arrive_micros: quote.arriveMicros, seconds: quote.seconds, quoted_at: new Date(now).toISOString() };
   const { error: insertError } = await db
     .from("relay_addresses")
-    .upsert({ ...key, ...price, deposit_address: quote.address }, { onConflict: "user_id,route,recipient", ignoreDuplicates: true });
+    .upsert({ ...key, ...price, deposit_address: quote.address }, { onConflict: "user_id,route,recipient,refund_to", ignoreDuplicates: true });
   if (insertError) {
     console.error("[relay] address not saved", insertError.message);
     return { ok: false, error: TRY_AGAIN };

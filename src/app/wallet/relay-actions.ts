@@ -1,7 +1,7 @@
 "use server";
 
 // Deposits from other networks (lib/relay/flow.ts): works out who's asking and
-// whether the switch is on. Nothing here takes a wallet address from the browser.
+// whether the switch is on. The wallet that receives money never comes from the browser.
 
 import { chainConfig } from "@/lib/chain/config";
 import { syncNetwork } from "@/lib/chain/network";
@@ -36,13 +36,13 @@ async function signedInUser(): Promise<string | null> {
 
 const onMainnet = async () => (await syncNetwork()) === "mainnet" && relayFits(chainConfig()) && relayKey() !== null;
 
-export async function relayDepositAddress(route: RelayRoute): Promise<RelayQuoteResult> {
+export async function relayDepositAddress(route: RelayRoute, refundTo?: string): Promise<RelayQuoteResult> {
   const userId = await signedInUser();
   if (!userId) return { ok: false, error: "Sign in to add money." };
   if (limited("address", userId)) return { ok: false, error: "That's a lot of tries. Wait a minute and try again." };
   const db = createAdminClient();
   if (!(await onMainnet()) || !(await relayFlagOn(db))) return { ok: false, error: RELAY_OFF };
-  return relayAddress(db, relayApi, userId, route);
+  return relayAddress(db, relayApi, userId, route, refundTo);
 }
 
 /** Null when it can't be read right now: the screen keeps what it has. */
