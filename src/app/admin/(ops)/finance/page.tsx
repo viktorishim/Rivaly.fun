@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { atLeast, requireAdmin } from "@/lib/admin/guard";
-import { db, displayName, eventContext, loadEvents, rpc } from "@/lib/admin/data";
+import { db, displayName, eventContext, loadEvents, moneyScope, rpc } from "@/lib/admin/data";
 import { describeEvent } from "@/lib/admin/events";
 import { contractBooks } from "@/lib/chain/fees";
 import { explorerTxUrl } from "@/lib/wallet/constants";
@@ -49,13 +49,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
 async function OverviewTab({ canWithdraw }: { canWithdraw: boolean }) {
   const admin = db();
+  const { chainId } = await moneyScope();
   const [o, days, books, { data: settings }, { data: rivalyFees }, { data: openClaims }] = await Promise.all([
     rpc<Overview>("admin_overview"),
     rpc<Day[]>("admin_daily", { p_days: 30 }),
     chainConfig() ? contractBooks().catch(() => null) : Promise.resolve(null),
     admin.from("platform_settings").select("fees_enabled, rivaly_fee_bps, host_fee_bps, fee_wallet").eq("id", true).maybeSingle(),
-    admin.from("room_fees").select("cents, chain, claim:fee_claims(status)").eq("kind", "rivaly"),
-    admin.from("room_fees").select("cents, claim:fee_claims(status)").eq("kind", "host"),
+    admin.from("room_fees").select("cents, chain, claim:fee_claims(status), room:rooms!inner(chain_id)").eq("kind", "rivaly").eq("room.chain_id", chainId),
+    admin.from("room_fees").select("cents, claim:fee_claims(status), room:rooms!inner(chain_id)").eq("kind", "host").eq("room.chain_id", chainId),
   ]);
   const unpaid = (rows: unknown) =>
     ((rows ?? []) as { cents: number; claim: { status: string } | null }[]).filter((f) => f.claim?.status !== "confirmed").reduce((s, f) => s + Number(f.cents), 0);
@@ -114,7 +115,8 @@ async function OverviewTab({ canWithdraw }: { canWithdraw: boolean }) {
 }
 
 async function Ledger({ types, status }: { types: string[]; status?: "failed" }) {
-  const events = await loadEvents({ types, limit: 200, status });
+  const { since } = await moneyScope();
+  const events = await loadEvents({ types, limit: 200, status, since });
   const ctx = await eventContext(events);
   const rows = events.map((e) => ({ e, l: describeEvent(e, ctx) }));
   const columns: Column<(typeof rows)[number]>[] = [
@@ -131,9 +133,11 @@ async function Ledger({ types, status }: { types: string[]; status?: "failed" })
 type AdminDb = ReturnType<typeof db>;
 
 async function StakesTab({ admin }: { admin: AdminDb }) {
+  const { chainId } = await moneyScope();
   const { data } = await admin
     .from("entries")
-    .select("id, side, amount_cents, created_at, stake_tx_signature, user_id, profile:profiles(username, display_name), room:rooms(id, prediction, status, pool_total_cents)")
+    .select("id, side, amount_cents, created_at, stake_tx_signature, user_id, profile:profiles(username, display_name), room:rooms!inner(id, prediction, status, pool_total_cents)")
+    .eq("room.chain_id", chainId)
     .order("created_at", { ascending: false })
     .limit(200);
   type R = { id: string; side: string; amount_cents: number; created_at: string; stake_tx_signature: string | null; user_id: string; profile: { username: string; display_name: string } | null; room: { id: string; prediction: string; status: string; pool_total_cents: number } | null };
@@ -151,9 +155,11 @@ async function StakesTab({ admin }: { admin: AdminDb }) {
 }
 
 async function PayoutsTab({ admin }: { admin: AdminDb }) {
+  const { chainId } = await moneyScope();
   const { data } = await admin
     .from("entries")
-    .select("id, is_winner, payout_cents, amount_cents, payout_tx_signature, user_id, profile:profiles(username, display_name), room:rooms(id, prediction, settled_at)")
+    .select("id, is_winner, payout_cents, amount_cents, payout_tx_signature, user_id, profile:profiles(username, display_name), room:rooms!inner(id, prediction, settled_at)")
+    .eq("room.chain_id", chainId)
     .not("payout_cents", "is", null)
     .order("created_at", { ascending: false })
     .limit(200);
@@ -172,9 +178,10 @@ async function PayoutsTab({ admin }: { admin: AdminDb }) {
 }
 
 async function FeesTab({ admin }: { admin: AdminDb }) {
+  const { chainId, since } = await moneyScope();
   const [{ data: fees }, { data: claims }] = await Promise.all([
-    admin.from("room_fees").select("room_id, kind, cents, created_at, recipient_id, room:rooms(prediction), recipient:profiles(username, display_name), claim:fee_claims(status)").order("created_at", { ascending: false }).limit(200),
-    admin.from("fee_claims").select("id, kind, cents, status, wallet, payout_tx_signature, created_at, user:profiles(username, display_name)").order("created_at", { ascending: false }).limit(100),
+    admin.from("room_fees").select("room_id, kind, cents, created_at, recipient_id, room:rooms!inner(prediction), recipient:profiles(username, display_name), claim:fee_claims(status)").eq("room.chain_id", chainId).order("created_at", { ascending: false }).limit(200),
+    admin.from("fee_claims").select("id, kind, cents, status, wallet, payout_tx_signature, created_at, user:profiles(username, display_name)").gte("created_at", since).order("created_at", { ascending: false }).limit(100),
   ]);
   type F = { room_id: string; kind: string; cents: number; created_at: string; recipient_id: string | null; room: { prediction: string } | null; recipient: { username: string; display_name: string } | null; claim: { status: string } | null };
   type C = { id: string; kind: string; cents: number; status: string; wallet: string; payout_tx_signature: string | null; created_at: string; user: { username: string; display_name: string } | null };
@@ -206,10 +213,12 @@ async function FeesTab({ admin }: { admin: AdminDb }) {
 }
 
 async function FailedTab({ admin }: { admin: AdminDb }) {
+  const { since } = await moneyScope();
   const { data: intents } = await admin
     .from("stake_intents")
     .select("id, kind, amount_cents, error, created_at, tx_signature, user_id, room_id, profile:profiles(username, display_name)")
     .eq("status", "failed")
+    .gte("created_at", since)
     .order("created_at", { ascending: false })
     .limit(100);
   type I = { id: string; kind: string; amount_cents: number; error: string | null; created_at: string; tx_signature: string | null; user_id: string; room_id: string | null; profile: { username: string; display_name: string } | null };

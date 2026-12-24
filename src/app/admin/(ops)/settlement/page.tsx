@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/admin/guard";
-import { db, rpc } from "@/lib/admin/data";
+import { db, moneyScope, rpc } from "@/lib/admin/data";
 import { DataTable, Kpi, KpiGrid, PageHeader, Section, StatePill, Tabs, num, usd, when, type Column } from "@/components/admin/ui";
 import { LiveStream } from "@/components/admin/live-stream";
 import { eventContext, loadEvents } from "@/lib/admin/data";
@@ -104,10 +104,11 @@ async function Queue() {
 }
 
 async function History() {
+  const { chainId } = await moneyScope();
   const [settled, refunded, { data: timings }] = await Promise.all([
     rpc<Room[]>("admin_rooms", { p_state: "settled", p_limit: 200 }),
     rpc<Room[]>("admin_rooms", { p_state: "refunded", p_limit: 200 }),
-    db().from("rooms").select("resolved_at, settled_at").not("settled_at", "is", null).not("resolved_at", "is", null).limit(500),
+    db().from("rooms").select("resolved_at, settled_at").eq("chain_id", chainId).not("settled_at", "is", null).not("resolved_at", "is", null).limit(500),
   ]);
   const secs = ((timings ?? []) as { resolved_at: string; settled_at: string }[]).map((t) => (+new Date(t.settled_at) - +new Date(t.resolved_at)) / 1000).filter((s) => s >= 0).sort((a, b) => a - b);
   const median = secs.length ? secs[Math.floor(secs.length / 2)] : null;

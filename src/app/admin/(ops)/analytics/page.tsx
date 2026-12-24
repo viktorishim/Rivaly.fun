@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/admin/guard";
-import { db, rpc } from "@/lib/admin/data";
+import { db, moneyScope, rpc } from "@/lib/admin/data";
 import { Bars, DataTable, Funnel, Kpi, KpiGrid, PageHeader, Section, Tabs, num, usd, type Column } from "@/components/admin/ui";
 
 // Why things are happening: growth, activation, engagement and retention,
@@ -160,14 +160,15 @@ async function Engagement({ days }: { days: Day[] }) {
 }
 
 async function Rooms({ days }: { days: Day[] }) {
-  const { data: rooms } = await db().from("rooms").select("id, prediction, market_type, visibility, participant_count, pool_total_cents, yes_total_cents, no_total_cents, status").limit(5000);
+  const { chainId } = await moneyScope();
+  const { data: rooms } = await db().from("rooms").select("id, prediction, market_type, visibility, participant_count, pool_total_cents, yes_total_cents, no_total_cents, status").eq("chain_id", chainId).limit(5000);
   type R = { id: string; prediction: string; market_type: string; visibility: string; participant_count: number; pool_total_cents: number; yes_total_cents: number; no_total_cents: number; status: string };
   const rs = (rooms ?? []) as R[];
   const staked = rs.filter((r) => r.participant_count > 0);
   const twoSided = staked.filter((r) => r.yes_total_cents > 0 && r.no_total_cents > 0).length;
   const markets = new Map<string, number>();
   for (const r of rs) markets.set(r.market_type ?? "custom", (markets.get(r.market_type ?? "custom") ?? 0) + 1);
-  const { data: entries } = await db().from("entries").select("side, amount_cents").limit(20000);
+  const { data: entries } = await db().from("entries").select("side, amount_cents, room:rooms!inner(chain_id)").eq("room.chain_id", chainId).limit(20000);
   const es = (entries ?? []) as { side: string; amount_cents: number }[];
   const buckets: [string, number, number][] = [["under $5", 0, 500], ["$5–$20", 500, 2000], ["$20–$50", 2000, 5000], ["$50–$200", 5000, 20000], ["$200+", 20000, Infinity]];
   const top = [...rs].sort((a, b) => b.pool_total_cents - a.pool_total_cents).slice(0, 10);

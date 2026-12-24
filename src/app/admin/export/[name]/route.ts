@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getAdmin } from "@/lib/admin/guard";
 import { recordAdminAction } from "@/lib/admin/audit";
-import { db } from "@/lib/admin/data";
+import { db, moneyScope } from "@/lib/admin/data";
 import { datasetById, paramsFrom } from "@/lib/data/datasets";
 import { toCsv } from "@/lib/data/format";
 import { QUESTIONS } from "@/lib/tester-feedback";
@@ -55,6 +55,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ name: strin
     rows = await dataset.run(admin, paramsFrom(url.searchParams));
     columns = dataset.columns.map((c) => c.name);
   } else {
+    const scope = await moneyScope();
     switch (name) {
       case "users":
         rows = await rpcPaged("admin_users", { p_filter: "all" });
@@ -63,14 +64,15 @@ export async function GET(request: Request, ctx: { params: Promise<{ name: strin
         rows = await rpcPaged("admin_rooms", { p_state: "all" });
         break;
       case "stakes":
-        rows = (await allRows((a, b) => admin.from("entries").select("id, created_at, room_id, user_id, side, amount_cents, is_winner, payout_cents, stake_tx_signature, payout_tx_signature").gte("created_at", from).lte("created_at", to).order("created_at").range(a, b))) as Record<string, unknown>[];
+        rows = (await allRows((a, b) => admin.from("entries").select("id, created_at, room_id, user_id, side, amount_cents, is_winner, payout_cents, stake_tx_signature, payout_tx_signature, room:rooms!inner(chain_id)").eq("room.chain_id", scope.chainId).gte("created_at", from).lte("created_at", to).order("created_at").range(a, b))) as Record<string, unknown>[];
+        for (const row of rows) delete row.room;
         break;
       case "events":
         rows = await allRows((a, b) => admin.from("platform_events").select("id, at, type, user_id, room_id, match_id, tx_signature, amount_cents, source, status, metadata").gte("at", from).lte("at", to).order("at").range(a, b));
         break;
       case "transactions":
         rows = await allRows((a, b) =>
-          admin.from("platform_events").select("at, type, user_id, room_id, amount_cents, tx_signature, status").in("type", ["STAKE_PLACED", "PAYOUT_SENT", "REFUND_SENT", "DEPOSIT", "WITHDRAWAL", "CLAIM_COMPLETED", "FEE_EARNED", "STAKE_FAILED", "CLAIM_FAILED"]).gte("at", from).lte("at", to).order("at").range(a, b),
+          admin.from("platform_events").select("at, type, user_id, room_id, amount_cents, tx_signature, status").in("type", ["STAKE_PLACED", "PAYOUT_SENT", "REFUND_SENT", "DEPOSIT", "WITHDRAWAL", "CLAIM_COMPLETED", "FEE_EARNED", "STAKE_FAILED", "CLAIM_FAILED"]).gte("at", from > scope.since ? from : scope.since).lte("at", to).order("at").range(a, b),
         );
         break;
       case "analytics":

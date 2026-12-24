@@ -1,4 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { NETWORK_CHAIN } from "@/lib/chain/config";
+import { syncNetwork } from "@/lib/chain/network";
 import type { EventContext, PlatformEvent } from "./events";
 
 // Server-side reads shared across admin pages. Always called after
@@ -40,15 +42,29 @@ export function displayName(u: { username: string; display_name: string }): stri
   return !u.display_name || UUIDISH.test(u.display_name) ? `@${u.username}` : u.display_name;
 }
 
-export async function loadEvents(opts: { types?: string[]; userId?: string; roomId?: string; matchId?: string; limit?: number; status?: "failed" }): Promise<PlatformEvent[]> {
+export async function loadEvents(opts: { types?: string[]; userId?: string; roomId?: string; matchId?: string; limit?: number; status?: "failed"; since?: string }): Promise<PlatformEvent[]> {
   let q = db().from("platform_events").select("*").order("at", { ascending: false }).limit(opts.limit ?? 50);
   if (opts.types?.length) q = q.in("type", opts.types);
   if (opts.userId) q = q.eq("user_id", opts.userId);
   if (opts.roomId) q = q.eq("room_id", opts.roomId);
   if (opts.matchId) q = q.eq("match_id", opts.matchId);
   if (opts.status) q = q.eq("status", opts.status);
+  if (opts.since) q = q.gte("at", opts.since);
   const { data } = await q;
   return (data ?? []) as PlatformEvent[];
+}
+
+/**
+ * What counts as money right now: rooms on the active network, and anything
+ * without a room (deposits, withdrawals, claims) since the last network switch.
+ */
+export async function moneyScope(): Promise<{ chainId: number; since: string }> {
+  const [network, { data }] = await Promise.all([
+    syncNetwork(),
+    db().from("admin_audit").select("at").eq("action", "switch_network").order("at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (network === "unknown") throw new Error("The active network couldn't be read. Refresh to try again.");
+  return { chainId: NETWORK_CHAIN[network].id, since: (data?.at as string | undefined) ?? new Date(0).toISOString() };
 }
 
 export async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
