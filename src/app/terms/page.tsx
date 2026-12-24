@@ -20,7 +20,7 @@ const TOC = [
   { id: "agreement", label: "These terms" },
   { id: "eligibility", label: "Who can use Rivaly" },
   { id: "account", label: "Your account" },
-  { id: "beta", label: "The beta and test funds" },
+  { id: "beta", label: "The beta" },
   { id: "wallet", label: "Your wallet" },
   { id: "rooms", label: "Rooms and predictions" },
   { id: "stakes", label: "Stakes and escrow" },
@@ -64,7 +64,7 @@ export default function TermsPage() {
           { text: "Once your stake is in a room it stays there until the room settles. There's no cashing out early.", href: "#stakes" },
           { text: "Rooms settle on official match data. If a match is called off or nobody takes the other side, everyone is refunded in full.", href: "#settlement" },
           { text: "Any fee is a share of the winners' profit, never of a stake, and it's shown before you play.", href: "#fees" },
-          { text: "During the beta, balances are test USDC with no cash value.", href: "#beta" },
+          { text: "Rivaly is in beta with real money. Only stake what you can afford to lose.", href: "#beta" },
         ]}
         note="This summary is here to help. The full terms below are what apply."
       />
@@ -111,26 +111,24 @@ export default function TermsPage() {
         </p>
       </DocSection>
 
-      <DocSection id="beta" n={n("beta")} title="The beta and test funds">
-        <Callout title="Rivaly is in beta. Balances are test USDC with no cash value.">
-          Nothing you stake, win or earn during the beta can be exchanged for money.
+      <DocSection id="beta" n={n("beta")} title="The beta">
+        <Callout title="Rivaly is in beta, with real money.">
+          Stakes are real and can be lost. Only stake what you can afford to lose.
         </Callout>
         <p>
-          Rivaly is in beta. While it is, balances, stakes, payouts and host earnings are in <strong>test USDC on the Elysium testnet</strong>.
-          Test USDC has no monetary value: it can&rsquo;t be bought, sold, or exchanged for money or anything else, and nothing you win
-          during the beta is a prize of value.
+          Balances, stakes, payouts and host earnings are in <strong>USDC on the Elysium network</strong>. We may remove access to staking
+          from an account; its open rooms still settle and its balance can still be withdrawn.
         </p>
         <p>
-          New accounts may receive a starting balance of test USDC to try Rivaly. Because this is a test network, balances may be reset,
-          features may change or be withdrawn, and things may occasionally go wrong. We&rsquo;ll tell you in the app before real-money play
-          begins, and these terms will be updated for it.
+          There are limits during the beta on each stake, each room and how much is in play at once. Features may change, and we may pause
+          new stakes to fix a problem. Test USDC from the earlier test network has no value, and test balances don&rsquo;t carry over.
         </p>
       </DocSection>
 
       <DocSection id="wallet" n={n("wallet")} title="Your wallet">
         <p>
           When you sign up, a wallet on the Elysium network is created for you through our wallet provider. Your balance is held in USDC, a
-          dollar-denominated stablecoin (test USDC during the beta). Your Wallet screen shows what&rsquo;s available, what&rsquo;s staked in live rooms, and your history.
+          dollar-denominated stablecoin. Your Wallet screen shows what&rsquo;s available, what&rsquo;s staked in live rooms, and your history.
         </p>
         <DocList
           items={[
@@ -362,12 +360,12 @@ export default function TermsPage() {
 
       <DocSection id="changes" n={n("changes")} title="Changes to these terms">
         <p>
-          We&rsquo;ll update these terms as Rivaly changes — most notably before real-money play begins. When a change is material, we&rsquo;ll
+          We&rsquo;ll update these terms as Rivaly changes. When a change is material, we&rsquo;ll
           tell you in the app before it takes effect. The date at the top of this page shows when they last changed; continuing to use Rivaly
           after a change means you accept it.
         </p>
         <p className="text-caption text-tertiary">
-          {effective}: rewritten in full — eligibility, the beta, wallets, settlement, refunds, fees, hosting, fair play and conduct.
+          {effective}: updated for real money: beta limits and the end of test balances.
         </p>
       </DocSection>
 

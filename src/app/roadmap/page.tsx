@@ -9,7 +9,7 @@ import { pageMeta } from "@/lib/seo";
 export const metadata = pageMeta({
   title: "Roadmap",
   description:
-    "Where Rivaly is and what comes next: live match rooms, automatic payouts and host earnings are done, the $RIVALY token is live with its first burn made, the public testnet is running, and mainnet is next.",
+    "Where Rivaly is and what comes next: live match rooms, automatic payouts and host earnings are done, the $RIVALY token is live with its first burn made, and rooms are open to everyone with real money.",
   path: "/roadmap",
 });
 
@@ -24,6 +24,7 @@ const ROADMAP: { state: State; label: string; steps: Step[] }[] = [
       { title: "Live match rooms", body: "Pick a side, chat and watch it together." },
       { title: "Automatic payouts", body: "Winners are paid once the result is in." },
       { title: "Hosts earn 2%", body: "A share of the winners’ profit in rooms you open." },
+      { title: "Rivaly testnet", body: "Open to everyone, with test money." },
       { title: "$RIVALY token", body: "Live on Elysium." },
       { title: "First $RIVALY burn", body: "Bought from the market, then destroyed." },
     ],
@@ -31,18 +32,19 @@ const ROADMAP: { state: State; label: string; steps: Step[] }[] = [
   {
     state: "now",
     label: "Doing now",
-    steps: [{ title: "Rivaly testnet", body: "Open to everyone, with test money." }],
+    steps: [{ title: "Mainnet", body: "Real-money rooms, open to everyone." }],
   },
   {
     state: "next",
     label: "Next",
     steps: [
-      { title: "Mainnet", body: "Rooms open with real money." },
+      { title: "Independent audit", body: "An outside review of our contracts, with the report published." },
+      { title: "Your own limits", body: "Set limits and take breaks in Settings." },
     ],
   },
   {
     state: "later",
-    label: "After mainnet",
+    label: "After that",
     steps: [
       { title: "Partnerships", body: "Communities and creators take each other on." },
       { title: "Local payments", body: "Add and withdraw money in your own currency." },

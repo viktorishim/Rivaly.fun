@@ -1,6 +1,30 @@
 # Deployments
 
-Every Rivaly contract on a live chain. The source of each one the app uses is published (Sourcify, shown in the explorer), so anyone can read exactly what it does. Built from this folder with the settings in `foundry.toml` (solc 0.8.30, `cancun`, optimizer 800 runs since 18 December 2026; 10,000 before) by `script/Deploy.s.sol`.
+Every Rivaly contract on a live chain. The source is in this folder, so anyone can read exactly what each one does. Built from this folder with the settings in `foundry.toml` (solc 0.8.30, `cancun`, optimizer 800 runs since 18 December 2026; 10,000 before) by `script/Deploy.s.sol`.
+
+## Elysium mainnet (chain 99901), 2026-12-23
+
+Real USDC. This is the contract the app uses.
+
+| Contract | Address |
+|---|---|
+| RivalyRooms (escrow) | [`0x926A1a138Ac84c3925b6f345aD7B1Cdd09a82a22`](https://elysium.kinetiq.xyz/address/0x926A1a138Ac84c3925b6f345aD7B1Cdd09a82a22) |
+| RivalyTransfers (gasless sends) | [`0xa398374482E6c0DF9F0Ab6eDa3302c461a93dcEa`](https://elysium.kinetiq.xyz/address/0xa398374482E6c0DF9F0Ab6eDa3302c461a93dcEa) |
+| USDC (Elysium's, not ours) | [`0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65`](https://elysium.kinetiq.xyz/address/0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65) |
+| Permit2 (Uniswap's, not ours) | `0x000000000022D473030F116dDEE9F6B43aC78BA3` |
+
+**Who controls what** (SPEC §1):
+
+| Role | Address | Can |
+|---|---|---|
+| Owner and treasury | `0xDed3D6B038e1Bdc13d685b1bAbC5234fbe7Cd14C` | A Safe that needs 2 of its 3 signers. Settings, pause and unpause, replace a key, correct a result once inside its window. Can't move a room's money. |
+| Relayer | `0x7C0Ce958FDF225883d766EC4BC7762F44421375F` | Submit stakes users signed. |
+| Resolver | `0x9f6B58921e95D70F5197a904Bc51aFE74beBae6b` | Post results. |
+| Guardian | `0x40db26FAeA887c810B056F4c937E3F33b28A8EF8` | Only stop things: pause stakes or results, hold one result for up to 24 hours, close a room's stakes early. |
+
+**Limits at deploy** (SPEC §3): $1 minimum stake, $100 maximum stake, $2,000 per room, $20,000 held in total.
+
+**Checked after deploying:** the owner, keys, token and limits were read back from the chain, and the code at both addresses matches a build of this folder.
 
 ## Elysium testnet rehearsal (chain 99801), 2026-12-18
 

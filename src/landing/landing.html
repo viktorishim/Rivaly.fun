@@ -46,7 +46,7 @@
 </header>
 <dialog class="sheet" id="menu" aria-label="Menu">
   <button class="shut" type="button" aria-label="Close menu" autofocus><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l11 11M14.5 3.5l-11 11"/></svg></button>
-  <nav aria-label="Menu"><a href="#how">How it works</a><a href="#fees">Fees</a><a href="#testers">Become a tester</a><a href="#questions">Questions</a><a href="/docs">Docs</a><a href="/support">Support</a></nav>
+  <nav aria-label="Menu"><a href="#how">How it works</a><a href="#fees">Fees</a><a href="#questions">Questions</a><a href="/docs">Docs</a><a href="/support">Support</a></nav>
   <a class="btn btn-ink" href="/home" data-go="menu">Open app</a>
 </dialog>
 <div class="ball" aria-hidden="true"></div>
@@ -62,7 +62,7 @@
     <p class="lead">Social prediction for sport.</p>
     <h1>Who thinks <span class="brush">differently</span> than you?</h1>
     <p class="sub">Pick a match, take a side, and someone takes the other one. Winner gets paid.</p>
-    <p class="testnet on-dark">Testnet beta, live on <img src="/landing/elysium.png" alt="Elysium"></p>
+    <p class="testnet on-dark">Live on <img src="/landing/elysium.png" alt="Elysium"></p>
     <div class="actions">
       <a class="btn btn-ink" href="/home" data-go="hero">Open app</a>
       <a class="btn btn-white" href="/docs" data-go="docs">Read docs</a>
@@ -214,28 +214,7 @@
     <a class="host-go" href="/rooms/create" data-go="host">Host a room</a>
   </div>
 </section>
-<div class="gap"><i class="hl" aria-hidden="true"></i></div>
-<!-- ── 6 · Testers. Only while Rivaly is on testnet: take this whole section out when real money goes live. Twelve
-     places, a real limit, so the form closes itself at twelve. The top one is
-     the visitor's: their Telegram username prints on it as they type, and its stub tears off when they join. ── -->
-<div class="joinwrap"><section class="join" id="testers" aria-labelledby="join-h">
-  <h2 id="join-h">Help us test Rivaly and get rewarded</h2>
-  <p class="join-sub">The first 12 to sign up get in.</p>
-  <div class="tix" aria-hidden="true">
-    <div class="tix-play"></div><img class="tix-a" loading="lazy" decoding="async" src="/landing/fees/tix_end.webp" width="1000" height="840" alt=""><img class="tix-b" loading="lazy" decoding="async" src="/landing/fees/tix_torn.webp" width="1000" height="840" alt="">
-    <div class="face body"><b>Tester</b><span class="mail">@username</span><i class="brush">You’re in!</i></div>
-    <div class="face stub"><svg viewBox="0 0 120 120"><path d="M47.5 94.29L47.5 7.71A1.5 1.5 0 0 0 45.54 6.28A47 47 0 0 0 45.54 95.72A1.5 1.5 0 0 0 47.5 94.29Z"/><path d="M72.5 112.29L72.5 25.71A1.5 1.5 0 0 1 74.46 24.28A47 47 0 0 1 74.46 113.72A1.5 1.5 0 0 1 72.5 112.29Z"/><circle cx="60" cy="60" r="7.5"/></svg></div>
-  </div>
-  <form class="join-form" action="/api/testers" method="post" novalidate>
-    <label class="sr" for="join-mail">Your Telegram username</label>
-    <input id="join-mail" name="telegram" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="64" placeholder="Your Telegram username" aria-describedby="join-err" required>
-    <input class="sr" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <button type="submit">Join</button>
-    <p class="join-err" id="join-err" role="alert"></p>
-  </form>
-  <div class="join-done" tabindex="-1" hidden></div>
-</section></div>
-<!-- ── 7 · Questions. Every answer matches /docs; "Is it real money?" changes on launch day. Closed, the two halves
+<!-- ── 7 · Questions. Every answer matches /docs. Closed, the two halves
      sit together as a ball; open, they slide apart into the Rivaly mark. ── -->
 <section class="faq" id="questions" aria-labelledby="faq-h"><i class="hl" aria-hidden="true" style="top:0;height:76px"></i>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -248,7 +227,7 @@
   </defs></svg>
   <h2 id="faq-h">Good questions</h2>
   <details name="faq" open><summary><h3>Is this a betting site?</h3><span class="halves" aria-hidden="true"><i></i><svg class="l" viewBox="0 0 120 120"><use href="#hl"/></svg><svg class="r" viewBox="0 0 120 120"><use href="#hr"/></svg></span></summary><div class="ans"><p>We’re not a bookmaker. You’re up against other people, and we never take a side.</p></div></details>
-  <details name="faq"><summary><h3>Is it real money?</h3><span class="halves" aria-hidden="true"><i></i><svg class="l" viewBox="0 0 120 120"><use href="#hl"/></svg><svg class="r" viewBox="0 0 120 120"><use href="#hr"/></svg></span></summary><div class="ans"><p>Not yet. Everyone plays with free test money while we get ready to launch.</p></div></details>
+  <details name="faq"><summary><h3>Is it real money?</h3><span class="halves" aria-hidden="true"><i></i><svg class="l" viewBox="0 0 120 120"><use href="#hl"/></svg><svg class="r" viewBox="0 0 120 120"><use href="#hr"/></svg></span></summary><div class="ans"><p>Yes. You play with USDC, a digital dollar. Stakes are real and can be lost.</p></div></details>
   <details name="faq"><summary><h3>Which matches can I predict on?</h3><span class="halves" aria-hidden="true"><i></i><svg class="l" viewBox="0 0 120 120"><use href="#hl"/></svg><svg class="r" viewBox="0 0 120 120"><use href="#hr"/></svg></span></summary><div class="ans"><p>The Premier League, Champions League, La&nbsp;Liga, Serie&nbsp;A, Bundesliga, Ligue&nbsp;1, MLS, international friendlies and the NFL.</p></div></details>
   <details name="faq"><summary><h3>What if nobody takes the other side?</h3><span class="halves" aria-hidden="true"><i></i><svg class="l" viewBox="0 0 120 120"><use href="#hl"/></svg><svg class="r" viewBox="0 0 120 120"><use href="#hr"/></svg></span></summary><div class="ans"><p>You get your full stake back and pay no fee. It’s the same if the match is called off.</p></div></details>
   <details name="faq"><summary><h3>Can I leave after I join?</h3><span class="halves" aria-hidden="true"><i></i><svg class="l" viewBox="0 0 120 120"><use href="#hl"/></svg><svg class="r" viewBox="0 0 120 120"><use href="#hr"/></svg></span></summary><div class="ans"><p>No. Once you’re in, you stay in until the room is settled, which keeps it fair to the other side.</p></div></details>
@@ -279,6 +258,6 @@
       <ul><li><a href="/support">Support</a></li><li><a href="/responsible-play">Responsible play</a></li><li><a href="/terms">Terms</a></li><li><a href="/privacy">Privacy</a></li></ul>
     </nav>
     <div class="soc"><a href="https://x.com/Rivaly_fun" target="_blank" rel="me noopener" aria-label="Rivaly on X"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M4.6 3.8 15.4 16.2" stroke-width="2.5"/><path d="M15.4 3.8 11.3 8.5M8.7 11.5 4.6 16.2" stroke-width="1.3"/></svg></a><a href="https://t.me/Rivaly_fun" target="_blank" rel="me noopener" aria-label="Rivaly on Telegram"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M3.5 10.4 16 4.8l-2.3 11.4-4-3-2 1.9-.3-3.4-6-2.4Z" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.4 11.7 15.6 5.3" stroke-width="1.2"/></svg></a><a href="https://www.tiktok.com/@rivaly_fun" target="_blank" rel="me noopener" aria-label="Rivaly on TikTok"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M11 3.5v9.3a2.6 2.6 0 1 1-2.2-2.6" stroke-width="1.5" stroke-linejoin="round"/><path d="M11 3.5c.3 1.9 1.6 3.3 3.5 3.6" stroke-width="1.5"/></svg></a><a href="https://www.linkedin.com/company/rivaly-fun/" target="_blank" rel="me noopener" aria-label="Rivaly on LinkedIn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2.5" stroke-width="1.4"/><circle cx="6.8" cy="7" r="1" fill="currentColor" stroke="none"/><path d="M6.8 9.3v4.5" stroke-width="1.4"/><path d="M9.6 13.8V9.3m0 0c0-1 .7-1.7 1.7-1.7s1.7.7 1.7 1.7v4.5" stroke-width="1.4"/></svg></a><a href="https://github.com/viktorishim/Rivaly.fun" target="_blank" rel="me noopener" aria-label="Rivaly on GitHub"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4" aria-hidden="true"><path d="M7.9 16.6v-2.1c0-.8.2-1.4.6-1.8-2.6-.3-4.3-1.7-4.3-4.3 0-1 .3-1.9 1-2.6-.3-.9-.2-1.8.1-2.6 1 0 1.9.4 2.7 1a9 9 0 0 1 4 0c.8-.6 1.7-1 2.7-1 .3.8.4 1.7.1 2.6.7.7 1 1.6 1 2.6 0 2.6-1.7 4-4.3 4.3.4.4.6 1 .6 1.8v2.1"/><path d="M7.9 14.9c-2.2.7-2.6-1.3-4-1.6"/></svg></a></div>
-    <p class="fine">18+ only. Rivaly is in beta and runs on test money.</p>
+    <p class="fine">18+ only. Rivaly is in beta.</p>
   </footer>
 </div>

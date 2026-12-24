@@ -21,9 +21,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 //   4. The photo clean-up (src/app/api/cron/expire-photos) marks 60-day-old
 //      photo messages and Arena posts expired after deleting their files
 //      from Cloudinary. Neither table has an update policy for clients.
-//   5. The testers list (src/app/api/testers) saves a Telegram username for someone with
-//      no account, through join_testers(). Clients can't read or write it.
-//   6. The withdrawal PIN (src/lib/withdraw-pin). No client may read or write
+//   5. The withdrawal PIN (src/lib/withdraw-pin). No client may read or write
 //      a PIN row, so its rules run only here, for the signed-in user's id.
 //
 // Never import this from anywhere else, and never let it anywhere near a

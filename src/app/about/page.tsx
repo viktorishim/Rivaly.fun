@@ -143,13 +143,12 @@ export default function AboutPage() {
 
       <DocSection id="today" title="Where Rivaly is today">
         <p>
-          Rivaly is in beta. Balances are test USDC on the Elysium testnet while we prepare for launch, and every new account starts with $5 to play
-          with. You sign in with your email — no crypto wallet or setup needed. Rooms cover the Premier League, the Champions League, La Liga,
+          Rivaly is live in beta with real money. Stakes and payouts are in USDC on the Elysium network. You sign in with your email — no crypto wallet or setup needed. Rooms cover the Premier League, the Champions League, La Liga,
           the Bundesliga, Serie A, Ligue 1, MLS, international friendlies and the NFL, and the app is built to load fast on a phone, even on a
           slow connection.
         </p>
         <p>
-          Before real money goes live on mainnet: self-serve responsible-play tools. Local-currency deposits and
+          Next: an independent security audit of our contracts, then limits and breaks you set yourself, in Settings. Local-currency deposits and
           withdrawals come after. The order is on our <Link href="/roadmap">roadmap</Link>, and how we think about play is on our{" "}
           <Link href="/responsible-play">Responsible play</Link> page.
         </p>

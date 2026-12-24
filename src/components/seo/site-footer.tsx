@@ -160,7 +160,7 @@ export async function SiteFooter() {
       </nav>
 
       <p className="mt-6 text-caption text-tertiary md:mt-10">
-        © {new Date().getFullYear()} Rivaly — social prediction for sport. 18+ · Beta: balances are test USDC with no cash value.
+        © {new Date().getFullYear()} Rivaly — social prediction for sport. 18+ · Beta.
       </p>
     </footer>
   );

@@ -61,18 +61,17 @@ const TOPICS: { id: string; title: string; items: Faq[] }[] = [
       faq(
         "Is it real money?",
         <>
-          Not yet. Rivaly is in beta: balances are test USDC on the Elysium testnet with no cash value, and new accounts start with a little to
-          play with. More is free from the faucet at rivaly.fun/faucet.
+          Yes. Balances are USDC, a dollar stablecoin, on the Elysium network. Stakes are real and can be lost.
         </>,
-        "Not yet. Rivaly is in beta: balances are test USDC on the Elysium testnet with no cash value, and new accounts start with a little to play with. More is free from the faucet at rivaly.fun/faucet.",
+        "Yes. Balances are USDC, a dollar stablecoin, on the Elysium network. Stakes are real and can be lost.",
       ),
       faq(
         "How do I add funds?",
         <>
-          Open Wallet and tap Deposit. You&rsquo;ll see your Rivaly wallet address and a QR code; send Rivaly&rsquo;s test USDC on the Elysium
-          testnet to it, or get some free from the faucet. Anything else, or USDC on another network, won&rsquo;t arrive.
+          Open Wallet and tap Deposit. You&rsquo;ll see your Rivaly wallet address and a QR code. Send USDC to it on the Elysium network.
+          Anything else, or USDC on another network, won&rsquo;t arrive, so check the network before you send.
         </>,
-        "Open Wallet and tap Deposit. You'll see your Rivaly wallet address and a QR code; send Rivaly's test USDC on the Elysium testnet to it, or get some free from the faucet. Anything else, or USDC on another network, won't arrive.",
+        "Open Wallet and tap Deposit. You'll see your Rivaly wallet address and a QR code. Send USDC to it on the Elysium network. Anything else, or USDC on another network, won't arrive, so check the network before you send.",
       ),
       faq(
         "How do I withdraw?",

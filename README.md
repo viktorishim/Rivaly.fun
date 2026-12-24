@@ -7,13 +7,13 @@
 **Social prediction for sport.**
 Make a call on a match, someone takes the other side, you watch it together, and the winners split the pool, paid on-chain. People play people, never the house.
 
-[**Live app**](https://www.rivaly.fun) · [How it works](https://www.rivaly.fun/docs) · [Contract on the Elysium explorer](https://test-explorer.elysium.kinetiq.xyz/address/0xCc607Cc47946487255612F43E4d751eAFdcfC466) · [X / @Rivaly_fun](https://x.com/Rivaly_fun)
+[**Live app**](https://www.rivaly.fun) · [How it works](https://www.rivaly.fun/docs) · [Contract on the Elysium explorer](https://elysium.kinetiq.xyz/address/0x926A1a138Ac84c3925b6f345aD7B1Cdd09a82a22) · [X / @Rivaly_fun](https://x.com/Rivaly_fun)
 
-![Elysium testnet](https://img.shields.io/badge/Elysium-testnet-3D6BFF)
+![Elysium mainnet](https://img.shields.io/badge/Elysium-mainnet-3D6BFF)
 ![Solidity](https://img.shields.io/badge/contract-Solidity%20%2B%20Foundry-363636?logo=solidity)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js)
 ![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Realtime-3ECF8E?logo=supabase&logoColor=white)
-![Status](https://img.shields.io/badge/status-public%20testnet-3D6BFF)
+![Status](https://img.shields.io/badge/status-beta-3D6BFF)
 ![Licence](https://img.shields.io/badge/licence-AGPL--3.0%20%7C%20contracts%20MIT-blue)
 
 </div>
@@ -51,7 +51,7 @@ But the products built for it make you do it alone:
 
 ## Where it is today
 
-Rivaly is a **public testnet on Elysium**. Balances are test USDC with no cash value: new accounts start with $5, and the [faucet](https://www.rivaly.fun/faucet) gives more.
+Rivaly is **live on Elysium in beta**, with real USDC. Anyone can sign up and stake.
 
 Rooms cover football (Premier League, Champions League, La Liga, Bundesliga, Serie A, Ligue 1 and MLS) and the NFL. Every room settles automatically from official match data.
 
@@ -106,7 +106,7 @@ A stake is a signed message naming the room, the side, the amount and the room's
 
 ## The contract
 
-[`RivalyRooms`](contracts/src/RivalyRooms.sol) is live on the Elysium testnet at [`0xCc607Cc47946487255612F43E4d751eAFdcfC466`](https://test-explorer.elysium.kinetiq.xyz/address/0xCc607Cc47946487255612F43E4d751eAFdcfC466). Every deployment is listed in [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md), and the full design is in [contracts/SPEC.md](contracts/SPEC.md).
+[`RivalyRooms`](contracts/src/RivalyRooms.sol) is live on Elysium mainnet at [`0x926A1a138Ac84c3925b6f345aD7B1Cdd09a82a22`](https://elysium.kinetiq.xyz/address/0x926A1a138Ac84c3925b6f345aD7B1Cdd09a82a22). Every deployment is listed in [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md), and the full design is in [contracts/SPEC.md](contracts/SPEC.md).
 
 **What it enforces, whatever the server does:**
 - A room's USDC can only go to **the people who staked in that room** (winnings or refunds), the host's fee to that host, and Rivaly's fee to its treasury. There is no function that sends a room's money anywhere else.
@@ -115,6 +115,7 @@ A stake is a signed message naming the room, the side, the amount and the room's
 - If a room still has no result after its expiry (the app sets 14 days after kick-off; the contract allows 1–21), **anyone** can void it and everyone gets their full stake back.
 - Any staker can claim what they're owed straight from the contract, even if Rivaly's server is down.
 - No upgrades. A new version means a new contract, and old rooms finish on the old one.
+- **Low limits at launch:** $1 to $100 a stake, $2,000 a room and $20,000 held in total.
 
 **Who holds which key:**
 
@@ -122,14 +123,15 @@ A stake is a signed message naming the room, the side, the amount and the room's
 |---|---|---|
 | Relayer (Rivaly server) | Submit stakes users signed; refund a stake before kick-off | Stake without a signature, change what was signed, decide a result |
 | Resolver (Rivaly server) | Post results from official match data | Make a result payable before its 30-minute window ends |
-| Owner | Settings within fixed limits, pause new stakes, correct a result once inside its window | Move a room's money, stop payouts or refunds, upgrade the contract. Moves to a multisig before mainnet |
+| Guardian | The emergency brake: pause stakes or results, hold a posted result for up to 24 hours, close a room's stakes early | Move money, post or change a result, unpause |
+| Owner (a Safe: any 2 of 3 signers) | Settings within fixed limits, pause and unpause, replace a key, correct a result once inside its window | Move a room's money, change a live room's rules, upgrade the contract |
 
-**Known limits:** the contract doesn't decide results itself. Rivaly's server posts them from official match data, and the 30-minute window above is the safeguard. An independent security audit of the contracts is planned.
+**Known limits:** the contract doesn't decide results itself. Rivaly's server posts them from official match data, and the 30-minute window is the safeguard: a posted result can be held for up to 24 hours and corrected once. An independent security audit of the contracts is planned.
 
 ## Quality
 
-- **200+ app tests:** settlement, fees, markets, the stake and send flows, the match feed and minute handling, plus end-to-end runs against a local chain.
-- **90+ contract tests (Foundry):** unit tests, attacks and refusals, invariants, and the payout parity check against the app.
+- **290+ app tests:** settlement, fees, markets, the stake and send flows, the match feed and minute handling, plus end-to-end runs against a local chain.
+- **100+ contract tests (Foundry):** unit tests, attacks and refusals, invariants, and the payout parity check against the app.
 - **Row-level security on every table.** Stakes and entries can only be written by the server, after the contract holds the stake.
 
 ## Repository
@@ -148,13 +150,15 @@ The Solana version of Rivaly (the earlier beta) is kept at the git tag [`solana-
 
 ## Roadmap
 
-- **Mainnet:** real USDC, starting with tight limits on stakes and rooms.
-- **Security:** an independent audit of the contracts, and the owner key moves to a multisig.
+- **Mainnet:** live with real USDC. The limits on stakes and rooms start low.
+- **Security:** an independent audit of the contracts, with the report published here.
 - **Results:** move from server-posted to a decentralised oracle.
 - **Local payments:** cards and mobile money in, USDC underneath, invisible to fans.
 - **As liquidity grows:** in-play windows and peer-to-peer cash-out (sell your side to another fan, never to the house).
 
 ## Security
+
+The contracts and the systems around them were reviewed internally before launch, with automated analysis, attack tests and a rehearsal on a copy of mainnet. An independent security audit of the contracts is planned, and its report will be published. What was covered, and where things stand, is in [SECURITY.md](SECURITY.md).
 
 Secrets (the database service key, the relayer, resolver and welcome-wallet keys, API tokens) live only in the hosting providers' environment settings and are never committed. To report a vulnerability, see [SECURITY.md](SECURITY.md): email **support@rivaly.fun** rather than opening a public issue.
 

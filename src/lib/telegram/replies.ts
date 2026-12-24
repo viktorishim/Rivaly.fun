@@ -109,14 +109,14 @@ Reply to any message I forward here and I'll post your reply in the group, under
 
 export function statusReply(f: ReplyFlags): string {
   const money = f.mainnetLive
-    ? "Rivaly is live with real money."
+    ? "Rivaly is live with real money: USDC on Elysium. Anyone can sign up and stake. Only stake what you can afford to lose."
     : "Rivaly is in beta and uses test money for now. Real money comes once it has been tested and checked, and we'll announce the date here first.";
   const token = f.officialCa
     ? "The Rivaly token is live: use /token for the official address."
     : `The Rivaly token launches on ${TOKEN_DATE}.`;
   return `${money} ${token}
 
-Rivaly is moving to Elysium, part of the Hyperliquid ecosystem. Official news comes only from @Rivaly_fun and this group's announcements.`;
+${f.mainnetLive ? "Rivaly runs on Elysium" : "Rivaly is moving to Elysium"}, part of the Hyperliquid ecosystem. Official news comes only from @Rivaly_fun and this group's announcements.`;
 }
 
 export function tokenReply(f: ReplyFlags): string {

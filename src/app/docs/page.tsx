@@ -70,8 +70,12 @@ const faqs: { q: string; a: string }[] = [
     a: "You do. Your Rivaly wallet's key is split in two: one piece stays on your device and Dynamic, the wallet company we use, holds the other, so neither can move your money alone. Rivaly holds no piece of your key. Money only moves when you slide to confirm a stake or a withdrawal.",
   },
   {
+    q: "Has Rivaly been audited?",
+    a: "An independent security audit of the contracts is planned, and we’ll publish the full report. Before launch, our own team reviewed the contracts and the systems around them, with automated analysis, attack tests and a rehearsal on a copy of mainnet. Until then, limits are low: $100 a stake, $2,000 a room and $20,000 in total.",
+  },
+  {
     q: "Is it real money?",
-    a: "Not yet. Rivaly is in beta: balances are test USDC on the Elysium testnet while we prepare for launch, and new accounts start with $5 of test USDC to play with.",
+    a: "Yes. Stakes and payouts are in USDC, a dollar stablecoin, on the Elysium network. Rivaly is in beta, with a cap on each stake.",
   },
 ];
 

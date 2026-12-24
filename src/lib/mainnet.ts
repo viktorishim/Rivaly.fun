@@ -10,5 +10,5 @@ export const MAINNET = {
   time: "2pm UTC",
   network: "Elysium",
   /** True once real money is switched on. The page then shows the floodlights on, and open pages switch over by themselves. */
-  live: false as boolean,
+  live: true as boolean,
 } as const;

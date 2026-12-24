@@ -27,4 +27,17 @@ We will reply within three working days, keep you updated while we fix it, and c
 
 ## Where things stand
 
-Rivaly is a public testnet. Balances are test USDC with no cash value. An independent security audit of the contracts is planned. The design, the rules the contracts enforce and the keys that control them are described in [`contracts/SPEC.md`](contracts/SPEC.md).
+Rivaly is live in beta on Elysium with real USDC.
+
+| Review | When | Covered | Result |
+|---|---|---|---|
+| Internal review | December 2026 | `RivalyRooms`, `RivalyTransfers`, settlement, the relayer, database access and the match feed | No open critical or high-severity issues that we know of |
+| Independent audit | Planned | The contracts | The report will be published here |
+
+**The internal review** was done by our own team before launch. It used automated analysis, attack and invariant tests, and a full rehearsal on a copy of mainnet: stakes, results, payouts, refunds and withdrawals. It is not a replacement for an independent audit.
+
+**Until then, limits are low:** $100 a stake, $2,000 a room and $20,000 held in total. The contract enforces them. A review lowers risk. It doesn't remove it.
+
+**When the audit is finished** we will publish the full report, including anything we chose not to change and why, with the exact version of the code it covered.
+
+The design, the rules the contracts enforce and the keys that control them are described in [`contracts/SPEC.md`](contracts/SPEC.md).

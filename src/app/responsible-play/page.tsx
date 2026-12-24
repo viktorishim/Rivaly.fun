@@ -14,7 +14,7 @@ export const metadata = pageMeta({
 // losses, bonuses) is named here as promises. Breaks and self-exclusion run
 // on the admin suspension today (profiles.suspended_until / banned_at block
 // staking, room creation, chat and posts — rooms/actions.ts, is_restricted);
-// self-serve limits and breaks in Settings come before real-money play. Keep
+// self-serve limits and breaks in Settings come later. Keep
 // every promise here true of the product.
 
 const TOC = [
@@ -93,7 +93,7 @@ export default function ResponsiblePlayPage() {
               <strong>No nudges outside the app.</strong> We don&rsquo;t send emails or push notifications telling you to play.
             </>,
             <>
-              <strong>18+ only</strong>, and during the beta every balance is test USDC with no cash value.
+              <strong>18+ only</strong>, and during the beta there&rsquo;s a cap on every stake and on how much one person can have in play.
             </>,
           ]}
         />
@@ -141,7 +141,7 @@ export default function ResponsiblePlayPage() {
           permanently if you prefer. You can still withdraw your balance.
         </p>
         <p>
-          Self-serve limits and breaks in Settings are coming before real-money play begins. To block betting sites across all your devices
+          Limits and breaks you set yourself are coming to Settings. Until then, email us and we&rsquo;ll set them for you. To block betting sites across all your devices
           as well, try <a href="https://betblocker.org" target="_blank" rel="noopener noreferrer">BetBlocker</a> (free).
         </p>
       </DocSection>

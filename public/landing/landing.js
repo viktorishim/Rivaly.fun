@@ -388,7 +388,7 @@ const near = (el, fn) => new IntersectionObserver((es, io) => es.forEach(e => { 
   const follow = el => { el.style.visibility = ''; el.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 640, delay: 180, easing: EASE, fill: 'backwards' }); };
   const lift = el => { el.style.visibility = ''; el.animate([{ transform: 'translateY(64px) scale(.9)' }, { transform: 'none' }], { duration: 900, easing: EASE }); };
   const press = el => { el.style.visibility = ''; el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'scale(1.015)', offset: .62 }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 120, easing: 'ease-out', fill: 'backwards' }); };
-  const set = [['.how-head h2, #fee-h, .host h3, #join-h, #faq-h', rise], ['.how-head p, .fee > .fee-sub, .host p, .join-sub, .faq details, .faq-all', follow], ['.host, .join', lift], ['.host-go, .join-form', press]];
+  const set = [['.how-head h2, #fee-h, .host h3, #faq-h', rise], ['.how-head p, .fee > .fee-sub, .host p, .faq details, .faq-all', follow], ['.host', lift], ['.host-go', press]];
   const job = new Map(), io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting || e.boundingClientRect.top < 0) { io.unobserve(e.target); job.get(e.target)(e.target); } }), { rootMargin: '0px 0px -9% 0px' });
   document.fonts.ready.then(() => set.forEach(([q, fn]) => document.querySelectorAll(q).forEach(el => {
     if (el.getBoundingClientRect().top < innerHeight) return;
@@ -431,50 +431,6 @@ const near = (el, fn) => new IntersectionObserver((es, io) => es.forEach(e => { 
     });
     if (S.some(x => !x.done)) requestAnimationFrame(tick);
   })(last);
-})();
-
-/* ── 6 · The tickets are dealt once when the stack comes into view; typing prints on the top one; joining tears its
-   stub. /api/testers saves the Telegram username, counts the places and closes the list at twenty. ── */
-(() => {
-  const sec = document.getElementById('testers'), tix = sec.querySelector('.tix'), play = tix.querySelector('.tix-play'), A = tix.querySelector('.tix-a'), B = tix.querySelector('.tix-b');
-  const body = tix.querySelector('.body'), stub = tix.querySelector('.stub'), mail = tix.querySelector('.mail');
-  const form = sec.querySelector('form'), input = form.querySelector('input'), err = form.querySelector('.join-err'), done = sec.querySelector('.join-done');
-  const [FIRST, POS] = [24,[[[29.1219,25.7401,0.601,-0.2138,0.3339,0.5484],[60.5842,12.4144,0.601,-0.2138,0.3339,0.5484]],[[18.2207,27.9195,0.8197,-0.2214,0.3377,0.7157],[61.1324,14.1194,0.8197,-0.2214,0.3377,0.7157]],[[12.3673,28.8257,0.9427,-0.1972,0.292,0.7999],[61.7185,16.539,0.9427,-0.1972,0.292,0.7999]],[[10.0391,29.348,0.991,-0.1644,0.2347,0.825],[61.9189,19.1014,0.991,-0.1644,0.2347,0.825]],[[9.6642,29.7743,0.9954,-0.1356,0.1855,0.8181],[61.7699,21.3208,0.9954,-0.1356,0.1855,0.8181]],[[9.7967,30.0281,0.9888,-0.1159,0.152,0.8062],[61.5575,22.8043,0.9888,-0.1159,0.152,0.8062]],[[9.6282,30.0188,0.991,-0.1053,0.1335,0.8044],[61.5078,23.4565,0.991,-0.1053,0.1335,0.8044]],[[9.5457,29.9724,0.9922,-0.1003,0.1247,0.8035],[61.4857,23.7234,0.9922,-0.1003,0.1247,0.8035]],[[9.5213,29.946,0.9925,-0.0987,0.1221,0.8033],[61.4788,23.7926,0.9925,-0.0987,0.1221,0.8033]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[61.4784,23.7967,0.9925,-0.0986,0.1219,0.8033]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[61.4784,23.7967,0.9925,-0.0986,0.1219,0.8033]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[63.7811,23.0517,0.9959,-0.0895,0.0803,0.8067]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[65.6085,22.2974,0.9956,-0.0851,0.0464,0.8084]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[67.0229,21.6068,0.9931,-0.0835,0.0194,0.8091]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[68.0877,21.0487,0.9897,-0.0831,-0.0013,0.8093]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[68.8637,20.6829,0.9866,-0.0823,-0.0166,0.8092]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[69.4074,20.5555,0.9847,-0.0797,-0.0272,0.809]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[69.769,20.6954,0.9845,-0.0744,-0.0339,0.8088]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[69.9915,21.1133,0.986,-0.0657,-0.0374,0.8087]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[70.1108,21.8005,0.989,-0.0533,-0.0386,0.8087]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[70.158,22.7304,0.9926,-0.0373,-0.0381,0.8087]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[70.1614,23.8604,0.996,-0.0179,-0.0368,0.8088]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[70.1496,25.1348,0.9985,0.0042,-0.0355,0.8088]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[70.1548,26.2531,0.9994,0.0282,-0.0349,0.8088]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[70.1548,26.2531,0.9994,0.0282,-0.0349,0.8088]],[[9.5196,29.9433,0.9925,-0.0986,0.1219,0.8033],[70.1548,26.2531,0.9994,0.0282,-0.0349,0.8088]]]], DEAL = 34, N = 50, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const lay = (el, v) => { el.style.left = v[0] + '%'; el.style.top = v[1] + '%'; el.style.transform = `matrix(${v.slice(2)},0,0)`; };
-  const frame = f => {
-    const i = Math.max(0, Math.min(N - 1, Math.floor(f))), p = POS[i - FIRST], still = i === DEAL - 1 ? A : i === N - 1 ? B : null;
-    play.style.backgroundPosition = `${(i % 10) / 9 * 100}% ${Math.floor(i / 10) / 4 * 100}%`;
-    play.style.visibility = still ? 'hidden' : 'visible'; A.style.visibility = still === A ? 'visible' : 'hidden'; B.style.visibility = still === B ? 'visible' : 'hidden';
-    body.style.visibility = stub.style.visibility = p ? 'visible' : 'hidden'; if (p) { lay(body, p[0]); lay(stub, p[1]); }
-  };
-  const run = (from, to, fps, after) => { const t0 = performance.now(); const go = now => { const f = Math.min(to, from + (now - t0) / 1000 * fps); frame(f); if (f < to) requestAnimationFrame(go); else if (after) after(); }; requestAnimationFrame(go); };
-  let ready = false, dealt = true;
-  near(tix, () => { const im = new Image(); im.src = '/landing/fees/tix.webp'; im.decode().then(() => { play.style.backgroundImage = `url(${im.src})`; ready = true; if (calm || tix.getBoundingClientRect().top < innerHeight) return;
-    dealt = false; frame(0);
-    new IntersectionObserver((es, io) => es.forEach(e => { if (!e.isIntersecting) return; io.disconnect(); if (!dealt) { dealt = true; run(0, DEAL - 1, 30); } }), { threshold: .45 }).observe(tix); }, () => {}); });
-  // A Telegram username: 5 to 32 letters, numbers or underscores, starting with a letter. An @ or a t.me link is fine.
-  const handle = () => input.value.trim().replace(/^(https?:\/\/)?(t|telegram)\.me\//i, '').replace(/^@/, '');
-  const valid = () => /^[a-z][a-z0-9_]{4,31}$/i.test(handle());
-  input.addEventListener('input', () => { const v = handle(); mail.textContent = '@' + (v || 'username'); mail.classList.toggle('on', !!v); mail.style.setProperty('--fs', v ? Math.max(2.7, Math.min(4.3, 74 / (v.length + 1))) : 4.3); if (err.textContent && valid()) { err.textContent = ''; input.removeAttribute('aria-invalid'); } });
-  const btn = form.querySelector('button'), sub = sec.querySelector('.join-sub');
-  const say = t => { err.textContent = t; };
-  const link = (href, text) => { const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.textContent = text; return a; };
-  const closed = () => { form.hidden = true; done.hidden = false; sub.textContent = 'All 20 places are taken.'; done.replaceChildren(link('https://t.me/Rivaly_fun', 'Join us on Telegram')); };
-  let busy = false;
-  form.addEventListener('submit', async e => { e.preventDefault(); if (busy) return;
-    if (!valid()) { say(handle() ? 'That doesn’t look like a Telegram username. It’s 5 to 32 letters, numbers or underscores.' : 'Add your Telegram username first.'); input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-    busy = true; say(''); btn.textContent = 'Joining'; btn.setAttribute('aria-disabled', 'true');
-    let res = {};
-    try { res = await (await fetch('/api/testers', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ telegram: handle(), website: form.elements.website.value }) })).json(); } catch { /* offline: the message below */ }
-    busy = false; btn.textContent = 'Join'; btn.removeAttribute('aria-disabled');
-    if (res.status === 'full') { closed(); done.focus({ preventScroll: true }); return; }
-    if (res.status !== 'in') { say(res.status === 'slow' ? 'Too many sign-ups from this network today. Try again tomorrow.' : res.status === 'username' ? 'That doesn’t look like a Telegram username. It’s 5 to 32 letters, numbers or underscores.' : 'That didn’t go through. Check your connection and try again.'); return; }
-    window.rvl?.('tester_joined');
-    dealt = true; sec.classList.add('in'); form.hidden = true; done.hidden = false;
-    const p = document.createElement('p'); p.textContent = 'You’ll be added to the testers’ group shortly.';
-    done.replaceChildren(res.group ? link(res.group, 'Open the testers’ group') : p); done.focus({ preventScroll: true });
-    if (ready && !calm) run(DEAL, N - 1, 30); else frame(N - 1); });
-  near(sec, () => fetch('/api/testers').then(r => r.json()).then(r => { if (r.open === false && !sec.classList.contains('in')) closed(); }).catch(() => {}));
 })();
 
 /* ── Open app, warmed. After the first scroll, once the page is quiet, the app's files are fetched into the browser's
@@ -538,9 +494,9 @@ const near = (el, fn) => new IntersectionObserver((es, io) => es.forEach(e => { 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches, $$ = q => [...document.querySelectorAll(q)];
   const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   const SKY = [['.top', [[0, '#8cc6f5'], [.3, '#b4dafa'], [.6, '#bfe0fc'], [1, '#b9dcfb']]], ['.ask', [[0, '#b9dcfb'], [1, '#b2d7fa']]], ['.how', [[0, '#b2d7fa'], [1, '#a5cbf7']]],
-    ['.fee', [[0, '#a5cbf7'], [.5, '#8fb8f1'], [.7, '#5580d8'], [.9, '#1f3c9c'], [1, '#15297e']]], ['.join', [[0, '#15297e'], [1, '#15297e']]], ['.faq', [[0, '#15297e'], [.6, '#0d1b58'], [1, '#0a1440']]], ['.night', [[0, '#0a1440'], [1, '#0a1440']]]]
+    ['.fee', [[0, '#a5cbf7'], [.5, '#8fb8f1'], [.7, '#5580d8'], [.9, '#1f3c9c'], [1, '#15297e']]], ['.faq', [[0, '#15297e'], [.6, '#0d1b58'], [1, '#0a1440']]], ['.night', [[0, '#0a1440'], [1, '#0a1440']]]]
     .map(([q, st]) => [document.querySelector(q), st.map(([a, c]) => [a, hex(c)])]);
-  const PANELS = [[document.querySelector('.host'), hex('#00834a')], [document.querySelector('.join'), hex('#2449e6')]];
+  const PANELS = [[document.querySelector('.host'), hex('#00834a')]];
   const clouds = $$('.cl').map(el => ({ el, box: el.closest('.tour,.ask') || el.parentElement, d: +el.dataset.d }));
   const nav = document.querySelector('.nav'); let queued = false, was = '', panel = null, st0 = 0;
   function paint() {
