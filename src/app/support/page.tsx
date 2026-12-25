@@ -88,9 +88,9 @@ const TOPICS: { id: string; title: string; items: Faq[] }[] = [
         <>
           Open Wallet, tap Withdraw and enter an Elysium address (0x…). Rivaly charges nothing and pays the network fee. If
           the Withdraw screen offers other networks, pick one and enter your address there: Relay, a separate company, moves the money and takes
-          a fee, and you see what arrives before you confirm. Blockchain transfers can&rsquo;t be reversed, so check the address and the network.
+          a fee, which Rivaly pays where the screen says Free. You see what arrives before you confirm. Blockchain transfers can&rsquo;t be reversed, so check the address and the network.
         </>,
-        "Open Wallet, tap Withdraw and enter an Elysium address (0x…). Rivaly charges nothing and pays the network fee. If the Withdraw screen offers other networks, pick one and enter your address there: Relay, a separate company, moves the money and takes a fee, and you see what arrives before you confirm. Blockchain transfers can't be reversed, so check the address and the network.",
+        "Open Wallet, tap Withdraw and enter an Elysium address (0x…). Rivaly charges nothing and pays the network fee. If the Withdraw screen offers other networks, pick one and enter your address there: Relay, a separate company, moves the money and takes a fee, which Rivaly pays where the screen says Free. You see what arrives before you confirm. Blockchain transfers can't be reversed, so check the address and the network.",
       ),
     ],
   },

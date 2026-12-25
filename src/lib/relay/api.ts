@@ -18,6 +18,22 @@ export class RelayError extends Error {
   }
 }
 
+/**
+ * With the fee covered if Relay will do that right now, and at the ordinary
+ * price if it won't: money can always move. Whoever asks reads the price in the
+ * answer, so nothing is called free unless it is.
+ */
+export async function covered<T>(free: boolean, ask: (free: boolean) => Promise<T>): Promise<T> {
+  if (!free) return ask(false);
+  try {
+    return await ask(true);
+  } catch (e) {
+    if (e instanceof RelayError && ["NO_KEY", "NO_ANSWER", "RATE_LIMITED"].includes(e.code)) throw e;
+    console.error("[relay] fee not covered", e instanceof Error ? e.message : "unknown error");
+    return ask(false);
+  }
+}
+
 async function call(path: string, init?: { body: unknown }): Promise<unknown> {
   const key = relayKey();
   if (!key) throw new RelayError("NO_KEY");

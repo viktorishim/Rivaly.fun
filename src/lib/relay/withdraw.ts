@@ -14,10 +14,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PrepareSendResult, SendResult } from "../chain/send-flow.ts";
 import { sendDraftFromJson, withdrawKey, type SendDraft, type SendSignatures } from "../chain/sends.ts";
 import type { PinStep } from "../withdraw-pin/types.ts";
-import { RelayError, type RelayApi } from "./api.ts";
+import { covered, RelayError, type RelayApi } from "./api.ts";
 import { readWithdrawal, readWithdrawPrice, readWithdrawQuote, RelayMismatch, withdrawPriceBody, withdrawQuoteBody, type WithdrawPrice } from "./check.ts";
 import { destinationError } from "./destination.ts";
-import { relayNetwork, type RelayWithdrawal, type RelayWithdrawalState } from "./networks.ts";
+import { FREE_UP_TO, isFree, relayNetwork, type RelayWithdrawal, type RelayWithdrawalState } from "./networks.ts";
 
 type Db = Pick<SupabaseClient, "from">;
 
@@ -31,6 +31,9 @@ const TRY_AGAIN = "Couldn't get that ready. Nothing was sent. Try again in a mom
 /** How much less than the screen showed may arrive before it has to be shown again. */
 const PRICE_SHIFT = { share: 0.01, micros: 50_000 };
 /** A signed send can't be used after ten minutes, so one that was never queued by then never will be. */
+/** Rivaly pays the fee on this many a day for each person. After that they see it and pay it. */
+const FREE_PER_DAY = 5;
+const DAY_MS = 24 * 60 * 60_000;
 const NEVER_SENT_MS = 15 * 60_000;
 const FINISHED = ["arrived", "refunded", "stopped"];
 const SHOW_FINISHED_MS = 24 * 60 * 60_000;
@@ -55,11 +58,20 @@ function checkAmount(networkId: unknown, amountCents: unknown) {
 
 export type WithdrawPriceResult = ({ ok: true } & WithdrawPrice) | { ok: false; error: string };
 
-export async function withdrawPrice(api: Pick<RelayApi, "price">, networkId: unknown, amountCents: unknown): Promise<WithdrawPriceResult> {
+/** Whether Rivaly still pays for this person's withdrawals today. Unreadable counts as no. */
+export async function freeLeft(db: Db, userId: string, now = Date.now()): Promise<boolean> {
+  const { data, error } = await db.from("relay_withdrawals").select("sent_at, state").match({ user_id: userId }).neq("state", "ready").order("sent_at", { ascending: false }).limit(FREE_PER_DAY * 2);
+  if (error || !data) return false;
+  return (data as { sent_at: string | null; state: string }[]).filter((w) => w.state !== "stopped" && now - (Date.parse(w.sent_at ?? "") || now) < DAY_MS).length < FREE_PER_DAY;
+}
+
+/** `free` says this person's fee may be covered; the amount decides the rest. */
+export async function withdrawPrice(api: Pick<RelayApi, "price">, networkId: unknown, amountCents: unknown, free = false): Promise<WithdrawPriceResult> {
   const a = checkAmount(networkId, amountCents);
   if ("error" in a) return { ok: false, error: a.error! };
   try {
-    return { ok: true, ...readWithdrawPrice(await api.price(withdrawPriceBody(a.network, a.amountCents)), a.network, a.amountCents) };
+    const price = await covered(free && a.amountCents <= FREE_UP_TO * 100, async (f) => readWithdrawPrice(await api.price(withdrawPriceBody(a.network, a.amountCents, f)), a.network, a.amountCents, f));
+    return { ok: true, ...price };
   } catch (e) {
     console.error("[relay] withdrawal price refused", a.network.id, e instanceof Error ? e.message : "unknown error");
     return { ok: false, error: e instanceof RelayError || (e instanceof RelayMismatch && e.message === "fee too high") ? messageFor(e) : "Couldn't get the price. Try again." };
@@ -82,6 +94,7 @@ export async function startWithdrawal(
   me: Withdrawer,
   input: StartInput,
   prepare: (to: string, amountCents: number, pin?: string) => Promise<PrepareSendResult>,
+  free = false,
 ): Promise<StartResult> {
   const a = checkAmount(input.network, input.amountCents);
   if ("error" in a) return { ok: false, error: a.error! };
@@ -92,14 +105,19 @@ export async function startWithdrawal(
 
   let quote: ReturnType<typeof readWithdrawQuote>;
   try {
-    const q = { network, recipient, wallet: me.wallet, amountCents };
-    quote = readWithdrawQuote(await api.quote(withdrawQuoteBody(q)), q);
+    quote = await covered(free && amountCents <= FREE_UP_TO * 100, async (f) => {
+      const q = { network, recipient, wallet: me.wallet, amountCents, free: f };
+      return readWithdrawQuote(await api.quote(withdrawQuoteBody(q)), q);
+    });
   } catch (e) {
     console.error("[relay] withdrawal refused", network.id, e instanceof Error ? e.message : "unknown error");
     return { ok: false, error: messageFor(e) };
   }
   const shown = Number(input.shownMicros);
-  if (!(shown > 0) || quote.arriveMicros < shown * (1 - PRICE_SHIFT.share) - PRICE_SHIFT.micros) {
+  const sending = amountCents * 10_000;
+  // Shown as free means free: not even a few cents may come back in.
+  const noLongerFree = isFree(sending, shown) && !isFree(sending, quote.arriveMicros);
+  if (!(shown > 0) || noLongerFree || quote.arriveMicros < shown * (1 - PRICE_SHIFT.share) - PRICE_SHIFT.micros) {
     return { ok: false, error: "The price just changed. Nothing was sent. Check it and try again." };
   }
 

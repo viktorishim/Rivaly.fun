@@ -8,7 +8,7 @@ import { RivalyMark } from "@/components/rivaly-wordmark";
 import { Button, buttonClasses, IconButton } from "@/components/ui";
 import { COMPANY } from "@/lib/company";
 import type { RelayQuoteResult } from "@/lib/relay/flow";
-import { EXAMPLE_DOLLARS, RELAY_NETWORKS, ROUTE_NETWORK, type RelayDeposit, type RelayPrices, type RelayQuote, type RelayRoute } from "@/lib/relay/networks";
+import { EXAMPLE_DOLLARS, FREE_UP_TO, isFree, RELAY_NETWORKS, ROUTE_NETWORK, type RelayDeposit, type RelayPrices, type RelayQuote, type RelayRoute } from "@/lib/relay/networks";
 import { formatUsdc } from "@/lib/wallet/format";
 import { MoneyDots } from "./money-dots";
 import { NetworkLogo } from "./network-logo";
@@ -16,11 +16,11 @@ import { SwapText } from "./swap-text";
 
 // Deposit, with other networks on: one address, one button. The Rivaly mark in
 // the middle of the code stays put from start to finish; the code's dots become
-// the money going into it. Everything else is behind "Networks and fees".
+// the money going into it. Everything else is behind "Networks".
 
 type Pane = RelayRoute | "elysium";
 const PANES: { id: Pane; label: string }[] = [
-  { id: "evm", label: "Most networks" },
+  { id: "evm", label: "Base + 10 more" },
   { id: "solana", label: "Solana" },
   { id: "elysium", label: "Elysium" },
 ];
@@ -28,8 +28,8 @@ const PANES: { id: Pane; label: string }[] = [
 type Stage = "send" | "fees" | RelayDeposit["state"];
 /** The sheet's height on each screen, where the mark rests, and where the text under it starts. */
 const LAYOUT: Record<Stage, { height: number; mark: number; text: number }> = {
-  send: { height: 598, mark: 276, text: 428 },
-  fees: { height: 736, mark: 276, text: 428 },
+  send: { height: 624, mark: 276, text: 426 },
+  fees: { height: 712, mark: 276, text: 426 },
   moving: { height: 438, mark: 180, text: 312 },
   late: { height: 438, mark: 180, text: 312 },
   arrived: { height: 362, mark: 124, text: 180 },
@@ -38,16 +38,17 @@ const LAYOUT: Record<Stage, { height: number; mark: number; text: number }> = {
 };
 const CANVAS = { width: 300, height: 360, top: 60 };
 const CODE_SIZE = 214.5;
-/** Logos beside the fee line. The first few take both coins; the list behind it says what each one takes. */
+/** Logos beside "See all". The first few take both coins; the list behind it says what each one takes. */
 const SHOWN = 4;
 
 const cents = (micros: number) => formatUsdc(Math.floor(micros / 10_000) / 100);
 const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`;
-const takes = (seconds: number) => (seconds <= 60 ? "in a minute" : `in about ${Math.ceil(seconds / 60)} minutes`);
+const EXAMPLE_MICROS = EXAMPLE_DOLLARS * 1_000_000;
+const takes = (seconds: number) => (seconds <= 60 ? "Usually here in seconds" : `Usually here in ${Math.ceil(seconds / 60)} minutes`);
 const prefersStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const TITLE: Record<Exclude<Stage, "send">, string> = {
-  fees: "Networks and fees",
+  fees: "Networks",
   moving: "On its way",
   late: "Taking longer",
   arrived: "It’s in",
@@ -55,7 +56,7 @@ const TITLE: Record<Exclude<Stage, "send">, string> = {
   failed: "Needs help",
 };
 const LINE: Record<RelayDeposit["state"], string> = {
-  moving: "Usually under a minute",
+  moving: "Usually here in seconds",
   late: "Relay is still on it. You can close this.",
   arrived: "In your Rivaly wallet",
   refunded: "Back where it came from, less network costs",
@@ -224,9 +225,11 @@ export function RelayDepositSheet({
 
   const back = stage === "fees" ? () => setFees(false) : offered && deposit && deposit.state !== "arrived" ? onDismiss : null;
   const title = stage === "send" ? (own ? "Send USDC" : "Send USDC or USDT") : TITLE[stage];
+  const covered = !!quote && isFree(EXAMPLE_MICROS, quote.arriveMicros);
   const line = own
-    ? "Only USDC, only on Elysium. No fee."
-    : (error ?? (quote ? `Send $${EXAMPLE_DOLLARS} on ${ROUTE_NETWORK[quote.route].name}, get ~${cents(quote.arriveMicros)} ${takes(quote.seconds)}` : "Getting your address"));
+    ? "Only USDC, only on Elysium"
+    : (error ?? (!quote ? "Getting your address" : covered ? `Send $${EXAMPLE_DOLLARS}, get $${EXAMPLE_DOLLARS}` : `Send $${EXAMPLE_DOLLARS} on ${ROUTE_NETWORK[quote.route].name}, get ~${cents(quote.arriveMicros)}`));
+  const under = own || !quote ? "" : covered ? "Free. Rivaly covers the fee." : takes(quote.seconds);
 
   return (
     <Drawer.Root
@@ -291,10 +294,13 @@ export function RelayDepositSheet({
                         {copied === "failed" && address ? (
                           <p className="flex h-6 select-all items-center justify-center text-micro tabular-nums text-foreground">{address}</p>
                         ) : (
-                          <p role={error ? "alert" : undefined} className="flex h-6 items-center justify-center whitespace-nowrap text-body tabular-nums text-secondary max-[359px]:text-caption">
+                          <p role={error ? "alert" : undefined} className={`flex h-6 items-center justify-center whitespace-nowrap text-body-lg tabular-nums max-[359px]:text-body ${quote || own ? "font-semibold text-foreground" : "text-secondary"}`}>
                             <SwapText>{line}</SwapText>
                           </p>
                         )}
+                        <p className={`mt-0.5 flex h-6 items-center justify-center whitespace-nowrap text-body ${covered ? "font-medium text-yes-ink" : "text-secondary"}`}>
+                          <SwapText>{own ? "No fee" : under}</SwapText>
+                        </p>
                         <Button
                           variant={error ? "secondary" : "primary"}
                           size="cta"
@@ -321,8 +327,7 @@ export function RelayDepositSheet({
                                   ))}
                                 </span>
                                 {here.length > SHOWN && <span className="-ml-1 tabular-nums">+{here.length - SHOWN}</span>}
-                                Moved by Relay
-                                <span className="text-foreground">Fees ›</span>
+                                <span className="text-foreground">{here.length > SHOWN ? "See all" : "Details"} ›</span>
                               </span>
                             )}
                           </button>
@@ -380,14 +385,16 @@ function NetworkTabs({ value, onChange }: { value: Pane; onChange: (p: Pane) => 
 
 function Fees({ prices }: { prices: RelayPrices | null }) {
   const rows = [
-    ...RELAY_NETWORKS.map((n) => ({ id: n.id, name: n.name, coins: n.coins, micros: prices?.[n.id] })),
-    { id: "elysium" as const, name: "Elysium", coins: "USDC only", micros: EXAMPLE_DOLLARS * 1_000_000 },
+    ...RELAY_NETWORKS.map((n) => ({ id: n.id, name: n.name, coins: n.coins, from: `From $${n.min}`, micros: prices?.[n.id] })),
+    { id: "elysium" as const, name: "Elysium", coins: "USDC only", from: "Any amount", micros: EXAMPLE_MICROS },
   ];
+  // Free is said once at the top, so only when it's true of every one of them.
+  const free = rows.every((r) => r.micros !== undefined && isFree(EXAMPLE_MICROS, r.micros));
   return (
     <div className="absolute inset-x-6 top-20">
       <p className="flex justify-between text-label text-secondary">
-        <span>Send ${EXAMPLE_DOLLARS} from</span>
-        <span>Get about</span>
+        <span>{free ? "Send from any of these" : `Send $${EXAMPLE_DOLLARS} from`}</span>
+        <span className={free ? "font-medium text-yes-ink" : ""}>{free ? `Free up to $${FREE_UP_TO}` : "Get about"}</span>
       </p>
       <ul className="mt-3">
         {rows.map((r) => (
@@ -395,12 +402,16 @@ function Fees({ prices }: { prices: RelayPrices | null }) {
             <NetworkLogo id={r.id} size={28} />
             {r.name}
             {r.coins && <span className="text-label text-secondary">{r.coins}</span>}
-            <span className="ml-auto tabular-nums text-secondary">{r.micros ? cents(r.micros) : prices ? "–" : <span aria-label="Loading" className="block h-3 w-12 rounded-full bg-overlay-2" />}</span>
+            <span className="ml-auto tabular-nums text-secondary">{free ? r.from : r.micros ? cents(r.micros) : prices ? "–" : <span aria-label="Loading" className="block h-3 w-12 rounded-full bg-overlay-2" />}</span>
           </li>
         ))}
       </ul>
       <p className="mt-4 text-label text-secondary">
-        USDC or USDT, unless it says otherwise. Other coins can be lost. At least $2, or $3 on Ethereum. Don’t send from KuCoin, MEXC, HTX or Kraken. Relay, a separate company, moves the money.{" "}
+        Don’t send from KuCoin, MEXC, HTX or Kraken.
+        <br />
+        {!free && "At least $2, or $3 on Ethereum. "}Other coins can be lost.
+        <br />
+        Moved by Relay.{" "}
         <Link href="/terms#wallet" className="underline underline-offset-2 hover:text-foreground">
           Terms
         </Link>

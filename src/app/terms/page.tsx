@@ -143,7 +143,7 @@ export default function TermsPage() {
             </>,
             <>
               When Deposit or Withdraw offers other networks, money to or from them is moved by Relay (relay.link), a separate company, and not
-              by Rivaly. Relay takes a fee, and you see about how much arrives before you send. What arrives can differ slightly from that. If Relay can&rsquo;t deliver, it
+              by Rivaly. Relay takes a fee. Where the screen says Free, Rivaly pays it, up to $500 at a time and a set number of times a day; otherwise you see about how much arrives before you send. What arrives can differ slightly from that. We can change or stop paying it at any time, and your own wallet or exchange may charge you too. If Relay can&rsquo;t deliver, it
               sends the money back to the wallet it came from, less network costs. It can&rsquo;t always do that for money sent from an
               exchange, or for amounts too small to cover those costs.
             </>,

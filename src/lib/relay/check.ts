@@ -24,6 +24,13 @@ const MAX_FEE_SHARE = 0.1;
 const MAX_WITHDRAW_FEE_SHARE = 0.25;
 /** How far a withdrawal's price may slip before Relay sends the money back instead: 0.5%, in hundredths of a percent. */
 const WITHDRAW_SLIPPAGE = "50";
+/**
+ * Asks Relay to charge its fee to Rivaly instead of the person. A deposit
+ * address takes a cap and nothing finer: above it, the person pays all of the fee.
+ */
+const RIVALY_PAYS = { subsidizeFees: true, maxSubsidizationAmount: "1250000" } as const;
+/** With the fee covered, a little more than was sent can arrive. Anything beyond this share isn't the same trade. */
+const MAX_OVER_SHARE = 0.01;
 const LATE_AFTER_MS = 10 * 60_000;
 
 /** Relay's answer didn't match the request. Never shown word for word. */
@@ -58,6 +65,8 @@ export interface QuoteRequest {
   recipient: string;
   /** The person's own wallet on the sending side, able to recover money Relay can't send back by itself. */
   recovery: string | null;
+  /** Rivaly pays Relay's fee. */
+  free?: boolean;
 }
 
 /** The body for POST /quote/v3. The address it returns takes any amount, on any network of the route. */
@@ -76,6 +85,7 @@ export function quoteBody(q: QuoteRequest) {
     useDepositAddress: true,
     refundTo: sender,
     ...(q.recovery ? { recoveryAddress: q.recovery } : {}),
+    ...(q.free ? RIVALY_PAYS : {}),
     includeProtocolData: true,
   };
 }
@@ -85,7 +95,7 @@ export function quoteBody(q: QuoteRequest) {
  * cost of a deposit address in it (on Ethereum that's most of the fee). Names no
  * one's wallet.
  */
-export function priceBody(network: RelayNetwork) {
+export function priceBody(network: RelayNetwork, free = false) {
   const sender = REFUND_TO_SENDER[network.route];
   return {
     user: sender,
@@ -98,11 +108,18 @@ export function priceBody(network: RelayNetwork) {
     tradeType: "EXACT_INPUT",
     useDepositAddress: true,
     refundTo: sender,
+    ...(free ? RIVALY_PAYS : {}),
   };
 }
 
+/** What arrives, never more than was sent. */
+function arriving(got: number, sent: number, free: boolean): number {
+  if (got <= 0 || got > sent * (free ? 1 + MAX_OVER_SHARE : 1)) throw new RelayMismatch("destination amount");
+  return Math.min(got, sent);
+}
+
 /** What arrives, once both ends of the answer are what was asked for. */
-export function readPrice(raw: unknown, network: RelayNetwork): number {
+export function readPrice(raw: unknown, network: RelayNetwork, free = false): number {
   const details = obj(obj(raw).details);
   const sent = obj(details.currencyIn);
   const sentToken = obj(sent.currency);
@@ -113,8 +130,7 @@ export function readPrice(raw: unknown, network: RelayNetwork): number {
   const outToken = obj(out.currency);
   if (outToken.chainId !== ELYSIUM_CHAIN_ID) throw new RelayMismatch("destination network");
   if (!same(outToken.address, ELYSIUM_USDC)) throw new RelayMismatch("destination token");
-  const arrive = units(out.amount);
-  if (arrive <= 0 || arrive > EXAMPLE_MICROS) throw new RelayMismatch("destination amount");
+  const arrive = arriving(units(out.amount), EXAMPLE_MICROS, free);
   if (EXAMPLE_MICROS - arrive > EXAMPLE_MICROS * MAX_FEE_SHARE) throw new RelayMismatch("fee too high");
   return arrive;
 }
@@ -125,7 +141,7 @@ export function readQuote(raw: unknown, q: QuoteRequest): RelayQuote {
   const details = obj(body.details);
   if (!same(details.recipient, q.recipient)) throw new RelayMismatch("recipient");
 
-  const arriveMicros = readPrice(raw, ROUTE_NETWORK[q.route]);
+  const arriveMicros = readPrice(raw, ROUTE_NETWORK[q.route], q.free);
 
   // The order itself: every payment in it must be USDC to this wallet.
   const order = obj(obj(obj(body.protocol).v2).orderData);
@@ -224,12 +240,14 @@ export interface WithdrawRequest {
   /** Their own Rivaly wallet: where it comes from, and where it goes back to. */
   wallet: string;
   amountCents: number;
+  /** Rivaly pays Relay's fee. */
+  free?: boolean;
 }
 
 const withdrawMicros = (cents: number): number => cents * 10_000;
 
 /** The body for POST /price: what a withdrawal comes to. Names no one's wallet. */
-export function withdrawPriceBody(network: RelayNetwork, amountCents: number) {
+export function withdrawPriceBody(network: RelayNetwork, amountCents: number, free = false) {
   return {
     user: NOBODY.evm,
     recipient: NOBODY[network.route],
@@ -242,13 +260,14 @@ export function withdrawPriceBody(network: RelayNetwork, amountCents: number) {
     tradeType: "EXACT_INPUT",
     useDepositAddress: true,
     strict: true,
+    ...(free ? RIVALY_PAYS : {}),
   };
 }
 
 /** The body for POST /quote/v3. The address it returns takes this one payment only; a second would be sent back. */
 export function withdrawQuoteBody(q: WithdrawRequest) {
   return {
-    ...withdrawPriceBody(q.network, q.amountCents),
+    ...withdrawPriceBody(q.network, q.amountCents, q.free),
     user: q.wallet,
     recipient: q.recipient,
     refundTo: q.wallet,
@@ -264,7 +283,7 @@ export interface WithdrawPrice {
 }
 
 /** What arrives, once both ends of the answer are what was asked for. */
-export function readWithdrawPrice(raw: unknown, network: RelayNetwork, amountCents: number): WithdrawPrice {
+export function readWithdrawPrice(raw: unknown, network: RelayNetwork, amountCents: number, free = false): WithdrawPrice {
   const details = obj(obj(raw).details);
   const sending = withdrawMicros(amountCents);
   const sent = obj(details.currencyIn);
@@ -276,8 +295,7 @@ export function readWithdrawPrice(raw: unknown, network: RelayNetwork, amountCen
   const outToken = obj(out.currency);
   if (outToken.chainId !== network.chainId) throw new RelayMismatch("destination network");
   if (!sameAddress(network.route, outToken.address, network.usdc)) throw new RelayMismatch("destination token");
-  const arriveMicros = microsOf(out.amount, network.decimals);
-  if (arriveMicros <= 0 || arriveMicros > sending) throw new RelayMismatch("destination amount");
+  const arriveMicros = arriving(microsOf(out.amount, network.decimals), sending, free);
   if (sending - arriveMicros > sending * MAX_WITHDRAW_FEE_SHARE) throw new RelayMismatch("fee too high");
   const seconds = Number(details.timeEstimate);
   return { arriveMicros, seconds: Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 0 };
@@ -292,7 +310,7 @@ export function readWithdrawQuote(raw: unknown, q: WithdrawRequest): WithdrawPri
   const { network, recipient, wallet } = q;
   const body = obj(raw);
   if (!sameAddress(network.route, obj(body.details).recipient, recipient)) throw new RelayMismatch("recipient");
-  const price = readWithdrawPrice(raw, network, q.amountCents);
+  const price = readWithdrawPrice(raw, network, q.amountCents, q.free);
 
   const order = obj(obj(obj(body.protocol).v2).orderData);
   const payout = obj(order.output);

@@ -38,6 +38,12 @@ export const RELAY_NETWORKS: readonly RelayNetwork[] = [
   { id: "solana", name: "Solana", route: "solana", chainId: 792703809, usdc: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6, min: 2 },
 ];
 
+/** Rivaly covers Relay's fee up to this amount at a time, in dollars. */
+export const FREE_UP_TO = 500;
+
+/** Free means all of it arrives, to the nearest cent. Read from Relay's price, never assumed. */
+export const isFree = (sentMicros: number, arriveMicros: number): boolean => sentMicros - arriveMicros < 5_000;
+
 export const relayNetwork = (id: unknown): RelayNetwork | null => RELAY_NETWORKS.find((n) => n.id === id) ?? null;
 
 /** The network a route's address is asked for on. */
