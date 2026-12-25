@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import type { SearchTopic } from "@/lib/mock-data";
 import { useSearchResults } from "@/lib/use-search-results";
 import { useRealMatches } from "@/lib/use-real-matches";
@@ -122,9 +122,9 @@ export function SearchBody() {
       >
         <SlidersIcon />
       </button>
-      <Link href="/wishlist" aria-label="Wishlist" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[color,background-color,transform] duration-100 hover:bg-overlay-1 hover:text-foreground active:scale-90 [&_svg]:h-[19px] [&_svg]:w-[19px]">
+      <IntentLink href="/wishlist" aria-label="Wishlist" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[color,background-color,transform] duration-100 hover:bg-overlay-1 hover:text-foreground active:scale-90 [&_svg]:h-[19px] [&_svg]:w-[19px]">
         <BookmarkIcon />
-      </Link>
+      </IntentLink>
     </>
   );
 

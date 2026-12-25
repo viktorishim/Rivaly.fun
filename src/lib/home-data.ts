@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
-import { createClient } from "@supabase/supabase-js";
+import { publicClient } from "@/lib/supabase/public";
+import { sharedRead } from "@/lib/shared-read";
 import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
 import { mapRoomRow, ROOM_COLUMNS, ROOM_UUID_RE, type RoomRow } from "@/lib/supabase/room-mapper";
 import { scoredCompetitionIds } from "@/lib/supabase/scored-competitions";
@@ -13,7 +14,9 @@ import type { Match } from "@/lib/types";
 // as the client (use-real-rooms.ts / use-real-matches.ts), with the anon key
 // and no cookies: it's the same public data for everyone, so it's cached for
 // a few seconds and shared across visitors. The client shows it at once, then
-// refreshes it as before.
+// refreshes it as before. However many people open the page, each server reads
+// it once at a time, and keeps showing the last good copy if a read fails
+// (shared-read.ts).
 
 export interface HomeData {
   rooms: RoomWithMatch[];
@@ -22,7 +25,6 @@ export interface HomeData {
 
 const PUBLIC_LIMIT = 200;
 const PAST_HOURS = 36;
-const FUTURE_DAYS = 21;
 const MATCH_LIMIT = 500;
 const FIRST_ROOMS = 24;
 const FIRST_MATCHES = 40;
@@ -30,10 +32,8 @@ const FIRST_MATCH_HOURS = 36;
 
 const load = unstable_cache(
   async (): Promise<HomeData> => {
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !key) return { rooms: [], matches: [] };
-    const db = createClient(url, key, { auth: { persistSession: false } });
+    const db = publicClient();
+    if (!db) return { rooms: [], matches: [] };
     const now = Date.now();
     const [roomsRes, scored] = await Promise.all([
       db.from("rooms").select(ROOM_COLUMNS).eq("visibility", "public").in("status", ["open", "live"]).order("created_at", { ascending: false }).limit(PUBLIC_LIMIT),
@@ -51,7 +51,7 @@ const load = unstable_cache(
             .select(MATCH_COLUMNS)
             .in("competition_id", scored)
             .gte("kickoff_at", new Date(now - PAST_HOURS * 3600_000).toISOString())
-            .lte("kickoff_at", new Date(now + FUTURE_DAYS * 86_400_000).toISOString())
+            .lte("kickoff_at", new Date(now + FIRST_MATCH_HOURS * 3600_000).toISOString())
             .order("kickoff_at", { ascending: true })
             .limit(MATCH_LIMIT)
         : Promise.resolve({ data: [], error: null }),
@@ -80,10 +80,12 @@ const load = unstable_cache(
   { revalidate: 15, tags: ["home"] },
 );
 
+const read = sharedRead(load, { freshMs: 10_000, retryMs: 10_000 });
+
 /** Never lets Home fail: on any error the page simply loads its data in the browser, as before. */
 export async function getHomeData(): Promise<HomeData | null> {
   try {
-    return await load();
+    return await read();
   } catch {
     return null;
   }

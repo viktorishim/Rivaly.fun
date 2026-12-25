@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/seo/site-footer";
 import { buttonClasses } from "@/components/ui/button";
@@ -49,9 +49,9 @@ export function CompanyPage({
         <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-3/5 bg-black/15 [clip-path:polygon(34%_0,100%_0,100%_100%,0_100%)]" />
         {active !== "/support" && (
           <nav aria-label="Breadcrumb" className="relative mb-6 flex items-center gap-2 text-caption text-white/75 md:mb-8">
-            <Link href="/support" className="hover:text-white">
+            <IntentLink href="/support" className="hover:text-white">
               Help center
-            </Link>
+            </IntentLink>
             {page && (
               <>
                 <ChevronRightIcon className="h-2.5 w-1.5" />
@@ -142,14 +142,14 @@ export function HelpCards({ exclude, className = "" }: { exclude?: string; class
         const Icon = PAGE_ICONS[p.href];
         return (
           <li key={p.href}>
-            <Link href={p.href} className="press-row group flex h-full items-start gap-3 rounded-card bg-surface p-4 edge transition-colors duration-100 hover:bg-surface-elevated">
+            <IntentLink href={p.href} className="press-row group flex h-full items-start gap-3 rounded-card bg-surface p-4 edge transition-colors duration-100 hover:bg-surface-elevated">
               {Icon && <Icon className="mt-0.5 h-5 w-5 shrink-0 text-yes-ink" />}
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold text-foreground">{p.title}</span>
                 <span className="mt-1 block text-caption text-secondary">{p.blurb}</span>
               </span>
               <ChevronRightIcon className="mt-1.5 h-3 w-2 shrink-0 text-tertiary transition-transform duration-150 group-hover:translate-x-0.5" />
-            </Link>
+            </IntentLink>
           </li>
         );
       })}

@@ -32,7 +32,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ roomId:
   const match = await getMatchById(room.matchId);
   if (!match) return new Response("Not found", { status: 404 });
 
-  const rows = await getMatchEventRows(match.id);
+  const rows = await getMatchEventRows(match.id, match.status === "finished");
   const flow = momentum(rows);
   const story = matchStory(rows, {
     home: match.homeTeam,

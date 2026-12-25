@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { COMPANY_TABS } from "@/lib/company";
 
 /**
@@ -26,7 +26,7 @@ export function CompanyTabs({ active }: { active: string }) {
           const on = t.href === active;
           return (
             <li key={t.href} className="shrink-0">
-              <Link
+              <IntentLink
                 href={t.href}
                 aria-current={on ? "page" : undefined}
                 className={`-mb-px block border-b-2 pb-3 pt-1 text-label transition-colors duration-100 ${
@@ -34,7 +34,7 @@ export function CompanyTabs({ active }: { active: string }) {
                 }`}
               >
                 {t.label}
-              </Link>
+              </IntentLink>
             </li>
           );
         })}

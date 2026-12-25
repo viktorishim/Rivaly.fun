@@ -6,6 +6,7 @@ import { scoredCompetitionIds } from "@/lib/supabase/scored-competitions";
 import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
 import { useRetry } from "@/lib/use-retry";
 import { isStuckMatch } from "@/lib/stuck-match";
+import { mergeNearby, NEAR_AHEAD_MS, NEAR_PAST_MS } from "@/lib/match-refresh";
 import type { Match } from "@/lib/types";
 
 // Read straight from the browser: public.matches has a public select policy
@@ -43,22 +44,27 @@ export interface RealMatches {
 // preloadMatches() fills it in the background before anyone taps (see
 // app-preloader.tsx), and every hook instance reads and refreshes it.
 const FRESH_MS = 60_000;
-let cache: { rows: Match[]; at: number } | null = null;
+// The three-week list is read in full at most this often; between those reads
+// only the matches around now are (match-refresh.ts).
+const FULL_MS = 10 * 60_000;
+let cache: { rows: Match[]; at: number; fullAt: number } | null = null;
 let pending: Promise<Match[]> | null = null;
 
-async function fetchMatches(): Promise<Match[]> {
-  const now = Date.now();
+let scoredIds: { ids: number[]; at: number } | null = null;
+
+async function fetchMatches(from: number, to: number): Promise<Match[]> {
   const supabase = createClient();
   // Only competitions we get live scores for — a room on anything else could
   // never settle (see scored-competitions.ts).
-  const scored = await scoredCompetitionIds(supabase);
+  if (!scoredIds || Date.now() - scoredIds.at > FULL_MS) scoredIds = { ids: await scoredCompetitionIds(supabase), at: Date.now() };
+  const scored = scoredIds.ids;
   if (scored.length === 0) return [];
   const { data, error } = await supabase
     .from("matches")
     .select(MATCH_COLUMNS)
     .in("competition_id", scored)
-    .gte("kickoff_at", new Date(now - PAST_HOURS * 3600_000).toISOString())
-    .lte("kickoff_at", new Date(now + FUTURE_DAYS * 86_400_000).toISOString())
+    .gte("kickoff_at", new Date(from).toISOString())
+    .lte("kickoff_at", new Date(to).toISOString())
     .order("kickoff_at", { ascending: true })
     .limit(LIMIT);
   if (error) throw new Error(error.message);
@@ -73,7 +79,7 @@ async function fetchMatches(): Promise<Match[]> {
  * mismatch). The server render gets them from MatchesSeed instead.
  */
 export function seedMatches(rows: Match[]) {
-  if (typeof window !== "undefined" && cache === null) cache = { rows, at: 0 };
+  if (typeof window !== "undefined" && cache === null) cache = { rows, at: 0, fullAt: 0 };
 }
 
 /** The current render's server-read matches (Home provides it). */
@@ -88,9 +94,14 @@ function cachedRows(): Match[] | null {
 export function preloadMatches(force = false): Promise<Match[]> {
   if (!force && cache && Date.now() - cache.at < FRESH_MS) return Promise.resolve(cache.rows);
   if (pending) return pending;
-  pending = fetchMatches()
-    .then((rows) => {
-      cache = { rows, at: Date.now() };
+  const now = Date.now();
+  const have = cache && now - cache.fullAt < FULL_MS ? cache : null;
+  const from = now - (have ? NEAR_PAST_MS : PAST_HOURS * 3600_000);
+  const to = now + (have ? NEAR_AHEAD_MS : FUTURE_DAYS * 86_400_000);
+  pending = fetchMatches(from, to)
+    .then((read) => {
+      const rows = have ? mergeNearby(have.rows, read, from, to) : read;
+      cache = { rows, at: Date.now(), fullAt: have ? have.fullAt : now };
       return rows;
     })
     .finally(() => {
@@ -101,8 +112,8 @@ export function preloadMatches(force = false): Promise<Match[]> {
 
 // Live scores: ONE realtime channel for the whole app however many screens
 // read fixtures, and at most one re-read every 10s however often the feed
-// writes (a live NFL clock updates every few seconds — re-downloading 500
-// fixtures per update, per screen, burns data on a slow phone connection).
+// writes (a live NFL clock updates every few seconds — re-downloading every
+// fixture per update, per screen, burns data on a slow phone connection).
 const RELOAD_GAP_MS = 10_000;
 const listeners = new Set<() => void>();
 let liveChannel: { remove: () => void } | null = null;

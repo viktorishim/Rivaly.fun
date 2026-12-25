@@ -21,7 +21,7 @@ export interface ProfileRow {
   prediction_accuracy: number;
   total_winnings_cents: number;
   created_at: string;
-  dynamic_wallet_address: string | null;
+  dynamic_wallet_address?: string | null;
   banner_color?: string | null;
   banner_url?: string | null;
   ring_color?: string | null;
@@ -41,7 +41,7 @@ export function mapProfileRow(row: ProfileRow): Profile {
     predictionAccuracy: row.prediction_accuracy,
     totalWinningsCents: row.total_winnings_cents,
     createdAt: row.created_at,
-    dynamicWalletAddress: row.dynamic_wallet_address,
+    dynamicWalletAddress: row.dynamic_wallet_address ?? null,
     bannerColor: row.banner_color ?? null,
     bannerUrl: row.banner_url ?? null,
     ringColor: row.ring_color ?? null,
@@ -49,7 +49,7 @@ export function mapProfileRow(row: ProfileRow): Profile {
 }
 
 const PROFILE_COLUMNS =
-  "id, username, display_name, avatar_url, bio, social_links, follower_count, following_count, rooms_created_count, prediction_accuracy, total_winnings_cents, created_at, dynamic_wallet_address, banner_color, ring_color, banner_url";
+  "id, username, display_name, avatar_url, bio, social_links, follower_count, following_count, rooms_created_count, prediction_accuracy, total_winnings_cents, created_at, banner_color, ring_color, banner_url";
 
 /**
  * Server-only. The signed-in user's own real profile, or null if signed out.
@@ -63,14 +63,14 @@ export const getCurrentProfile = cache(async function getCurrentProfile(): Promi
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const { data } = await supabase
-    .from("profiles")
-    .select(`${PROFILE_COLUMNS}, username_is_placeholder, evm_wallet_address`)
-    .eq("id", user.id)
-    .single();
-  if (!data) return null;
+  // Wallet addresses aren't readable on profiles; my_wallets() returns the caller's own.
+  const [{ data }, wallets] = await Promise.all([
+    supabase.from("profiles").select(`${PROFILE_COLUMNS}, username_is_placeholder`).eq("id", user.id).single(),
+    supabase.rpc("my_wallets").maybeSingle(),
+  ]);
+  if (!data || wallets.error) return null;
 
-  const row = data as ProfileRow & { username_is_placeholder: boolean | null; evm_wallet_address: string | null };
+  const row = { ...data, ...(wallets.data as object | null) } as unknown as ProfileRow & { username_is_placeholder: boolean | null; evm_wallet_address?: string | null };
   // Everyone's money is on Elysium; only a deployment without its chain
   // settings (a local build) has no wallet to show.
   await syncNetwork();

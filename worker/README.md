@@ -73,6 +73,10 @@ BUYBOT_CHAT_ID              the group, as @name or its numeric id
 BUYBOT_THREAD_ID            optional: the topic to post in
 BUYBOT_TOKEN                the token's contract address on Elysium
 BUYBOT_OFF                  set to 1 to stop it without removing the rest
+
+# Outage alerts (src/watchdog.ts): checks the database every minute and the site every five (every minute while it is failing).
+# Off unless TELEGRAM_BOT_TOKEN, SETTLE_URL and this are set
+TELEGRAM_ADMIN_CHAT_ID      the team's private Telegram chat
 ```
 
 ## Running

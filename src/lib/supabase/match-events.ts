@@ -1,4 +1,8 @@
+import { unstable_cache } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { publicClient } from "@/lib/supabase/public";
+import { sharedRead } from "@/lib/shared-read";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { encodeMoment, matchMoment, type MomentContext } from "@/lib/match-event-label";
 import { newNflClock } from "@/lib/nfl-clock";
 import { collapseEvents } from "@/lib/match-feed";
@@ -15,19 +19,53 @@ const MAX_ROWS = 4000;
  * A match's events, oldest first and one row per real event (see
  * collapseEvents) — the source for the room's match timeline, stats, line-ups
  * and the match moments in its feed. match_events is public-read, like the
- * matches themselves.
+ * matches themselves. A finished match's record is final, so it's read once and
+ * shared by everyone who opens a room on it.
  */
-export async function getMatchEventRows(matchId: string): Promise<EventRow[]> {
-  const supabase = await createClient();
+export async function getMatchEventRows(matchId: string, finished = false): Promise<EventRow[]> {
+  if (finished) {
+    try {
+      return await finishedRows(matchId)();
+    } catch {
+      return [];
+    }
+  }
+  return readRows(await createClient(), matchId, false);
+}
+
+const loadFinished = unstable_cache(
+  async (matchId: string): Promise<EventRow[]> => {
+    const db = publicClient();
+    return db ? readRows(db, matchId, true) : [];
+  },
+  ["match-events-v1"],
+  { revalidate: 300 },
+);
+
+const KEEP = 40;
+const kept = new Map<string, () => Promise<EventRow[]>>();
+
+function finishedRows(matchId: string): () => Promise<EventRow[]> {
+  const found = kept.get(matchId);
+  if (found) return found;
+  if (kept.size >= KEEP) kept.delete(kept.keys().next().value!);
+  const read = sharedRead(() => loadFinished(matchId), { freshMs: 60_000, retryMs: 10_000 });
+  kept.set(matchId, read);
+  return read;
+}
+
+/** `strict`: a failed page throws, so half a match is never saved for the next visitor. */
+async function readRows(supabase: SupabaseClient, matchId: string, strict: boolean): Promise<EventRow[]> {
   const raw: EventRow[] = [];
   for (let from = 0; from < MAX_ROWS; from += PAGE) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("match_events")
       .select("id, action, minute, payload, occurred_at")
       .eq("match_id", matchId)
       .order("occurred_at", { ascending: true })
       .order("provider_seq", { ascending: true })
       .range(from, from + PAGE - 1);
+    if (error && strict) throw new Error(error.message);
     for (const e of data ?? [])
       raw.push({
         id: e.id as string,

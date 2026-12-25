@@ -133,14 +133,14 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
   const notYet = await stakeBlocked(user.id);
   if (notYet) return { ok: false, error: notYet };
 
-  const { data: profile, error: profileError } = await supabase.from("profiles").select("evm_wallet_address").eq("id", user.id).maybeSingle();
+  const admin = createAdminClient();
+  const { data: profile, error: profileError } = await admin.from("profiles").select("evm_wallet_address").eq("id", user.id).maybeSingle();
   timer?.mark("profile");
   if (profileError) return UNCHECKED;
   const evmWallet = evmAddress(profile?.evm_wallet_address);
   const NO_WALLET: Fail = { ok: false, error: "Your wallet is still being set up — try again in a moment.", code: "no_wallet" };
   const PAUSED: Fail = { ok: false, error: "Stakes are paused right now — try again soon." };
 
-  const admin = createAdminClient();
   // Operations controls (/admin): account restrictions, pause switches, the platform stake cap.
   const [{ data: restricted, error: e1 }, { data: flags, error: e2 }, { data: settings, error: e3 }, contractCap] = await Promise.all([
     admin.rpc("is_restricted", { p_user: user.id }),

@@ -1,7 +1,7 @@
 "use client";
 
 import { withRef } from "@/lib/referral";
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { memo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useViewOnScreen } from "@/lib/arena/use-view";
@@ -89,9 +89,9 @@ function Who({ author, at, extra }: { author: ArenaAuthor; at: string; extra?: R
   return (
     <div className="flex min-w-0 items-baseline gap-1.5 text-body leading-tight">
       {author.username ? (
-        <Link href={`/profile/${author.username}`} className="min-w-0 truncate hover:underline">
+        <IntentLink href={`/profile/${author.username}`} className="min-w-0 truncate hover:underline">
           {name}
-        </Link>
+        </IntentLink>
       ) : (
         name
       )}
@@ -105,9 +105,9 @@ function Who({ author, at, extra }: { author: ArenaAuthor; at: string; extra?: R
 function Face({ author, size = 40 }: { author: ArenaAuthor; size?: number }) {
   const face = <RivalCharacter name={author.name} imageUrl={author.avatar} size={size} />;
   return author.username ? (
-    <Link href={`/profile/${author.username}`} className="shrink-0" aria-label={author.name}>
+    <IntentLink href={`/profile/${author.username}`} className="shrink-0" aria-label={author.name}>
       {face}
-    </Link>
+    </IntentLink>
   ) : (
     <span className="shrink-0">{face}</span>
   );
@@ -199,7 +199,7 @@ function CallSlip({ room, side, amount, authorId, viewerId }: { room: ArenaRoom;
   const own = viewerId === authorId;
   return (
     <div className="mt-3 overflow-hidden rounded-card edge">
-      <Link href={`/rooms/${room.id}`} className="block px-4 pb-4 pt-3 transition-colors hover:bg-foreground/[0.03]">
+      <IntentLink href={`/rooms/${room.id}`} className="block px-4 pb-4 pt-3 transition-colors hover:bg-foreground/[0.03]">
         <div className="flex items-center gap-2 text-caption">
           {side ? (
             <span className="font-semibold" style={{ color: SIDE_COLOR[side] }}>
@@ -217,36 +217,36 @@ function CallSlip({ room, side, amount, authorId, viewerId }: { room: ArenaRoom;
         <div className="mt-3">
           <SplitBar leftPct={Math.round(yesShare * 100)} leftLabel="Yes" rightLabel="No" />
         </div>
-      </Link>
+      </IntentLink>
       {open && side && !own && (
         <div className="grid grid-cols-2 border-t border-line">
-          <Link
+          <IntentLink
             href={`/rooms/${room.id}?side=${opposite(side)}`}
             className="flex h-11 items-center justify-center gap-1.5 text-body font-bold transition-colors hover:bg-foreground/[0.04]"
             style={{ color: SIDE_COLOR[opposite(side)] }}
           >
             Fade it
             <span className="tabular-nums text-caption font-semibold uppercase opacity-80">· {opposite(side)}</span>
-          </Link>
-          <Link
+          </IntentLink>
+          <IntentLink
             href={`/rooms/${room.id}?side=${side}`}
             className="flex h-11 items-center justify-center gap-1.5 border-l border-line text-body font-semibold text-foreground transition-colors hover:bg-foreground/[0.04]"
           >
             Back it
-          </Link>
+          </IntentLink>
         </div>
       )}
       {open && !side && (
         <div className="grid grid-cols-2 border-t border-line">
           {(["yes", "no"] as const).map((s, i) => (
-            <Link
+            <IntentLink
               key={s}
               href={`/rooms/${room.id}?side=${s}`}
               className={`flex h-11 items-center justify-center gap-1.5 text-body font-bold transition-colors hover:bg-foreground/[0.04] ${i ? "border-l border-line" : ""}`}
               style={{ color: SIDE_COLOR[s] }}
             >
               Join {s.toUpperCase()}
-            </Link>
+            </IntentLink>
           ))}
         </div>
       )}
@@ -514,9 +514,9 @@ export function PostCard({
           <Face author={item.author} size={44} />
           <div className="min-w-0 flex-1 leading-tight">
             {item.author.username ? (
-              <Link href={`/profile/${item.author.username}`} className="block truncate text-body font-semibold text-foreground hover:underline">
+              <IntentLink href={`/profile/${item.author.username}`} className="block truncate text-body font-semibold text-foreground hover:underline">
                 {item.author.name}
-              </Link>
+              </IntentLink>
             ) : (
               <span className="block truncate text-body font-semibold text-foreground">{item.author.name}</span>
             )}
@@ -621,9 +621,9 @@ function ReceiptCard({ item, actions }: { item: ReceiptItem; actions: CardAction
         <div className="mt-3 flex items-center justify-between gap-3">
           <span className="tabular-nums text-label text-secondary">{formatMoney(item.room.pool)} pool</span>
           {!item.won && item.rematchMatchId && (
-            <Link href={`/rooms/create?matchId=${item.rematchMatchId}`} className="shrink-0 rounded-full bg-yes px-4 py-1.5 text-label font-semibold text-white">
+            <IntentLink href={`/rooms/create?matchId=${item.rematchMatchId}`} className="shrink-0 rounded-full bg-yes px-4 py-1.5 text-label font-semibold text-white">
               Rematch
-            </Link>
+            </IntentLink>
           )}
         </div>
       </div>
@@ -676,9 +676,9 @@ function SettledCard({ item }: { item: SettledItem }) {
   const shown = item.winners.slice(0, 3);
   return (
     <Row face={<Gutter />} onOpen={() => router.push(`/rooms/${item.room.id}`)} context={<Context glyph="trophy">Room settled · <span suppressHydrationWarning>{ago(item.at)}</span></Context>}>
-      <Link href={`/rooms/${item.room.id}`} className="block text-body-lg font-semibold leading-snug text-foreground hover:underline">
+      <IntentLink href={`/rooms/${item.room.id}`} className="block text-body-lg font-semibold leading-snug text-foreground hover:underline">
         {item.room.prediction}
-      </Link>
+      </IntentLink>
       <div className="mt-2 flex min-w-0 items-center gap-2 text-label">
         <span className="shrink-0 whitespace-nowrap font-semibold" style={{ color: SIDE_COLOR[outcome] }}>
           {outcome.toUpperCase()} won
@@ -712,9 +712,9 @@ function HotCard({ item }: { item: HotItem }) {
         </Context>
       }
     >
-      <Link href={`/rooms/${item.room.id}`} className="block text-body-lg font-semibold leading-snug text-foreground hover:underline">
+      <IntentLink href={`/rooms/${item.room.id}`} className="block text-body-lg font-semibold leading-snug text-foreground hover:underline">
         {item.room.prediction}
-      </Link>
+      </IntentLink>
       <p className="mt-1 tabular-nums text-label text-secondary">
         {formatMoney(item.room.pool)} pool · {item.room.participants} in
       </p>

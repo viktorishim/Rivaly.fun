@@ -119,7 +119,7 @@ export default async function RoomPage({
   // Everything about the room at once, instead of one read after another.
   const rest = Promise.all([
     getRoomMessages(room.id),
-    getMatchEventRows(match.id),
+    getMatchEventRows(match.id, match.status === "finished"),
     getRoomRivals(room.id, 200),
     getRoomMessageLog(room.id),
     getRoomReactions(room.id),

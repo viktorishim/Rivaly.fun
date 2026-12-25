@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/current-user-provider";
 import { useOnlineRivals } from "@/lib/online-presence";
@@ -126,12 +126,12 @@ export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = 
 
   const action = (p: Person) =>
     p.online && me ? (
-      <Link
+      <IntentLink
         href={`/rooms/create?vs=${encodeURIComponent(p.username)}`}
         className="w-full rounded-control bg-yes py-1.5 text-center text-caption font-semibold text-white transition-transform duration-150 ease-out active:scale-[0.97]"
       >
         Challenge
-      </Link>
+      </IntentLink>
     ) : (
       <FollowButton profileId={p.id} variant="compact" />
     );
@@ -151,7 +151,7 @@ export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = 
         <div className="mt-3 flex flex-col gap-1">
           {people.map((p) => (
             <div key={p.id} className="flex min-w-0 items-center gap-3 rounded-control px-2 py-2">
-              <Link href={`/profile/${p.username}`} className="flex min-w-0 flex-1 items-center gap-3">
+              <IntentLink href={`/profile/${p.username}`} className="flex min-w-0 flex-1 items-center gap-3">
                 <span className="relative shrink-0">
                   <RivalCharacter name={p.username} imageUrl={p.avatar} size={36} />
                   {p.online && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-rival-green ring-2 ring-background" aria-label="Online now" />}
@@ -160,7 +160,7 @@ export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = 
                   <span className="block truncate text-label font-semibold text-foreground">{p.name}</span>
                   <span className="block truncate text-caption text-secondary">{p.reason}</span>
                 </span>
-              </Link>
+              </IntentLink>
               {/* Fixed width: the compact Follow button fills its box. */}
               <span className="flex w-24 shrink-0">{action(p)}</span>
             </div>
@@ -184,7 +184,7 @@ export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = 
       <div className="no-scrollbar -mx-4 mt-2 flex gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">
         {people.map((p) => (
           <div key={p.id} className="flex w-[116px] shrink-0 flex-col items-center gap-2 rounded-card bg-surface edge px-3 pb-3 pt-3 text-center">
-            <Link href={`/profile/${p.username}`} className="flex w-full min-w-0 flex-col items-center gap-1">
+            <IntentLink href={`/profile/${p.username}`} className="flex w-full min-w-0 flex-col items-center gap-1">
               <span className="relative">
                 <RivalCharacter name={p.username} imageUrl={p.avatar} size={36} />
                 {p.online && (
@@ -193,7 +193,7 @@ export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = 
               </span>
               <span className="mt-0.5 w-full truncate text-label font-semibold text-foreground">{p.name}</span>
               <span className="w-full truncate text-caption text-secondary">{p.reason}</span>
-            </Link>
+            </IntentLink>
             {action(p)}
           </div>
         ))}

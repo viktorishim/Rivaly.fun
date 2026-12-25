@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/current-user-provider";
@@ -117,13 +117,13 @@ export function FollowListSheet({
         )}
         {list?.map((p) => (
           <div key={p.id} className="flex items-center gap-3 py-3">
-            <Link href={`/profile/${p.username}`} onClick={onClose} className="flex min-w-0 flex-1 items-center gap-3">
+            <IntentLink href={`/profile/${p.username}`} onClick={onClose} className="flex min-w-0 flex-1 items-center gap-3">
               <RivalCharacter name={p.name} imageUrl={p.avatar} size={40} />
               <span className="min-w-0">
                 <span className="block truncate text-body font-semibold text-foreground">{p.name}</span>
                 <span className="block truncate text-caption text-secondary">@{p.username}</span>
               </span>
-            </Link>
+            </IntentLink>
             {me && me.id !== p.id && mine && <FollowButton key={`${p.id}:${mine.has(p.id)}`} profileId={p.id} initialFollowing={mine.has(p.id)} />}
           </div>
         ))}

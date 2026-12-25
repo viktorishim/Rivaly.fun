@@ -8,6 +8,7 @@ import { consumeSse, SseHttpError } from "./sse";
 import { pollLive, syncFixtures } from "../../src/lib/bigballs/sync";
 import { usedToday } from "../../src/lib/bigballs/client";
 import { buybotState, startBuybot } from "./buybot";
+import { startWatchdog, watchdogState } from "./watchdog";
 
 // Always-on consumer of TxLINE's scores stream.
 //
@@ -201,7 +202,7 @@ async function main(): Promise<void> {
       // instance awake. Intentionally 503 when disconnected.
       const healthy = state.connected;
       res.writeHead(healthy ? 200 : 503, { "content-type": "application/json" });
-      res.end(JSON.stringify({ healthy, ...state, buybot: buybotState }, null, 1));
+      res.end(JSON.stringify({ healthy, ...state, buybot: buybotState, watchdog: watchdogState }, null, 1));
       return;
     }
     res.writeHead(404, { "content-type": "text/plain" });
@@ -480,6 +481,9 @@ try {
 } catch (e) {
   console.error("[buybot] could not start:", (e as Error).message);
 }
+
+// Site or database down → the team's private Telegram chat (worker/src/watchdog.ts).
+startWatchdog();
 
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {

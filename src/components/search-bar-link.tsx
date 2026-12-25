@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { useRouter } from "next/navigation";
 import { useSearchResults } from "@/lib/use-search-results";
 import { openSearchOverlay } from "@/lib/search-overlay-store";
@@ -111,9 +111,9 @@ export function SearchBarLink() {
       <button onClick={openSearchOverlay} aria-label="Advanced search" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[color,background-color,transform] duration-100 hover:bg-overlay-1 hover:text-foreground active:scale-90 [&_svg]:h-[19px] [&_svg]:w-[19px]">
         <SlidersIcon />
       </button>
-      <Link href="/wishlist" aria-label="Wishlist" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[color,background-color,transform] duration-100 hover:bg-overlay-1 hover:text-foreground active:scale-90 [&_svg]:h-[19px] [&_svg]:w-[19px]">
+      <IntentLink href="/wishlist" aria-label="Wishlist" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-secondary transition-[color,background-color,transform] duration-100 hover:bg-overlay-1 hover:text-foreground active:scale-90 [&_svg]:h-[19px] [&_svg]:w-[19px]">
         <BookmarkIcon />
-      </Link>
+      </IntentLink>
     </div>
   );
 }

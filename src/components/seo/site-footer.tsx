@@ -1,6 +1,7 @@
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { unstable_cache } from "next/cache";
-import { createClient } from "@supabase/supabase-js";
+import { publicClient } from "@/lib/supabase/public";
+import { sharedRead } from "@/lib/shared-read";
 import { SOCIALS } from "@/lib/socials";
 import { LeagueMark } from "@/components/league-mark";
 import { isStuckMatch } from "@/lib/stuck-match";
@@ -56,14 +57,14 @@ function FooterLink({ href, label }: { href: string; label: string }) {
       {label}
     </a>
   ) : (
-    <Link href={href} className={className}>
+    <IntentLink href={href} className={className}>
       {label}
-    </Link>
+    </IntentLink>
   );
 }
 
 export async function SiteFooter() {
-  const { rooms, open } = await footerData();
+  const { rooms, open } = await footerData().catch(() => NO_ROOMS);
   return (
     <footer className="mt-16 pb-6">
       <div aria-hidden className="flex h-0.5 overflow-hidden rounded-full">
@@ -106,7 +107,7 @@ export async function SiteFooter() {
             <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-1">
               {COMPETITIONS.map((c) => (
                 <li key={c}>
-                  <Link href={`/rooms?league=${encodeURIComponent(c)}`} className="group flex items-center gap-3">
+                  <IntentLink href={`/rooms?league=${encodeURIComponent(c)}`} className="group flex items-center gap-3">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center">
                       <LeagueMark name={c} size={22} />
                     </span>
@@ -114,7 +115,7 @@ export async function SiteFooter() {
                       <span className="block truncate text-label font-semibold text-foreground group-hover:underline">{c}</span>
                       <span className="block text-caption text-tertiary">{open[c] ? `${open[c]} open ${open[c] === 1 ? "room" : "rooms"}` : "Calls & rivals"}</span>
                     </span>
-                  </Link>
+                  </IntentLink>
                 </li>
               ))}
             </ul>
@@ -126,10 +127,10 @@ export async function SiteFooter() {
               <ul className="mt-4 flex flex-col gap-4">
                 {rooms.map((r) => (
                   <li key={r.id}>
-                    <Link href={`/rooms/${r.id}`} className="group block min-w-0">
+                    <IntentLink href={`/rooms/${r.id}`} className="group block min-w-0">
                       <span className="block truncate text-label font-semibold text-foreground group-hover:underline">{r.call}</span>
                       <span className="block truncate text-caption text-tertiary">{r.match}</span>
-                    </Link>
+                    </IntentLink>
                   </li>
                 ))}
               </ul>
@@ -166,44 +167,46 @@ export async function SiteFooter() {
   );
 }
 
-/** The newest public rooms and open rooms per competition, read like the sitemap: anon key, no cookies. Cached a minute, shared by every visitor. */
-const footerData = unstable_cache(footerDataUncached, ["site-footer-v1"], { revalidate: 60 });
+/** The newest public rooms and open rooms per competition, read like the sitemap: anon key, no cookies. Cached a minute, shared by every visitor; a failed read keeps the last good list. */
+const footerData = sharedRead(unstable_cache(footerDataUncached, ["site-footer-v2"], { revalidate: 60 }), { freshMs: 30_000, retryMs: 10_000 });
 
-async function footerDataUncached(): Promise<{ rooms: { id: string; call: string; match: string }[]; open: Record<string, number> }> {
-  const empty = { rooms: [], open: {} };
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return empty;
-  try {
-    const db = createClient(url, key, { auth: { persistSession: false } });
-    const [{ data: latest }, { data: openRooms }] = await Promise.all([
-      db.from("money_rooms").select("id, prediction, match_id").eq("visibility", "public").order("created_at", { ascending: false }).limit(12),
-      db.from("rooms").select("match_id").eq("visibility", "public").in("status", ["open", "live"]).limit(500),
-    ]);
-    const list = (latest ?? []) as { id: string; prediction: string; match_id: string }[];
-    const openList = (openRooms ?? []) as { match_id: string }[];
-    const ids = [...new Set([...list.map((r) => r.match_id), ...openList.map((r) => r.match_id)])];
-    if (ids.length === 0) return empty;
-    const { data: matches } = await db.from("matches").select("id, home_team, away_team, competition, status, kickoff_at, sport_id, live_checked_at").in("id", ids);
-    const byId = new Map(((matches ?? []) as { id: string; home_team: string; away_team: string; competition: string; status: string; kickoff_at: string; sport_id: number; live_checked_at: string | null }[]).map((m) => [m.id, m]));
-    const open: Record<string, number> = {};
-    for (const r of openList) {
-      const c = byId.get(r.match_id)?.competition;
-      if (c) open[c] = (open[c] ?? 0) + 1;
-    }
-    // Rooms on a stuck feed (see stuck-match.ts) stay out, as in the app's lists.
-    const rooms = list
-      .filter((r) => {
-        const m = byId.get(r.match_id);
-        return !m || !isStuckMatch({ status: m.status as "scheduled", kickoffAt: m.kickoff_at, sportId: m.sport_id, liveCheckedAt: m.live_checked_at });
-      })
-      .slice(0, 6)
-      .map((r) => {
+interface FooterData {
+  rooms: { id: string; call: string; match: string }[];
+  open: Record<string, number>;
+}
+
+const NO_ROOMS: FooterData = { rooms: [], open: {} };
+
+async function footerDataUncached(): Promise<FooterData> {
+  const db = publicClient();
+  if (!db) return NO_ROOMS;
+  const [{ data: latest, error: e1 }, { data: openRooms, error: e2 }] = await Promise.all([
+    db.from("money_rooms").select("id, prediction, match_id").eq("visibility", "public").order("created_at", { ascending: false }).limit(12),
+    db.from("rooms").select("match_id").eq("visibility", "public").in("status", ["open", "live"]).limit(500),
+  ]);
+  if (e1 ?? e2) throw new Error((e1 ?? e2)!.message);
+  const list = (latest ?? []) as { id: string; prediction: string; match_id: string }[];
+  const openList = (openRooms ?? []) as { match_id: string }[];
+  const ids = [...new Set([...list.map((r) => r.match_id), ...openList.map((r) => r.match_id)])];
+  if (ids.length === 0) return NO_ROOMS;
+  const { data: matches, error: e3 } = await db.from("matches").select("id, home_team, away_team, competition, status, kickoff_at, sport_id, live_checked_at").in("id", ids);
+  if (e3) throw new Error(e3.message);
+  const byId = new Map(((matches ?? []) as { id: string; home_team: string; away_team: string; competition: string; status: string; kickoff_at: string; sport_id: number; live_checked_at: string | null }[]).map((m) => [m.id, m]));
+  const open: Record<string, number> = {};
+  for (const r of openList) {
+    const c = byId.get(r.match_id)?.competition;
+    if (c) open[c] = (open[c] ?? 0) + 1;
+  }
+  // Rooms on a stuck feed (see stuck-match.ts) stay out, as in the app's lists.
+  const rooms = list
+    .filter((r) => {
+      const m = byId.get(r.match_id);
+      return !m || !isStuckMatch({ status: m.status as "scheduled", kickoffAt: m.kickoff_at, sportId: m.sport_id, liveCheckedAt: m.live_checked_at });
+    })
+    .slice(0, 6)
+    .map((r) => {
       const m = byId.get(r.match_id);
       return { id: r.id, call: `${r.prediction}?`, match: m ? `${m.home_team} vs ${m.away_team}` : "" };
     });
-    return { rooms, open };
-  } catch {
-    return empty;
-  }
+  return { rooms, open };
 }

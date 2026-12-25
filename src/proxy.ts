@@ -45,12 +45,23 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+// Not for static files, the crawler files (robots.txt, sitemap.xml, manifest,
+// the IndexNow key), Telegram's webhook, or the landing page ("/" and its
+// files): nobody's signed in to those. And only for visitors who carry a
+// session cookie, because there is nothing to refresh for anyone else. The
+// cookie is named after the Supabase project and splits into .0, .1 when it's
+// long; if the project ever changes, change it here too (proxy.test.ts checks
+// the shape). Next reads this list at build time, so it has to be plain text.
 export const config = {
   matcher: [
-    // Not for static files, the crawler files (robots.txt, sitemap.xml,
-    // manifest, the IndexNow key) or Telegram's webhook — nobody's signed in
-    // to those, so the session refresh would be wasted work on every call.
-    // The landing page ("/" and its files) has no session either.
-    "/((?!$|landing/|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|api/telegram|.*\\.(?:svg|png|jpg|jpeg|gif|webp|txt)$).*)",
+    "/admin/:path*",
+    {
+      source: "/((?!$|landing/|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|api/telegram|.*\\.(?:svg|png|jpg|jpeg|gif|webp|txt)$).*)",
+      has: [{ type: "cookie", key: "sb-gzuaazeyxbhgiseedpcy-auth-token" }],
+    },
+    {
+      source: "/((?!$|landing/|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|api/telegram|.*\\.(?:svg|png|jpg|jpeg|gif|webp|txt)$).*)",
+      has: [{ type: "cookie", key: "sb-gzuaazeyxbhgiseedpcy-auth-token.0" }],
+    },
   ],
 };

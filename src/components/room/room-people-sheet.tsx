@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import { IntentLink } from "@/components/intent-link";
 import { Drawer } from "vaul";
 import { formatMoney, formatMoneyCompact } from "@/lib/mock-data";
 import type { RoomRival } from "@/lib/supabase/entries";
@@ -118,9 +118,9 @@ export function RoomPeopleSheet({
               return (
                 <li key={p.userId} className="border-b border-line last:border-0">
                   {p.username ? (
-                    <Link href={`/profile/${p.username}`} className="flex items-center gap-3 py-3 transition-opacity duration-150 active:opacity-70">
+                    <IntentLink href={`/profile/${p.username}`} className="flex items-center gap-3 py-3 transition-opacity duration-150 active:opacity-70">
                       {row}
-                    </Link>
+                    </IntentLink>
                   ) : (
                     <div className="flex items-center gap-3 py-3">{row}</div>
                   )}
