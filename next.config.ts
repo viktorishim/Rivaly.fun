@@ -60,6 +60,27 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/", has: [{ type: "host", value: "app.rivaly.fun" }], destination: "/home", permanent: false }];
   },
+  // Signed-out visitors share one finished copy of Home and of each public room
+  // (src/lib/ready-page.ts). Not for anyone with a session cookie (its name is
+  // explained in src/proxy.ts), for moving between pages inside the app, for
+  // actions, or for a link that carries an invite code or a side.
+  async rewrites() {
+    const missing = [
+      { type: "cookie" as const, key: "sb-gzuaazeyxbhgiseedpcy-auth-token" },
+      { type: "cookie" as const, key: "sb-gzuaazeyxbhgiseedpcy-auth-token.0" },
+      ...["rsc", "next-action", "x-fresh-page"].map((key) => ({ type: "header" as const, key })),
+      ...["fresh", "code", "side"].map((key) => ({ type: "query" as const, key })),
+    ];
+    const uuid = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+    return {
+      beforeFiles: [
+        { source: "/home", missing, destination: "/ready/home" },
+        { source: `/rooms/:roomId(${uuid})`, missing, destination: "/ready/rooms/:roomId" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
   },

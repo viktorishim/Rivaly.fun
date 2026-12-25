@@ -9,7 +9,7 @@ import { SITE_URL } from "@/lib/site";
 // notifications…) are reachable but carry noindex (next.config.ts headers).
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [{ userAgent: "*", allow: "/", disallow: ["/api/", "/admin", "/auth/", "/kit"] }],
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/api/", "/admin", "/auth/", "/kit", "/ready/"] }],
     sitemap: [`${SITE_URL}/sitemap.xml`, `${SITE_URL}/sitemap.txt`],
     host: SITE_URL,
   };
