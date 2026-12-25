@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { teamIdentity } from "@/lib/team-identity";
+import { useLiveMatch } from "@/lib/use-live-match";
 import { eventFromRow, liveMinute, minuteLabel, scoreAtMinute, type TimelineData, type TimelineEvent } from "@/lib/match-timeline";
 import { setReplay } from "@/lib/replay-store";
 import type { Match } from "@/lib/types";
@@ -31,7 +32,8 @@ const TONE = {
   var: "#14b8c4",
 } as const;
 
-export function MatchTimeline({ match, initial }: { match: Match; initial: TimelineData }) {
+export function MatchTimeline({ match: drawn, initial }: { match: Match; initial: TimelineData }) {
+  const match = useLiveMatch(drawn);
   const [events, setEvents] = useState(initial.events);
   // NFL: the quarter count carries on from the server's build as live events arrive.
   const nflRef = useRef(initial.nfl ? { ...initial.nfl } : undefined);

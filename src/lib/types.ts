@@ -89,6 +89,8 @@ export interface Match {
   provider?: string;
   /** When the worker last read this live match's score (see stuck-match.ts). */
   liveCheckedAt?: string | null;
+  /** When the feed last changed it. */
+  updatedAt?: string;
   /** TxLINE's period code for the match right now (soccer: 3 = half-time). */
   providerStatusId?: number | null;
   // NFL-only stats, same "absent until the ingester extracts them" rule.

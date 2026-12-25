@@ -11,7 +11,7 @@ const TIER_COLORS: Record<string, string> = { gold: "#c9a13a", silver: "#9ea3ab"
 // rooms). Tap for the full card — one image, made on the server.
 export function RivalyScoreBadge({ profile }: { profile: Profile }) {
   const [open, setOpen] = useState(false);
-  const [card, setCard] = useState<CardNumbers | null>(null);
+  const [card, setCard] = useState<CardNumbers | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
     void fetchCardNumbers(profile.id).then((c) => live && setCard(c));
@@ -31,7 +31,7 @@ export function RivalyScoreBadge({ profile }: { profile: Profile }) {
       >
         {card?.rating ?? "NR"}
       </button>
-      <RivalyScoreSheet open={open} onClose={() => setOpen(false)} profile={profile} />
+      <RivalyScoreSheet open={open} onClose={() => setOpen(false)} profile={profile} card={card} />
     </>
   );
 }

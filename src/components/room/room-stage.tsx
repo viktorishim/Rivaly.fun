@@ -17,6 +17,7 @@ import { useRoomRace } from "@/lib/room-energy";
 import { RoomShareButton } from "./room-share-button";
 import { hasInAppHistory } from "../app-preloader";
 import { useReplay } from "@/lib/replay-store";
+import { useLiveMatch } from "@/lib/use-live-match";
 import { haptic } from "@/lib/haptics";
 
 export const REACTION_EVENT = "rivaly:reaction";
@@ -37,7 +38,7 @@ const MAX_FLOATS = 14;
 // other side fights back. After the result, the winning call's end celebrates.
 export function RoomStage({
   roomId,
-  match,
+  match: drawn,
   claim,
   creator,
   sharePath,
@@ -56,6 +57,7 @@ export function RoomStage({
   children?: React.ReactNode;
 }) {
   const router = useRouter();
+  const match = useLiveMatch(drawn);
   // Back goes where you came from inside Rivaly; straight into a room from a
   // shared link, it goes home. A real link to /home underneath, so a tap before
   // the page has finished loading still works; that link also prefetches home,

@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { readPublic } from "@/lib/public-reads/client";
+import type { CardFacts } from "@/lib/card-version";
 
 // Browser reads for the profile: the card's numbers and You vs them.
 
@@ -16,6 +17,8 @@ export interface CardNumbers {
   form: ("W" | "L")[];
   /** All-time winnings rank on the Leaderboard (null until a settled room). */
   rank: number | null;
+  /** What the card picture's address is made from. */
+  attrs?: CardFacts["attrs"];
 }
 
 export async function fetchCardNumbers(userId: string): Promise<CardNumbers | null> {
@@ -32,6 +35,7 @@ export async function fetchCardNumbers(userId: string): Promise<CardNumbers | nu
     streak: d.streak ?? 0,
     form: d.form ?? [],
     rank: d.rank ?? null,
+    attrs: d.attrs,
   };
 }
 

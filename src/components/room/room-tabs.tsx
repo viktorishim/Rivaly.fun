@@ -6,6 +6,7 @@ import { teamIdentity } from "@/lib/team-identity";
 import { useRoomRace } from "@/lib/room-energy";
 import { matchStats, momentum, type StatRow } from "@/lib/match-stats";
 import { buildLineups } from "@/lib/match-lineups";
+import { useLiveMatch } from "@/lib/use-live-match";
 import { useMatchFeed } from "@/lib/use-match-feed";
 import type { EventRow } from "@/lib/match-timeline";
 import type { Match } from "@/lib/types";
@@ -58,7 +59,7 @@ export interface OverviewFact {
 
 export function RoomTabs({
   chat,
-  match,
+  match: drawn,
   sport,
   events,
   activity,
@@ -76,6 +77,7 @@ export function RoomTabs({
   overview: OverviewFact[];
 }) {
   const [tab, setTab] = useState<Tab>("chat");
+  const match = useLiveMatch(drawn);
   // Live while the match can still change; a finished match is what it is.
   const rows = useMatchFeed(match.id, events, match.status !== "finished");
   const stats = useMemo(() => matchStats(match, rows, sport), [match, rows, sport]);

@@ -13,7 +13,7 @@ import { positionOf, type Position } from "@/lib/position";
 import { stadiumSvg } from "@/lib/stadium-art";
 import { teamFills } from "@/lib/team-fills";
 import { abbreviateClaim, competitionShort } from "@/lib/team-identity";
-import { FACE, shareFonts } from "@/components/share/kit-card-image";
+import { asJpeg, FACE, shareFonts } from "@/components/share/kit-card-image";
 import { LOCKUP_VIEWBOX, lockupSvg, svgDataUri } from "@/lib/brand";
 import { siteUrl } from "@/lib/site";
 import type { EntrySide } from "@/lib/types";
@@ -127,7 +127,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ roomId: 
   const art = `data:image/svg+xml;base64,${b64(stadiumSvg(match.homeTeam, match.awayTeam, pos.side, ART_UNITS))}`;
   const wordmark = svgDataUri(lockupSvg({ word: INK, spot: INK }));
 
-  return new ImageResponse(
+  const picture = new ImageResponse(
     (
       <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: `linear-gradient(180deg, #5fa8f5 0px, #5fa8f5 ${ART_TOP + 20}px, ${BG} ${ART_TOP + 20}px)`, color: INK, fontFamily: `${FACE}, sans-serif`, position: "relative" }}>
         {/* The stadium, fading into the card */}
@@ -215,8 +215,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ roomId: 
         </div>
       </div>
     ),
-    { width: W, height: H, fonts: await shareFonts(), headers: { "Cache-Control": "public, max-age=60, s-maxage=60" } },
+    { width: W, height: H, fonts: await shareFonts() },
   );
+  return asJpeg(picture, "public, max-age=60, s-maxage=60");
 }
 
 function Hero({ pos, amounts }: { pos: Position; amounts: boolean }) {

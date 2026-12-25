@@ -48,6 +48,7 @@ export function SharePositionSheet({ open, onOpenChange, roomId, username }: { o
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   // New numbers each time the sheet opens (the pool moves while a room is open).
   const [bust, setBust] = useState(0);
+  const [failed, setFailed] = useState(false);
   const src = `/rooms/${roomId}/position?u=${encodeURIComponent(username)}${amounts === "hide" ? "&amounts=0" : ""}&v=${bust}`;
 
   async function share() {
@@ -57,7 +58,7 @@ export function SharePositionSheet({ open, onOpenChange, roomId, username }: { o
       const res = await fetch(src);
       if (!res.ok) throw new Error(String(res.status));
       const blob = await res.blob();
-      const file = new File([blob], "rivaly-position.png", { type: "image/png" });
+      const file = new File([blob], "rivaly-position.jpg", { type: "image/jpeg" });
       const url = withRef(siteUrl(`/rooms/${roomId}`));
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], text: `My call on Rivaly. Think I'm wrong? ${url}` });
@@ -81,7 +82,10 @@ export function SharePositionSheet({ open, onOpenChange, roomId, username }: { o
     <Sheet
       open={open}
       onOpenChange={(o) => {
-        if (o) setBust(Date.now());
+        if (o) {
+          setBust(Date.now());
+          setFailed(false);
+        }
         onOpenChange(o);
       }}
       title="Share your position"
@@ -98,14 +102,32 @@ export function SharePositionSheet({ open, onOpenChange, roomId, username }: { o
             { id: "hide", label: "% only" },
           ]}
           value={amounts}
-          onChange={setAmounts}
+          onChange={(next) => {
+            setAmounts(next);
+            setFailed(false);
+          }}
         />
         {/* 4:5, the card's own shape; the skeleton sits behind it while it renders. */}
         <div className="relative aspect-[4/5] w-full max-w-xs overflow-hidden rounded-card bg-surface-elevated edge">
           <div className="skeleton absolute inset-0" aria-hidden />
-          {open && (
+          {open && !failed && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={src} src={src} alt="Your position card" className="relative h-full w-full object-cover" />
+            <img key={src} src={src} alt="Your position card" onError={() => setFailed(true)} className="relative h-full w-full object-cover" />
+          )}
+          {failed && (
+            <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-surface-elevated text-center">
+              <p className="text-body text-secondary">The card didn&rsquo;t load.</p>
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={() => {
+                  setBust(Date.now());
+                  setFailed(false);
+                }}
+              >
+                Try again
+              </Button>
+            </div>
           )}
         </div>
       </div>

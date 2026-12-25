@@ -3,8 +3,6 @@
 // text first and the card after. Flexbox only; every multi-child box says
 // display:flex. Numbers are sized to always sit inside the shield.
 
-import { cloudinaryAvatarUrl } from "@/lib/cloudinary";
-
 // Laid out at 840×1188 and drawn at 3/4 size (630×891): sharp on phones,
 // a fraction of the bytes.
 const BASE_W = 840;
@@ -40,8 +38,8 @@ function nameSize(name: string): number {
   return n <= 10 ? 64 : n <= 14 ? 54 : n <= 18 ? 44 : 36;
 }
 
-/** `character` is the drawn rival as an SVG data URL (used when there's no photo). */
-export function playerCard(d: PlayerCardData, art: string, character: string) {
+/** Everything on the card but the shield, which the route puts behind it. `d.avatarUrl` is the photo to draw, ready to use. `character` is the drawn rival as an SVG data URL (used when there's no photo). */
+export function playerCard(d: PlayerCardData, character: string) {
   // Unrated players get the bronze art but read "NR" — no fake rating.
   const tier: Tier = d.tier ?? "bronze";
   const ink = INK[tier];
@@ -60,9 +58,6 @@ export function playerCard(d: PlayerCardData, art: string, character: string) {
   return (
     <div style={{ width: CARD_W, height: CARD_H, display: "flex", position: "relative", overflow: "hidden" }}>
     <div style={{ width: BASE_W, height: BASE_H, display: "flex", position: "absolute", left: 0, top: 0, transform: `scale(${SCALE})`, transformOrigin: "top left", fontFamily: "Geist, sans-serif", color: ink }}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={art} width={BASE_W} height={BASE_H} alt="" style={{ position: "absolute", left: 0, top: 0, width: BASE_W, height: BASE_H }} />
-
       {/* Rating column, top left */}
       <div style={{ position: "absolute", left: 96, top: 118, display: "flex", flexDirection: "column", alignItems: "center", width: 170 }}>
         <div style={{ display: "flex", fontSize: d.rating === null ? 96 : 132, fontWeight: 800, lineHeight: 1, letterSpacing: -4 }}>{d.rating === null ? "NR" : String(d.rating)}</div>
@@ -124,7 +119,7 @@ export function playerCard(d: PlayerCardData, art: string, character: string) {
       <div style={{ position: "absolute", right: 104 * SCALE, top: 128 * SCALE, width: 380 * SCALE, height: 380 * SCALE, display: "flex", alignItems: "center", justifyContent: "center" }}>
         {d.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={cloudinaryAvatarUrl(d.avatarUrl, 380)} width={340 * SCALE} height={340 * SCALE} alt="" style={{ width: 340 * SCALE, height: 340 * SCALE, borderRadius: 170 * SCALE, objectFit: "cover", border: `${6 * SCALE}px solid ${line}` }} />
+          <img src={d.avatarUrl} width={340 * SCALE} height={340 * SCALE} alt="" style={{ width: 340 * SCALE, height: 340 * SCALE, borderRadius: 170 * SCALE, objectFit: "cover", border: `${6 * SCALE}px solid ${line}` }} />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={character} width={360 * SCALE} height={360 * SCALE} alt="" style={{ width: 360 * SCALE, height: 360 * SCALE }} />

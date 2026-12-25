@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { hearMatch, matchFromMessage } from "@/lib/live-match";
 import { createClient } from "@/lib/supabase/client";
 
 /** Long enough for one event's writes to land together. */
@@ -67,7 +68,11 @@ export function RoomLive({ roomId, matchId, kickoffAt, renderedAt, shared = fals
       .channel(`room-live-${roomId}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "rooms", filter: `id=eq.${roomId}` }, refresh)
       .on("postgres_changes", { event: "*", schema: "public", table: "entries", filter: `room_id=eq.${roomId}` }, refresh)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${matchId}` }, refresh)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${matchId}` }, (message) => {
+        const match = matchFromMessage(message.new);
+        if (match) hearMatch(match); // the score shows now; the rest of the page follows
+        refresh();
+      })
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
           if (dropped) refresh(); // whatever changed while the line was down

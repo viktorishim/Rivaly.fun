@@ -111,3 +111,10 @@ export function fitSize(text: string, width: number, max: number, lines = 1): nu
   const perLine = Math.max(text.length / lines + (lines > 1 ? 4 : 0), 1);
   return Math.min(max, Math.floor(width / (perLine * 0.5)));
 }
+
+/** A drawn picture sent as a JPEG: well under half the PNG's weight, and every chat app takes it. */
+export async function asJpeg(picture: Response, cacheControl: string): Promise<Response> {
+  const sharp = (await import("sharp")).default;
+  const jpeg = await sharp(Buffer.from(await picture.arrayBuffer())).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+  return new Response(new Uint8Array(jpeg), { headers: { "Content-Type": "image/jpeg", "Cache-Control": cacheControl } });
+}

@@ -2,10 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { hasSession, readPublic } from "@/lib/public-reads/client";
+import { readPublic } from "@/lib/public-reads/client";
 import { mapMatchRow } from "@/lib/supabase/match-mapper";
 import { useRetry } from "@/lib/use-retry";
 import { isStuckMatch } from "@/lib/stuck-match";
+import { freshest, hearMatch, heardMatch, matchFromMessage } from "@/lib/live-match";
 import { mergeNearby, NEAR_AHEAD_MS, NEAR_PAST_MS } from "@/lib/match-refresh";
 import type { Match } from "@/lib/types";
 
@@ -50,6 +51,9 @@ async function fetchMatches(span: "near" | "full"): Promise<Match[]> {
   return (await readPublic("matches", span)).map(mapMatchRow);
 }
 
+/** The list with anything heard live since it was read. */
+const withHeard = (rows: Match[]) => rows.map((m) => freshest(m, heardMatch(m.id)));
+
 /**
  * Home's server-read matches (home-data.ts), so the first paint has them.
  * Marked stale (at: 0), so the mount still refreshes them in the background.
@@ -79,7 +83,7 @@ export function preloadMatches(force = false): Promise<Match[]> {
   const to = now + (have ? NEAR_AHEAD_MS : FUTURE_DAYS * 86_400_000);
   pending = fetchMatches(have ? "near" : "full")
     .then((read) => {
-      const rows = have ? mergeNearby(have.rows, read, from, to) : read;
+      const rows = withHeard(have ? mergeNearby(have.rows, read, from, to) : read);
       cache = { rows, at: Date.now(), fullAt: have ? have.fullAt : now };
       return rows;
     })
@@ -90,50 +94,64 @@ export function preloadMatches(force = false): Promise<Match[]> {
 }
 
 // Live scores: ONE realtime channel for the whole app however many screens
-// read fixtures, and at most one re-read every 10s however often the feed
-// writes (a live NFL clock updates every few seconds — re-downloading every
-// fixture per update, per screen, burns data on a slow phone connection).
-const RELOAD_GAP_MS = 10_000;
-// A signed-out visitor's copy can be a few seconds older than the change that
-// caused the re-read, so theirs is read once more after it has moved on.
-const SETTLE_MS = 9_000;
+// read fixtures. Each message carries the match, so a score is shown straight
+// from it (live-match.ts); a burst is drawn once. The list itself is read
+// again at most once a minute behind that, which picks up new fixtures.
+const DRAW_MS = 250;
+const RELOAD_GAP_MS = 60_000;
 const listeners = new Set<() => void>();
 let liveChannel: { remove: () => void } | null = null;
+let drawTimer: ReturnType<typeof setTimeout> | null = null;
 let reloadTimer: ReturnType<typeof setTimeout> | null = null;
-let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let lastReload = 0;
 
-function reload() {
-  if (listeners.size === 0) return;
-  void preloadMatches(true)
-    .then(() => listeners.forEach((l) => l()))
-    .catch(() => undefined);
-}
+const tell = () => listeners.forEach((l) => l());
 
-function scheduleReload() {
+function scheduleReload(gap = RELOAD_GAP_MS) {
   if (reloadTimer) return;
   reloadTimer = setTimeout(() => {
     reloadTimer = null;
     lastReload = Date.now();
-    reload();
-    if (settleTimer) clearTimeout(settleTimer);
-    settleTimer = null;
-    void hasSession().then((mine) => {
-      if (!mine && !settleTimer) settleTimer = setTimeout(() => ((settleTimer = null), reload()), SETTLE_MS);
-    });
-  }, Math.max(0, lastReload + RELOAD_GAP_MS - Date.now()));
+    if (listeners.size === 0) return;
+    void preloadMatches(true)
+      .then(tell)
+      .catch(() => undefined);
+  }, Math.max(0, lastReload + gap - Date.now()));
+}
+
+function hear(message: { new: unknown }) {
+  const match = matchFromMessage(message.new);
+  if (match) {
+    hearMatch(match);
+    if (cache?.rows.some((m) => m.id === match.id)) {
+      cache = { ...cache, rows: withHeard(cache.rows) };
+      drawTimer ??= setTimeout(() => {
+        drawTimer = null;
+        tell();
+      }, DRAW_MS);
+    }
+  }
+  scheduleReload();
 }
 
 function subscribeLive(listener: () => void): () => void {
   listeners.add(listener);
   if (!liveChannel) {
     const supabase = createClient();
+    let dropped = false;
     // A fresh name each time: the client hands back the SAME channel for a
     // repeated name, and one still closing can't take a new listener.
     const channel = supabase
       .channel(`matches-live:${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "matches" }, scheduleReload)
-      .subscribe();
+      .on("postgres_changes", { event: "*", schema: "public", table: "matches" }, hear)
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          if (dropped) scheduleReload(5_000); // whatever changed while the line was down
+          dropped = false;
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          dropped = true;
+        }
+      });
     liveChannel = { remove: () => void supabase.removeChannel(channel) };
   }
   return () => {
@@ -178,8 +196,8 @@ export function useRealMatches(): RealMatches {
   }, [load, attempt]);
 
   // Live updates. The ingester writes one row per change and Supabase fans it
-  // out to the app's one shared channel (subscribeLive), which re-reads and
-  // tells every mounted reader.
+  // out to the app's one shared channel (subscribeLive), which tells
+  // every mounted reader.
   useEffect(() => subscribeLive(() => setRows(cache?.rows ?? null)), []);
 
   const [now, setNow] = useState(() => Date.now());
