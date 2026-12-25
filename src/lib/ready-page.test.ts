@@ -25,6 +25,18 @@ test("with no copy to show, the visitor gets the page drawn for them", async () 
   assert.equal(res.headers.get("vercel-cdn-cache-control"), null);
 });
 
+test("with no copy, only a few pages are drawn and the rest try again by themselves", async () => {
+  const respond = readyPages(async () => {
+    throw new Error("down");
+  });
+  const all = await Promise.all(Array.from({ length: 50 }, () => respond(at("/home"), "/home")));
+  assert.equal(all.filter((r) => r.status === 307).length, 3);
+  const busy = all.filter((r) => r.status === 503);
+  assert.equal(busy.length, 47);
+  assert.match(await busy[0].text(), /http-equiv="refresh"/);
+  assert.match(busy[0].headers.get("cache-control") ?? "", /no-store/);
+});
+
 test("each room has its own page, and only so many are kept", async () => {
   let drawn = 0;
   const respond = readyPages(async (url) => (drawn++, { html: url, link: null }));

@@ -29,6 +29,8 @@ import { ENV_PREFIX, NETWORK_CHAIN, activeNetwork, networkConfig, historyFromBlo
 
 const FRESH_MS = 30_000;
 const STALE_MS = 5 * 60_000;
+/** After a failed read, how long to use the last answer before asking again. */
+const RETRY_MS = 3_000;
 /** How long money must have been paused before the network can change. */
 export const PAUSE_BEFORE_SWITCH_MS = 2 * 60_000;
 
@@ -37,25 +39,32 @@ export const MAINNET_CAPS = { maxStakeCents: 10_000, maxPoolCents: 200_000, maxT
 const MIN_GAS_HYPE = 0.005;
 
 let syncedAt = 0;
+let retryAt = 0;
 let inflight: Promise<Network | "unknown"> | null = null;
 
 /** Re-reads the active network if the last answer is over 30 seconds old. */
 export async function syncNetwork(force = false): Promise<Network | "unknown"> {
   if (!force && syncedAt > 0 && Date.now() - syncedAt < FRESH_MS) return activeNetwork();
+  if (!force && Date.now() < retryAt) {
+    if (Date.now() - syncedAt > STALE_MS) setActiveNetwork("unknown");
+    return activeNetwork();
+  }
   inflight ??= (async () => {
     try {
-      const { data, error } = await createAdminClient().from("platform_settings").select("network").eq("id", true).maybeSingle();
+      const { data, error } = await createAdminClient({ quick: true }).from("platform_settings").select("network").eq("id", true).maybeSingle();
       if (error && error.code === "42703") {
         // The column isn't there yet (migration not applied): this deployment predates mainnet.
         setActiveNetwork("testnet");
         syncedAt = Date.now();
       } else if (error || !data) {
+        retryAt = Date.now() + RETRY_MS;
         if (Date.now() - syncedAt > STALE_MS) setActiveNetwork("unknown");
       } else {
         setActiveNetwork((data as { network?: string }).network === "mainnet" ? "mainnet" : "testnet");
         syncedAt = Date.now();
       }
     } catch {
+      retryAt = Date.now() + RETRY_MS;
       if (Date.now() - syncedAt > STALE_MS) setActiveNetwork("unknown");
     } finally {
       inflight = null;

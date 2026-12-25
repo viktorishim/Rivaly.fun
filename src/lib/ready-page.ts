@@ -1,3 +1,4 @@
+import { allowance } from "./allowance.ts";
 import { sharedRead } from "./shared-read.ts";
 
 // Signed-out visitors all see the same Home and the same public room, so they
@@ -46,7 +47,10 @@ async function draw(url: string): Promise<ReadyPage> {
   return { html, link: res.headers.get("link") };
 }
 
-export function readyPages(load: (url: string) => Promise<ReadyPage> = draw) {
+/** Shown when there is no copy and enough pages are being drawn already: a few words that try again by themselves. */
+const MOMENT = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="4"><title>Rivaly</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;font:16px/1.5 system-ui,sans-serif;background:#0b0b0c;color:#fff}p{margin:4px 0}</style></head><body><p><b>Rivaly is busy right now</b></p><p>This page will open by itself in a few seconds.</p></body></html>`;
+
+export function readyPages(load: (url: string) => Promise<ReadyPage> = draw, mayDraw: () => boolean = allowance(3, 10_000)) {
   const pages = new Map<string, () => Promise<ReadyPage>>();
   const page = (url: string) => {
     const read = pages.get(url) ?? sharedRead(() => load(url), { freshMs: FRESH_MS, retryMs: RETRY_MS });
@@ -70,7 +74,9 @@ export function readyPages(load: (url: string) => Promise<ReadyPage> = draw) {
         },
       });
     } catch {
-      // No copy to show: this visitor gets the page drawn for them, as before.
+      // No copy to show. A few visitors get the page drawn for them; past that
+      // it would only slow down whatever is already struggling.
+      if (!mayDraw()) return new Response(MOMENT, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "4" } });
       return new Response(null, { status: 307, headers: { Location: `${path}?${FRESH_PARAM}=1`, "Cache-Control": "no-store" } });
     }
   };

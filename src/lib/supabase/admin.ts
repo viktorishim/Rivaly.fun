@@ -28,7 +28,19 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 //
 // Never import this from anywhere else, and never let it anywhere near a
 // client component — it bypasses every RLS policy in the database.
-export function createAdminClient() {
+const READ_TIMEOUT_MS = 10_000;
+const QUICK_MS = 4_000;
+
+// Reads only: a write is never cut off half way, because its answer would be unknown.
+const limitedReads = (ms: number): typeof fetch => (input, init) => {
+  const method = (init?.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") return fetch(input, init);
+  const limit = AbortSignal.timeout(ms);
+  return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
+};
+
+/** `quick`: one short try and no repeats, for callers that keep their last answer and ask again on their own clock. */
+export function createAdminClient({ quick = false }: { quick?: boolean } = {}) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceRoleKey) {
@@ -37,5 +49,7 @@ export function createAdminClient() {
 
   return createSupabaseClient(url, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
+    ...(quick ? { db: { retry: false } } : {}),
+    global: { fetch: limitedReads(quick ? QUICK_MS : READ_TIMEOUT_MS) },
   });
 }

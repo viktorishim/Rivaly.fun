@@ -46,6 +46,8 @@ async function scoredIds(db: SupabaseClient): Promise<number[]> {
 const LIVE = 5_000;
 const NORMAL = 15_000;
 const SLOW = 60_000;
+/** Results that only change when a room is settled. */
+const SETTLED = 5 * 60_000;
 
 const PUBLIC_ROOMS = 200;
 // How much of the schedule to show: three weeks ahead (an international break;
@@ -259,7 +261,7 @@ export const READS = {
   /** Home's three boards of rivals. */
   boards: {
     key: only("top"),
-    maxAgeMs: NORMAL,
+    maxAgeMs: SETTLED,
     load: async (db): Promise<{ wins: BoardRow[]; streaks: BoardRow[]; earners: BoardRow[] }> => {
       const [wins, streaks, earners] = await Promise.all(["top_payouts", "top_streaks", "top_earners"].map((fn) => db.rpc(fn, { p_limit: 5 }).then((r) => rows<BoardRow>(r))));
       return { wins, streaks, earners };

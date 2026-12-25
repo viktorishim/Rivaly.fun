@@ -6,6 +6,7 @@ import { relayKey } from "@/lib/relay/api";
 import { signedInUser } from "@/app/wallet/relay-session";
 import { adminWallets, relayFits, relayFlags, relaySwitches, type RelaySwitches } from "@/lib/relay/flow";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { allowance } from "@/lib/allowance";
 
 // Balance reads for the browser: an Elysium wallet's USDC, read on the
 // server (it holds the chain settings). Deliberately narrow — one question,
@@ -14,6 +15,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const PER_MINUTE = 60;
 const hits = new Map<string, { count: number; resetAt: number }>();
+// Per server, whoever is asking. Far above real use.
+const mayRead = allowance(300, 10_000);
 const inFlight = new Map<string, Promise<{ usdc: number; sol: number }>>();
 
 function limited(ip: string): boolean {
@@ -71,6 +74,7 @@ export async function GET(request: Request) {
   const key = `${network}:${address}`;
   let pending = inFlight.get(key);
   if (!pending) {
+    if (!mayRead()) return Response.json({ error: "try again" }, { status: 503, headers: { "retry-after": "5", "cache-control": "no-store" } });
     pending = read(address).finally(() => inFlight.delete(key));
     inFlight.set(key, pending);
   }

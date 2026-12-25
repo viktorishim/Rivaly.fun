@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { hiddenAdminResponse } from "@/lib/admin/hidden";
+import { checkSession, sessionCookieName } from "@/lib/supabase/session-check";
 
 export async function proxy(request: NextRequest) {
   const hidden = hiddenAdminResponse(request);
@@ -15,6 +16,16 @@ export async function proxy(request: NextRequest) {
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   ) {
     return response;
+  }
+
+  // A made-up session goes no further: the page sees someone signed out. The
+  // browser's own cookies are left as they are.
+  const name = sessionCookieName(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  if (!(await checkSession(request.cookies.getAll(), name)).ask) {
+    for (const cookie of request.cookies.getAll()) {
+      if (cookie.name === name || cookie.name.startsWith(`${name}.`)) request.cookies.delete(cookie.name);
+    }
+    return NextResponse.next({ request });
   }
 
   const supabase = createServerClient(
