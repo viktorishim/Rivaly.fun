@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { siteHeaders } from "./site-key";
 
 const TIMEOUT_MS = 8_000;
 
@@ -16,6 +17,7 @@ export function publicClient() {
     auth: { persistSession: false },
     db: { retry: false },
     global: {
+      headers: siteHeaders(),
       fetch: (input, init) => {
         const limit = AbortSignal.timeout(TIMEOUT_MS);
         return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });

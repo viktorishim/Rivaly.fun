@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { createClient } from "@supabase/supabase-js";
+import { publicClient } from "@/lib/supabase/public";
 import { siteUrl } from "@/lib/site";
 
 // Every page a search engine or AI assistant should know about: the fixed
@@ -27,10 +27,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: siteUrl("/privacy"), changeFrequency: "yearly", priority: 0.2 },
   ];
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return fixed;
-  const db = createClient(url, key, { auth: { persistSession: false } });
+  const db = publicClient();
+  if (!db) return fixed;
 
   const [rooms, profiles, posts] = await Promise.all([
     db.from("money_rooms").select("id, created_at, settled_at").eq("visibility", "public").order("created_at", { ascending: false }).limit(LIMIT),

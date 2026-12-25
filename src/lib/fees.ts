@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { readPublic } from "@/lib/public-reads/client";
 import { planSettlement } from "@/lib/settlement/payouts";
 
 // Fees, as people see them: a cut of the winners' profit, never of a stake
@@ -23,14 +23,12 @@ let cached: Promise<FeeSettings> | null = null;
 export function useFeeSettings(): FeeSettings {
   const [s, setS] = useState<FeeSettings>(OFF);
   useEffect(() => {
-    cached ??= Promise.resolve(
-      createClient()
-        .from("platform_settings")
-        .select("fees_enabled, rivaly_fee_bps, host_fee_bps")
-        .eq("id", true)
-        .maybeSingle(),
-    ).then(({ data }) =>
-      data?.fees_enabled ? { live: true, rivalyBps: Number(data.rivaly_fee_bps), hostBps: Number(data.host_fee_bps) } : OFF,
+    cached ??= readPublic("fees", "now").then(
+      ([now]) => (now?.fees_enabled ? { live: true, rivalyBps: Number(now.rivaly_fee_bps), hostBps: Number(now.host_fee_bps) } : OFF),
+      () => {
+        cached = null; // ask again next time
+        return OFF;
+      },
     );
     let live = true;
     void cached.then((v) => live && setS(v));

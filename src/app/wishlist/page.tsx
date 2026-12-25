@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSavedItems } from "@/lib/use-saved-items";
 import { searchTopics } from "@/lib/mock-data";
-import { createClient } from "@/lib/supabase/client";
-import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
+import { readPublic } from "@/lib/public-reads/client";
+import { chunks } from "@/lib/public-reads/keys";
+import { mapMatchRow } from "@/lib/supabase/match-mapper";
 import type { Match } from "@/lib/types";
 import { fetchRoomsByIds, type RoomWithMatch } from "@/lib/use-real-rooms";
 import { useRetry } from "@/lib/use-retry";
@@ -56,16 +57,7 @@ export default function WishlistPage() {
   useEffect(() => {
     let cancelled = false;
     const ids = matchIdsKey ? matchIdsKey.split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id)) : [];
-    const load = ids.length
-      ? createClient()
-          .from("matches")
-          .select(MATCH_COLUMNS)
-          .in("id", ids)
-          .then(({ data, error }) => {
-            if (error) throw new Error(error.message);
-            return (data ?? []).map((r) => mapMatchRow(r as MatchRow));
-          })
-      : Promise.resolve([] as Match[]);
+    const load = Promise.all(chunks(ids).map((some) => readPublic("matches-by-id", some.join(",")))).then((reads) => reads.flat().map(mapMatchRow));
     void load.then(
       (rows) => {
         if (cancelled) return;

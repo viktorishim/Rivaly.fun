@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { composeMarket, goalsOnly, scorerMarketsFor, sportOf, type CreateRoomMarket, type Sport } from "@/lib/markets";
 import { buildLineups, type LineupPlayer, type MatchLineups } from "@/lib/match-lineups";
-import { createClient } from "@/lib/supabase/client";
+import { readPublic } from "@/lib/public-reads/client";
 import type { EntrySide, Match } from "@/lib/types";
 import { TeamCrest } from "../team-crest";
 import { Button } from "../ui/button";
@@ -464,16 +464,10 @@ function useLineups(match: Match): MatchLineups | null | false {
   const [lineups, setLineups] = useState<MatchLineups | null | false>(null);
   useEffect(() => {
     let cancelled = false;
-    void createClient()
-      .from("match_events")
-      .select("action, minute, payload")
-      .eq("match_id", match.id)
-      .eq("action", "lineups")
-      .order("occurred_at", { ascending: false })
-      .limit(1)
-      .then(({ data }) => {
+    readPublic("lineups", match.id)
+      .catch(() => [])
+      .then((rows) => {
         if (cancelled) return;
-        const rows = (data ?? []) as { action: string; minute: number | null; payload: Record<string, unknown> | null }[];
         setLineups(buildLineups(rows, match.homeTeam, match.awayTeam) ?? false);
       });
     return () => {

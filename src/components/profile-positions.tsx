@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { readPublic } from "@/lib/public-reads/client";
 import { fetchRoomsForProfile, type RoomWithMatch } from "@/lib/use-real-rooms";
 import { isClosedRoom as isClosed, positionOf } from "@/lib/position";
 import { SharePositionButton } from "./room/share-position";
@@ -32,19 +32,11 @@ export function useProfilePositions(profileId: string): { items: RoomWithMatch[]
   const { attempt, retry } = useRetry(failed);
   useEffect(() => {
     let cancelled = false;
-    const entries = createClient()
-      .from("entries")
-      .select("room_id, side, amount_cents, is_winner, payout_cents")
-      .eq("user_id", profileId)
-      .then(({ data, error }) => {
-        if (error) throw new Error(error.message);
-        return data ?? [];
-      });
-    Promise.all([fetchRoomsForProfile(profileId), entries]).then(([{ created, joined }, rows]) => {
+    Promise.all([fetchRoomsForProfile(profileId), readPublic("profile-stakes", profileId)]).then(([{ created, joined }, rows]) => {
       if (cancelled) return;
       const all = [...created, ...joined].filter((r, i, arr) => arr.findIndex((x) => x.room.id === r.room.id) === i);
       const stakes: Record<string, ProfileStake> = {};
-      for (const r of rows as { room_id: string; side: EntrySide; amount_cents: number; is_winner: boolean | null; payout_cents: number | null }[]) {
+      for (const r of rows) {
         stakes[r.room_id] = { side: r.side, amountCents: r.amount_cents, isWinner: r.is_winner, payoutCents: r.payout_cents };
       }
       setState({ id: profileId, items: all, stakes });

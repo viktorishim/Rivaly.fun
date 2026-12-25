@@ -1,15 +1,16 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
-import { mapRoomRow, ROOM_COLUMNS, ROOM_UUID_RE, type RoomRow, type RoomWithTotals } from "@/lib/supabase/room-mapper";
+import { readPublic } from "@/lib/public-reads/client";
+import { chunks } from "@/lib/public-reads/keys";
+import { mapMatchRow, type MatchRow } from "@/lib/supabase/match-mapper";
+import { mapRoomRow, ROOM_UUID_RE, type RoomRow, type RoomWithTotals } from "@/lib/supabase/room-mapper";
 import type { Match } from "@/lib/types";
 import { useRetry } from "@/lib/use-retry";
 
 // Real rooms, each with its real match. rooms.match_id is text (no FK — it
-// predates the matches table), so the two are fetched separately and joined
-// here rather than embedded in one select. Every room surface (Home, Rooms,
+// predates the matches table), so a read brings both lists and they're joined
+// here. Every room surface (Home, Rooms,
 // Search, Profile, Wishlist) reads through this, so a card always gets a
 // real match — never the mock roster's.
 //
@@ -21,20 +22,14 @@ export interface RoomWithMatch {
   match: Match;
 }
 
-async function withMatches(rows: RoomRow[]): Promise<RoomWithMatch[]> {
-  const rooms = rows.map(mapRoomRow);
-  const ids = [...new Set(rooms.map((r) => r.matchId).filter((id) => ROOM_UUID_RE.test(id)))];
-  if (ids.length === 0) return [];
-  const { data, error } = await createClient().from("matches").select(MATCH_COLUMNS).in("id", ids);
-  if (error) throw new Error(error.message);
-  const byId = new Map((data ?? []).map((m) => [m.id, mapMatchRow(m as MatchRow)]));
-  return rooms.flatMap((room) => {
+function withMatches(rows: RoomRow[], matches: MatchRow[]): RoomWithMatch[] {
+  const byId = new Map(matches.map((m) => [m.id, mapMatchRow(m)]));
+  return rows.map(mapRoomRow).flatMap((room) => {
     const match = byId.get(room.matchId);
     return match ? [{ room, match }] : [];
   });
 }
 
-const PUBLIC_LIMIT = 200;
 const CACHE_MS = 30_000;
 let publicCache: { at: number; promise: Promise<RoomWithMatch[]> } | null = null;
 // The last list that actually arrived. A screen opened again shows it at once
@@ -66,15 +61,8 @@ function lastList(): RoomWithMatch[] | null {
 export function fetchPublicRooms(): Promise<RoomWithMatch[]> {
   if (publicCache && Date.now() - publicCache.at < CACHE_MS) return publicCache.promise;
   const promise = (async () => {
-    const { data, error } = await createClient()
-      .from("rooms")
-      .select(ROOM_COLUMNS)
-      .eq("visibility", "public")
-      .in("status", ["open", "live"])
-      .order("created_at", { ascending: false })
-      .limit(PUBLIC_LIMIT);
-    if (error) throw new Error(error.message);
-    const rows = await withMatches((data ?? []) as RoomRow[]);
+    const read = await readPublic("rooms", "open");
+    const rows = withMatches(read.rooms, read.matches);
     publicLast = rows;
     return rows;
   })().catch((e) => {
@@ -88,35 +76,17 @@ export function fetchPublicRooms(): Promise<RoomWithMatch[]> {
 /** Rooms a profile created, and rooms they entered without creating. Only the active network's: test rooms never mix with real money. */
 export async function fetchRoomsForProfile(profileId: string): Promise<{ created: RoomWithMatch[]; joined: RoomWithMatch[] }> {
   if (!ROOM_UUID_RE.test(profileId)) return { created: [], joined: [] };
-  const supabase = createClient();
-  const { data: chainId, error } = await supabase.rpc("active_chain_id");
-  if (error) throw new Error(error.message);
-  const [createdRes, joinedRes] = await Promise.all([
-    supabase.from("money_rooms").select(ROOM_COLUMNS).eq("creator_id", profileId).order("created_at", { ascending: false }),
-    supabase
-      .from("entries")
-      .select(`room:rooms!inner(${ROOM_COLUMNS})`)
-      .eq("user_id", profileId)
-      .eq("room.chain_id", chainId)
-      .neq("room.creator_id", profileId),
-  ]);
-  if (createdRes.error ?? joinedRes.error) throw new Error((createdRes.error ?? joinedRes.error)!.message);
-  const joinedRows = ((joinedRes.data ?? []) as unknown as { room: RoomRow | null }[]).flatMap((r) => (r.room ? [r.room] : []));
-  const [created, joined] = await Promise.all([
-    withMatches((createdRes.data ?? []) as RoomRow[]),
-    withMatches(joinedRows),
-  ]);
-  return { created, joined };
+  const read = await readPublic("profile-rooms", profileId);
+  return { created: withMatches(read.created, read.matches), joined: withMatches(read.joined, read.matches) };
 }
 
 /** Specific rooms by id (bookmarks), in the order asked for. */
 export async function fetchRoomsByIds(ids: string[]): Promise<RoomWithMatch[]> {
   const real = ids.filter((id) => ROOM_UUID_RE.test(id));
   if (real.length === 0) return [];
-  const { data, error } = await createClient().from("money_rooms").select(ROOM_COLUMNS).in("id", real);
-  if (error) throw new Error(error.message);
-  const items = await withMatches((data ?? []) as RoomRow[]);
-  return real.flatMap((id) => items.filter((i) => i.room.id === id));
+  const reads = await Promise.all(chunks(real).map((some) => readPublic("rooms-by-id", some.join(","))));
+  const items = reads.flatMap((r) => withMatches(r.rooms, r.matches));
+  return real.flatMap((id) => items.filter((i) => i.room.id === id.toLowerCase()));
 }
 
 /**

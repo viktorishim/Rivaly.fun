@@ -3,8 +3,21 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { hasSession } from "@/lib/public-reads/client";
 import { BottomSheet } from "./bottom-sheet";
 import { KeyIcon } from "./icons";
+
+/** The room a code opens; null when there's no such room. Throws if it couldn't be checked. */
+async function roomForCode(code: string): Promise<string | null> {
+  if (await hasSession()) {
+    const { data, error } = await createClient().rpc("room_by_invite_code", { p_code: code });
+    if (error) throw new Error(error.message);
+    return (data as { id: string }[] | null)?.[0]?.id ?? null;
+  }
+  const res = await fetch("/api/invite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }), credentials: "omit" });
+  if (!res.ok) throw new Error(`invite: ${res.status}`);
+  return ((await res.json()) as { id: string | null }).id;
+}
 
 // "Join private room" by design — a one-off action (enter
 // a code, land in a room), not a browsing surface, so it doesn't get a fifth
@@ -37,15 +50,18 @@ export function JoinPrivateRoomButton() {
     const trimmed = code.trim().toUpperCase();
     if (!trimmed || looking) return;
     setLooking(true);
-    const { data } = await createClient().rpc("room_by_invite_code", { p_code: trimmed });
+    const id = await roomForCode(trimmed).catch(() => undefined);
     setLooking(false);
-    const room = (data as { id: string }[] | null)?.[0];
-    if (!room) {
+    if (id === undefined) {
+      setError("Couldn't check that code just now. Try again.");
+      return;
+    }
+    if (id === null) {
       setError("No room found for that code — double-check and try again.");
       return;
     }
     close();
-    router.push(`/rooms/${room.id}?code=${encodeURIComponent(trimmed)}`);
+    router.push(`/rooms/${id}?code=${encodeURIComponent(trimmed)}`);
   }
 
   return (

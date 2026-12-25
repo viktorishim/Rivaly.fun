@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { siteHeaders } from "./site-key";
 
 const READ_TIMEOUT_MS = 10_000;
 
@@ -21,7 +22,7 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
-      global: { fetch: fetchWithLimit },
+      global: { fetch: fetchWithLimit, headers: siteHeaders() },
       cookies: {
         getAll() {
           return cookieStore.getAll();

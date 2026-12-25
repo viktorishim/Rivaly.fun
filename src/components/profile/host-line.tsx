@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { readPublic } from "@/lib/public-reads/client";
 import { formatMoneyCompact } from "@/lib/mock-data";
 
 // The host line on a profile: how much money their rooms have held, and —
@@ -17,12 +17,12 @@ export function HostLine({ profileId, isSelf }: { profileId: string; isSelf: boo
   const [s, setS] = useState<Stats | null>(null);
   useEffect(() => {
     let live = true;
-    void createClient()
-      .rpc("host_stats", { p_profile: profileId })
-      .then(({ data }) => {
-        const row = (Array.isArray(data) ? data[0] : data) as { rooms_hosted: number; pot_hosted_cents: number; earnings_cents: number | null } | null;
+    readPublic("host", profileId).then(
+      ([row]) => {
         if (live && row) setS({ rooms: row.rooms_hosted, pot: Number(row.pot_hosted_cents), earnings: row.earnings_cents === null ? null : Number(row.earnings_cents) });
-      });
+      },
+      () => undefined,
+    );
     return () => {
       live = false;
     };

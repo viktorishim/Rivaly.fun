@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { readPublic } from "@/lib/public-reads/client";
 import { Avatar } from "./avatar";
 import { Badge } from "./ui/surfaces";
 
@@ -28,27 +28,16 @@ export function RoomChatPreview({ roomId }: { roomId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    const supabase = createClient();
-    void Promise.all([
-      supabase
-        .from("messages")
-        .select("id, user_id, body, author:profiles!messages_user_id_fkey(display_name, avatar_url)")
-        .eq("room_id", roomId)
-        .neq("body", "")
-        .order("created_at", { ascending: false })
-        .limit(12),
-      supabase.from("entries").select("user_id, side").eq("room_id", roomId),
-    ]).then(([{ data: msgs }, { data: entries }]) => {
+    readPublic("chat-preview", roomId).then(({ messages, sides }) => {
       if (cancelled) return;
-      const sides = new Map((entries ?? []).map((e) => [e.user_id as string, e.side as "yes" | "no"]));
-      type Row = { id: string; user_id: string; body: string; author: { display_name: string; avatar_url: string | null } | null };
+      const sideOf = new Map(sides.map((e) => [e.user_id, e.side]));
       setLines(
-        ((msgs ?? []) as unknown as Row[])
+        messages
           .filter((m) => m.author && m.body.trim())
           .reverse()
-          .map((m) => ({ id: m.id, name: m.author!.display_name, avatar: m.author!.avatar_url, body: m.body.trim(), side: sides.get(m.user_id) ?? null })),
+          .map((m) => ({ id: m.id, name: m.author!.display_name, avatar: m.author!.avatar_url, body: m.body.trim(), side: sideOf.get(m.user_id) ?? null })),
       );
-    });
+    }, () => undefined);
     return () => {
       cancelled = true;
     };

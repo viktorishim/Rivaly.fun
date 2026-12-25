@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
+import { readPublic } from "@/lib/public-reads/client";
 import { formatMoney, formatMoneyCompact } from "@/lib/mock-data";
 import { RivalCharacter } from "./rival-character";
 import { TeamCrest } from "./team-crest";
@@ -91,16 +91,11 @@ interface Boards {
 let boardsRead: { at: number; promise: Promise<Boards> } | null = null;
 function loadBoards(): Promise<Boards> {
   if (boardsRead && Date.now() - boardsRead.at < 30_000) return boardsRead.promise;
-  const supabase = createClient();
-  const rows = (fn: string) =>
-    supabase.rpc(fn, { p_limit: 5 }).then(
-      ({ data }) => (data ?? []) as Row[],
-      () => [] as Row[],
-    );
-  const promise = Promise.all([rows("top_payouts"), rows("top_streaks"), rows("top_earners")]).then(([w, s, e]) => ({
-    wins: w.map(toWin),
-    streaks: s.map((r) => ({ ...person(r), streak: Number(r.streak) })),
-    earners: e.map((r) => ({ ...person(r), profitCents: Number(r.profit_cents), roomsWon: Number(r.rooms_won) })),
+  const none = { wins: [] as Row[], streaks: [] as Row[], earners: [] as Row[] };
+  const promise = readPublic("boards", "top").catch(() => none).then(({ wins, streaks, earners }) => ({
+    wins: wins.map(toWin),
+    streaks: streaks.map((r) => ({ ...person(r), streak: Number(r.streak) })),
+    earners: earners.map((r) => ({ ...person(r), profitCents: Number(r.profit_cents), roomsWon: Number(r.rooms_won) })),
   }));
   boardsRead = { at: Date.now(), promise };
   return promise;

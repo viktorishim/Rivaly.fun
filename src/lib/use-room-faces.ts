@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { readPublic } from "@/lib/public-reads/client";
+import { chunks } from "@/lib/public-reads/keys";
 
 // The faces in a room, for the little avatar stack on room cards — up to
 // three, biggest stakes first. Every card on screen asks at once, so the
@@ -26,16 +27,7 @@ async function flush() {
   const listeners = new Map(waiting);
   waiting.clear();
   if (ids.length === 0) return;
-  const { data } = await createClient()
-    .from("entries")
-    .select("room_id, amount_cents, profile:profiles(display_name, username, avatar_url)")
-    .in("room_id", ids)
-    .order("amount_cents", { ascending: false })
-    .limit(ids.length * 30);
-  const rows = (data ?? []) as unknown as {
-    room_id: string;
-    profile: { display_name: string | null; username: string | null; avatar_url: string | null } | null;
-  }[];
+  const rows = (await Promise.all(chunks(ids).map((some) => readPublic("faces", some.join(",")).catch(() => [])))).flat();
   const byRoom = new Map<string, RoomFace[]>();
   for (const r of rows) {
     const list = byRoom.get(r.room_id) ?? [];

@@ -3,6 +3,7 @@
 import { IntentLink } from "@/components/intent-link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { readPublic } from "@/lib/public-reads/client";
 import { useCurrentUser } from "@/components/current-user-provider";
 import { RivalCharacter } from "@/components/rival-character";
 import { FollowButton } from "@/components/follow-button";
@@ -26,23 +27,8 @@ const toPerson = (p: { id: string; username: string; display_name: string; avata
 });
 
 async function loadList(profileId: string, tab: Tab): Promise<Person[]> {
-  const supabase = createClient();
-  const { data } =
-    tab === "followers"
-      ? await supabase
-          .from("follows")
-          .select("created_at, person:profiles!follows_follower_id_fkey(id, username, display_name, avatar_url)")
-          .eq("following_id", profileId)
-          .order("created_at", { ascending: false })
-          .limit(200)
-      : await supabase
-          .from("follows")
-          .select("created_at, person:profiles!follows_following_id_fkey(id, username, display_name, avatar_url)")
-          .eq("follower_id", profileId)
-          .order("created_at", { ascending: false })
-          .limit(200);
-  type Row = { person: { id: string; username: string; display_name: string; avatar_url: string | null } | null };
-  return ((data ?? []) as unknown as Row[]).filter((r) => r.person).map((r) => toPerson(r.person!));
+  const people = await readPublic(tab, profileId).catch(() => []);
+  return people.flatMap((r) => (r.person ? [toPerson(r.person)] : []));
 }
 
 /** Who follows this profile and who they follow — with a Follow button on each. */

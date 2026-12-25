@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { readPublic } from "@/lib/public-reads/client";
 
 // Browser reads for the profile: the card's numbers and You vs them.
 
@@ -18,8 +19,8 @@ export interface CardNumbers {
 }
 
 export async function fetchCardNumbers(userId: string): Promise<CardNumbers | null> {
-  const { data, error } = await createClient().rpc("player_card", { p_user: userId });
-  if (error || !data) return null;
+  const data = await readPublic("player-card", userId).catch(() => null);
+  if (!data) return null;
   const d = data as Partial<CardNumbers> & { profit?: number | string };
   return {
     rating: d.rating ?? null,

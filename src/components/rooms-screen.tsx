@@ -15,8 +15,8 @@ import { MatchBanner } from "@/components/create-room/match-hero";
 import type { HomeData } from "@/lib/home-data";
 import { PublicRoomsSeed, seedPublicRooms } from "@/lib/use-real-rooms";
 import { MatchesSeed, seedMatches, useRealMatches } from "@/lib/use-real-matches";
-import { createClient } from "@/lib/supabase/client";
-import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
+import { readPublic } from "@/lib/public-reads/client";
+import { mapMatchRow } from "@/lib/supabase/match-mapper";
 import type { Match } from "@/lib/types";
 
 type RoomsTab = "discover" | "live" | "following" | "mine";
@@ -139,13 +139,10 @@ function MatchRooms({ matchId }: { matchId: string }) {
   useEffect(() => {
     if (!isReal || listed) return;
     let cancelled = false;
-    void createClient()
-      .from("matches")
-      .select(MATCH_COLUMNS)
-      .eq("id", matchId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!cancelled) setFetched({ id: matchId, match: data ? mapMatchRow(data as MatchRow) : null });
+    readPublic("matches-by-id", matchId)
+      .catch(() => [])
+      .then(([row]) => {
+        if (!cancelled) setFetched({ id: matchId, match: row ? mapMatchRow(row) : null });
       });
     return () => {
       cancelled = true;

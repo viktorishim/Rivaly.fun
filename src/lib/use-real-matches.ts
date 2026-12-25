@@ -2,23 +2,19 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { scoredCompetitionIds } from "@/lib/supabase/scored-competitions";
-import { mapMatchRow, MATCH_COLUMNS, type MatchRow } from "@/lib/supabase/match-mapper";
+import { hasSession, readPublic } from "@/lib/public-reads/client";
+import { mapMatchRow } from "@/lib/supabase/match-mapper";
 import { useRetry } from "@/lib/use-retry";
 import { isStuckMatch } from "@/lib/stuck-match";
 import { mergeNearby, NEAR_AHEAD_MS, NEAR_PAST_MS } from "@/lib/match-refresh";
 import type { Match } from "@/lib/types";
 
-// Read straight from the browser: public.matches has a public select policy
-// (fixtures and scores aren't secret, and the app renders them to signed-out
-// visitors), so no server round-trip or prop-drilling is needed. Writes are
+// Fixtures and scores aren't secret, so every visitor may read them
+// (public-reads/reads.ts decides how much of the schedule is on show). Writes are
 // service-role only, so nothing here can be spoofed by a client.
 
-// How much of the schedule to show: three weeks ahead (see FUTURE_DAYS),
-// and yesterday's results still matter on the day after.
 const PAST_HOURS = 36;
-const FUTURE_DAYS = 21; // three weeks — covers an international break (Create Room lists the same span)
-const LIMIT = 500; // seven football leagues + the NFL over three weeks runs past 200
+const FUTURE_DAYS = 21;
 
 // Live first, then whatever kicks off soonest — the order someone browsing
 // actually wants, rather than raw chronology.
@@ -50,25 +46,8 @@ const FULL_MS = 10 * 60_000;
 let cache: { rows: Match[]; at: number; fullAt: number } | null = null;
 let pending: Promise<Match[]> | null = null;
 
-let scoredIds: { ids: number[]; at: number } | null = null;
-
-async function fetchMatches(from: number, to: number): Promise<Match[]> {
-  const supabase = createClient();
-  // Only competitions we get live scores for — a room on anything else could
-  // never settle (see scored-competitions.ts).
-  if (!scoredIds || Date.now() - scoredIds.at > FULL_MS) scoredIds = { ids: await scoredCompetitionIds(supabase), at: Date.now() };
-  const scored = scoredIds.ids;
-  if (scored.length === 0) return [];
-  const { data, error } = await supabase
-    .from("matches")
-    .select(MATCH_COLUMNS)
-    .in("competition_id", scored)
-    .gte("kickoff_at", new Date(from).toISOString())
-    .lte("kickoff_at", new Date(to).toISOString())
-    .order("kickoff_at", { ascending: true })
-    .limit(LIMIT);
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((r) => mapMatchRow(r as MatchRow));
+async function fetchMatches(span: "near" | "full"): Promise<Match[]> {
+  return (await readPublic("matches", span)).map(mapMatchRow);
 }
 
 /**
@@ -98,7 +77,7 @@ export function preloadMatches(force = false): Promise<Match[]> {
   const have = cache && now - cache.fullAt < FULL_MS ? cache : null;
   const from = now - (have ? NEAR_PAST_MS : PAST_HOURS * 3600_000);
   const to = now + (have ? NEAR_AHEAD_MS : FUTURE_DAYS * 86_400_000);
-  pending = fetchMatches(from, to)
+  pending = fetchMatches(have ? "near" : "full")
     .then((read) => {
       const rows = have ? mergeNearby(have.rows, read, from, to) : read;
       cache = { rows, at: Date.now(), fullAt: have ? have.fullAt : now };
@@ -115,19 +94,33 @@ export function preloadMatches(force = false): Promise<Match[]> {
 // writes (a live NFL clock updates every few seconds — re-downloading every
 // fixture per update, per screen, burns data on a slow phone connection).
 const RELOAD_GAP_MS = 10_000;
+// A signed-out visitor's copy can be a few seconds older than the change that
+// caused the re-read, so theirs is read once more after it has moved on.
+const SETTLE_MS = 9_000;
 const listeners = new Set<() => void>();
 let liveChannel: { remove: () => void } | null = null;
 let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let lastReload = 0;
+
+function reload() {
+  if (listeners.size === 0) return;
+  void preloadMatches(true)
+    .then(() => listeners.forEach((l) => l()))
+    .catch(() => undefined);
+}
 
 function scheduleReload() {
   if (reloadTimer) return;
   reloadTimer = setTimeout(() => {
     reloadTimer = null;
     lastReload = Date.now();
-    void preloadMatches(true)
-      .then(() => listeners.forEach((l) => l()))
-      .catch(() => undefined);
+    reload();
+    if (settleTimer) clearTimeout(settleTimer);
+    settleTimer = null;
+    void hasSession().then((mine) => {
+      if (!mine && !settleTimer) settleTimer = setTimeout(() => ((settleTimer = null), reload()), SETTLE_MS);
+    });
   }, Math.max(0, lastReload + RELOAD_GAP_MS - Date.now()));
 }
 

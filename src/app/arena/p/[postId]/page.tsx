@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { publicRead } from "@/lib/supabase/public-read";
 import { sharedPostPreview } from "@/lib/arena/post-preview";
 import { getCurrentProfile } from "@/lib/supabase/current-user";
-import { fetchPost, fetchThread } from "@/lib/arena/data";
+import { readPost as readOnePost, readThread } from "@/lib/arena/read-posts";
 import type { PostItem } from "@/lib/arena/model";
 import { ArenaPost } from "@/components/arena/arena-post";
 
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ postId: s
 
 /** What a signed-out visitor sees, shared by all of them. */
 const sharedThread = publicRead<{ post: PostItem | null; replies: PostItem[] | null }>("arena-thread", async (db, postId) => {
-  const [post, replies] = await Promise.all([fetchPost(postId, null, db), fetchThread(postId, null, db)]);
+  const [post, replies] = await Promise.all([readOnePost(db, postId, null), readThread(db, postId, null)]);
   return { post, replies };
 });
 
@@ -37,8 +37,8 @@ async function readPost(postId: string): Promise<{ post: PostItem | null; replie
     const [me, supabase] = await Promise.all([getCurrentProfile(), createClient()]);
     if (!me) return await sharedThread(postId.toLowerCase());
     const [post, replies] = await Promise.all([
-      fetchPost(postId, me?.id ?? null, supabase),
-      fetchThread(postId, me?.id ?? null, supabase).catch(() => null),
+      readOnePost(supabase, postId, me.id),
+      readThread(supabase, postId, me.id).catch(() => null),
     ]);
     return { post, replies };
   } catch {
