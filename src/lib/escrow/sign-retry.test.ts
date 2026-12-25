@@ -7,6 +7,7 @@ type Prep = { ok: true; id: string };
 type Fail = { ok: false; error: string };
 const DATA = {} as TypedDataDefinition;
 const PAGE = new Error('An unknown RPC error occurred. (cause: Failed to load iframe after all retry attempts... context: {"iframeLoadTimeout":20000})');
+const SILENT = new Error("An unknown RPC error occurred. (cause: No handlers were registered for message of type getWallet)");
 const isPageFailure = (e: unknown) => isSigningPageFailure((e as Error).message);
 
 /** A wallet that plays back one step per signature asked for. */
@@ -45,6 +46,19 @@ test("a signing page that didn't open is tried once more, on a fresh stake", asy
   const r = await run();
   assert.ok(r.ok && r.prep.id === "second");
   assert.deepEqual(log, [`first:${FIRST_SIGN_LIMIT_MS}`, "retry", "prepare", `second:${SECOND_SIGN_LIMIT_MS}`]);
+});
+
+test("a signing page that opened but didn't answer is tried once more too", async () => {
+  const { run, log } = setup([SILENT, "ok"]);
+  const r = await run();
+  assert.ok(r.ok && r.prep.id === "second");
+  assert.deepEqual(log, [`first:${FIRST_SIGN_LIMIT_MS}`, "retry", "prepare", `second:${SECOND_SIGN_LIMIT_MS}`]);
+});
+
+test("a page that stays silent is not asked a third time", async () => {
+  const { run, log } = setup([SILENT, SILENT, "ok"]);
+  await assert.rejects(run, /No handlers were registered/);
+  assert.equal(log.filter((l) => l === "prepare").length, 1);
 });
 
 test("it gives up after the second try", async () => {

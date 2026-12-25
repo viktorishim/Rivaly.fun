@@ -1,19 +1,21 @@
 // Signing a prepared stake, with one automatic second try when the wallet's
-// signing page never opened. Dynamic's wallet signs inside a hidden page it
-// loads on demand; on a busy computer that page can miss its time limit (two
-// tries of 20s). Dynamic doubles the limit after a failure, so asking again
-// often works where the first ask didn't.
+// signing page never opened or never answered. Dynamic's wallet signs inside a
+// hidden page it loads on demand; on a busy computer that page can miss its
+// time limit (two tries of 20s), or load and then be too starved to answer a
+// question within 5s (asked twice). Dynamic doubles the loading limit after a
+// failure, and a busy spell passes, so asking again can work where the first
+// ask didn't.
 //
-// The second try happens only if the page never loaded and no signature came
+// The second try happens only if the page failed that way and no signature came
 // back, so there is nothing signed to send twice. It signs a freshly prepared
 // stake: the first one has aged by then, and the room may have locked.
 // Pure: everything that touches the network or the wallet is passed in.
 
 import type { SignTypedData } from "../chain/sign-stake.ts";
 
-/** Dynamic's "the signing page didn't load" errors, as describeWalletError words them. */
+/** Dynamic's "the signing page didn't load" and "didn't answer" errors, as describeWalletError words them. */
 export function isSigningPageFailure(message: string): boolean {
-  return /failed to load iframe|iframe load timeout|iframe failed to load/i.test(message);
+  return /failed to load iframe|iframe load timeout|iframe failed to load|no handlers were registered for message/i.test(message);
 }
 
 // How long the wallet gets to sign. No prompt is shown (Dynamic's confirm
