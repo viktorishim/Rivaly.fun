@@ -34,7 +34,7 @@ export const RELAY_NETWORKS: readonly RelayNetwork[] = [
   { id: "mantle", name: "Mantle", route: "evm", chainId: 5000, usdc: "0x09bc4e0d864854c6afb6eb9a9cdf58ac190d0df9", decimals: 6, coins: "USDC or USDT0", min: 2 },
   { id: "avalanche", name: "Avalanche", route: "evm", chainId: 43114, usdc: "0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e", decimals: 6, coins: "USDC only", min: 2 },
   { id: "xlayer", name: "X Layer", route: "evm", chainId: 196, usdc: "0xb6ceceab302e2e4948951ee7843fc24e92933061", decimals: 6, coins: "USDC only", min: 2 },
-  { id: "ethereum", name: "Ethereum", route: "evm", chainId: 1, usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", decimals: 6, min: 7 },
+  { id: "ethereum", name: "Ethereum", route: "evm", chainId: 1, usdc: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", decimals: 6, min: 3 },
   { id: "solana", name: "Solana", route: "solana", chainId: 792703809, usdc: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6, min: 2 },
 ];
 

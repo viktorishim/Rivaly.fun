@@ -238,8 +238,9 @@ export function RelayDepositSheet({
         <Drawer.Overlay className="fixed inset-0 z-40 bg-scrim" />
         <Drawer.Content aria-describedby={undefined} className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-md rounded-t-sheet bg-surface shadow-sheet outline-none">
           <div aria-hidden className="absolute left-1/2 top-2 z-10 h-1 w-9 -translate-x-1/2 rounded-full bg-line-strong" />
-          <div className="max-h-[92dvh] overflow-y-auto overflow-x-hidden overscroll-contain pb-[env(safe-area-inset-bottom)]">
-            <div className="relative overflow-hidden transition-[height] duration-[420ms] ease-drawer" style={{ height: layout.height }}>
+          <div className="no-scrollbar max-h-[92dvh] overflow-y-auto overflow-x-hidden overscroll-contain pb-[env(safe-area-inset-bottom)]">
+            {/* A little smaller on a short screen, so the button and the networks show without scrolling. */}
+            <div className="relative overflow-hidden [@media(max-height:650px)]:[zoom:0.88] [@media(max-height:570px)_and_(pointer:fine)]:[zoom:0.8] transition-[height] duration-[420ms] ease-drawer" style={{ height: layout.height }}>
               <div className="absolute inset-x-3 top-5 z-10 flex h-11 items-center justify-between">
                 <span className="w-10">
                   {back && (
@@ -399,7 +400,7 @@ function Fees({ prices }: { prices: RelayPrices | null }) {
         ))}
       </ul>
       <p className="mt-4 text-label text-secondary">
-        USDC or USDT, unless it says otherwise. Other coins can be lost. At least $2, or $7 on Ethereum. Don’t send from KuCoin, MEXC, HTX or Kraken. Relay, a separate company, moves the money.{" "}
+        USDC or USDT, unless it says otherwise. Other coins can be lost. At least $2, or $3 on Ethereum. Don’t send from KuCoin, MEXC, HTX or Kraken. Relay, a separate company, moves the money.{" "}
         <Link href="/terms#wallet" className="underline underline-offset-2 hover:text-foreground">
           Terms
         </Link>
