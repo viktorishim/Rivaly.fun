@@ -17,6 +17,8 @@ type Db = Pick<SupabaseClient, "from" | "rpc">;
 
 export const RELAY_FLAG = "relay_deposits";
 export const RELAY_WITHDRAW_FLAG = "relay_withdrawals";
+/** Both of the above, for admins only. */
+export const RELAY_ADMINS_FLAG = "relay_admins";
 /** A price this fresh is shown again without asking Relay. */
 const FRESH_MS = 10 * 60_000;
 /** Finished deposits stop showing after a day; the wallet history keeps them. */
@@ -30,15 +32,32 @@ export interface RelaySwitches {
   withdrawals: boolean;
 }
 
-/** The switches, read from the database. Money paused, or anything unreadable, counts as off. */
-export async function relaySwitches(db: Pick<Db, "from">): Promise<RelaySwitches> {
-  const { data, error } = await db.from("feature_flags").select("key, enabled").in("key", [RELAY_FLAG, RELAY_WITHDRAW_FLAG, "money_paused"]);
-  if (error || !data) return { deposits: false, withdrawals: false };
+const ALL_OFF: RelaySwitches = { deposits: false, withdrawals: false };
+
+/** What's on for everyone, and whether admins have the rest. Money paused, or anything unreadable, counts as off. */
+export async function relayFlags(db: Pick<Db, "from">): Promise<RelaySwitches & { admins: boolean }> {
+  const { data, error } = await db.from("feature_flags").select("key, enabled").in("key", [RELAY_FLAG, RELAY_WITHDRAW_FLAG, RELAY_ADMINS_FLAG, "money_paused"]);
+  if (error || !data) return { ...ALL_OFF, admins: false };
   const on = (key: string) => (data as { key: string; enabled: boolean }[]).some((f) => f.key === key && f.enabled === true);
-  const paused = on("money_paused");
-  return { deposits: on(RELAY_FLAG) && !paused, withdrawals: on(RELAY_WITHDRAW_FLAG) && !paused };
+  if (on("money_paused")) return { ...ALL_OFF, admins: false };
+  return { deposits: on(RELAY_FLAG), withdrawals: on(RELAY_WITHDRAW_FLAG), admins: on(RELAY_ADMINS_FLAG) };
 }
-export const relayFlagOn = async (db: Pick<Db, "from">): Promise<boolean> => (await relaySwitches(db)).deposits;
+
+/** What this account may use. `userId` must come from the session, never the browser's word. */
+export async function relaySwitches(db: Pick<Db, "from">, userId: string | null): Promise<RelaySwitches> {
+  const { admins, ...everyone } = await relayFlags(db);
+  if (!admins || !userId || (everyone.deposits && everyone.withdrawals)) return everyone;
+  const { data, error } = await db.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
+  return !error && data ? { deposits: true, withdrawals: true } : everyone;
+}
+export const relayFlagOn = async (db: Pick<Db, "from">, userId: string | null): Promise<boolean> => (await relaySwitches(db, userId)).deposits;
+
+/** Admins' wallets, lower case. Only a hint of whose session is worth checking. */
+export async function adminWallets(db: Pick<Db, "from">): Promise<string[]> {
+  const { data, error } = await db.from("admins").select("profile:profiles!admins_user_id_fkey(evm_wallet_address)");
+  if (error || !data) return [];
+  return (data as unknown as { profile: { evm_wallet_address: string | null } | null }[]).flatMap((a) => a.profile?.evm_wallet_address?.toLowerCase() ?? []);
+}
 
 /** Only mainnet, and only while Rivaly's USDC is the one Relay delivers. */
 export const relayFits = (cfg: ChainConfig | null): boolean => cfg !== null && cfg.chain.id === ELYSIUM_CHAIN_ID && getAddress(cfg.usdc) === getAddress(ELYSIUM_USDC);

@@ -3,7 +3,8 @@ import { chainConfig } from "@/lib/chain/config";
 import { chainReader } from "@/lib/chain/server";
 import { usdcCents } from "@/lib/chain/stakes";
 import { relayKey } from "@/lib/relay/api";
-import { relayFits, relaySwitches, type RelaySwitches } from "@/lib/relay/flow";
+import { signedInUser } from "@/app/wallet/relay-session";
+import { adminWallets, relayFits, relayFlags, relaySwitches, type RelaySwitches } from "@/lib/relay/flow";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Balance reads for the browser: an Elysium wallet's USDC, read on the
@@ -36,14 +37,25 @@ async function read(address: string) {
   return { usdc: cents / 100, sol: 0 };
 }
 
-// Whether Deposit and Withdraw offer other networks. Read at most every 30
-// seconds, and never the reason a balance fails.
+// Whether Deposit and Withdraw offer other networks. The switches are read at
+// most every 30 seconds, and are never the reason a balance fails. While only
+// admins have it, an admin's wallet is asked about too, and the answer then
+// depends on who is signed in, not on the address in the request.
 const RELAY_OFF: RelaySwitches = { deposits: false, withdrawals: false };
-let relay = { ...RELAY_OFF, readAt: 0 };
-async function relayOffered(): Promise<RelaySwitches> {
+let relay = { ...RELAY_OFF, testers: [] as string[], readAt: 0 };
+async function relayOffered(address: string): Promise<RelaySwitches> {
   if (!relayKey() || !relayFits(chainConfig())) return RELAY_OFF;
-  if (Date.now() - relay.readAt > 30_000) relay = { ...(await relaySwitches(createAdminClient()).catch(() => RELAY_OFF)), readAt: Date.now() };
-  return relay;
+  const db = createAdminClient();
+  try {
+    if (Date.now() - relay.readAt > 30_000) {
+      const { admins, ...everyone } = await relayFlags(db);
+      relay = { ...everyone, testers: admins ? await adminWallets(db) : [], readAt: Date.now() };
+    }
+    if (relay.testers.includes(address.toLowerCase())) return await relaySwitches(db, await signedInUser());
+    return { deposits: relay.deposits, withdrawals: relay.withdrawals };
+  } catch {
+    return RELAY_OFF;
+  }
 }
 
 export async function GET(request: Request) {
@@ -63,7 +75,7 @@ export async function GET(request: Request) {
     inFlight.set(key, pending);
   }
   try {
-    const [balances, offered] = await Promise.all([pending, network === "mainnet" ? relayOffered() : RELAY_OFF]);
+    const [balances, offered] = await Promise.all([pending, network === "mainnet" ? relayOffered(address) : RELAY_OFF]);
     // Balances move with every stake and payout — never cached.
     return Response.json({ ...balances, network, otherNetworks: offered.deposits, withdrawNetworks: offered.withdrawals }, { headers: { "cache-control": "no-store" } });
   } catch {

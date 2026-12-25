@@ -29,7 +29,7 @@ async function sender(): Promise<Withdrawer | { error: string }> {
   const blocked = await moneyBlocked();
   if (blocked) return { error: blocked };
   if (!elysiumReady()) return { error: SEND_UNAVAILABLE };
-  if (!(await onMainnet()) || !(await relaySwitches(createAdminClient())).withdrawals) return { error: WITHDRAW_OFF };
+  if (!(await onMainnet()) || !(await relaySwitches(createAdminClient(), userId)).withdrawals) return { error: WITHDRAW_OFF };
   return (await walletOf(userId)) ?? { error: "Your wallet isn't ready yet. Reopen the app and try again." };
 }
 
@@ -37,7 +37,7 @@ export async function relayWithdrawPrice(network: string, amountCents: number): 
   const userId = await signedInUser();
   if (!userId) return { ok: false, error: "Sign in to withdraw." };
   if (limited("withdrawPrice", userId)) return { ok: false, error: TOO_MANY };
-  if (!(await onMainnet()) || !(await relaySwitches(createAdminClient())).withdrawals) return { ok: false, error: WITHDRAW_OFF };
+  if (!(await onMainnet()) || !(await relaySwitches(createAdminClient(), userId)).withdrawals) return { ok: false, error: WITHDRAW_OFF };
   return withdrawPrice(relayApi, network, amountCents);
 }
 
