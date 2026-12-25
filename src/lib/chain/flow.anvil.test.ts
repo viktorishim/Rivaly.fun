@@ -39,6 +39,7 @@ import { claimElysiumHostFees, collectElysiumTreasury, contractBooks, hostBalanc
 import { payElysiumRoom } from "../settlement/settle-elysium.ts";
 import { MemoryAdmin } from "./testing/memory-admin.ts";
 import { signStakeDraft } from "./sign-stake.ts";
+import { stakeToCents } from "../stake-amount.ts";
 
 // The emergency-stop key: only has to differ from the others here.
 const GUARDIAN = "0x00000000000000000000000000000000000000Ad";
@@ -449,6 +450,44 @@ describe("Elysium flows with the database (in memory) and a local chain", { skip
     const booksAfter = await contractBooks();
     assert.equal(booksAfter.treasuryAccruedCents, 0);
     assert.ok(booksAfter.solvent, "contract holds at least what it owes");
+  });
+
+  it("stakes with cents: taken, paid and accounted for to the cent", async () => {
+    const host = await newUser(10);
+    const backer = await newUser(10);
+    const rival = await newUser(10);
+    const c = await createRoom(host, "yes", stakeToCents("1.50"));
+    assert.ok(c.res.ok, JSON.stringify(c.res));
+    const roomId = c.terms.roomUuid;
+    assert.ok((await join(backer, roomId, "yes", stakeToCents("2.75"))).res.ok);
+    assert.ok((await join(rival, roomId, "no", stakeToCents("3.33"))).res.ok);
+    assert.deepEqual([await usdc(host.account.address), await usdc(backer.account.address), await usdc(rival.account.address)], [850, 725, 667]);
+    for (const [u, side, cents] of [[host, "yes", 150], [backer, "yes", 275], [rival, "no", 333]] as const) {
+      const pos = await readPosition(reader, cfg, roomId, u.account.address);
+      assert.deepEqual([pos.status, pos.side, pos.amountCents], ["active", side, cents]);
+    }
+
+    // A cent under the $1 floor is refused by the contract, and nothing leaves the wallet.
+    const under = await newUser(10);
+    const refused = await join(under, roomId, "no", stakeToCents("0.99")).then((r) => r.res.ok, () => false);
+    assert.equal(refused, false);
+    assert.equal(await usdc(under.account.address), 1_000);
+
+    const room = { id: roomId, creator_id: host.id };
+    await warp(3_700);
+    assert.equal(await payElysiumRoom(admin, room, "yes", Date.now()), "paying");
+    await warp(31 * 60);
+    assert.equal(await payElysiumRoom(admin, room, "yes", Date.now()), "settled");
+
+    // Profit 333: Rivaly 9 and the host 6 (fees round down). The other 318 splits 150:275,
+    // which is 112 and 205, and the cent left over goes to the bigger stake.
+    const paid = (u: User) => entriesOf(roomId).find((e) => e.user_id === u.id)!.payout_cents;
+    assert.deepEqual([paid(host), paid(backer), paid(rival)], [150 + 112, 275 + 206, 0]);
+    assert.deepEqual([await usdc(host.account.address), await usdc(backer.account.address), await usdc(rival.account.address)], [850 + 262, 725 + 481, 667]);
+    const fees = db.rows("room_fees").filter((f) => f.room_id === roomId);
+    assert.deepEqual(fees.map((f) => [f.kind, f.cents]).sort(), [["host", 6], ["rivaly", 9]]);
+    assert.equal(262 + 481 + 6 + 9, 150 + 275 + 333, "every cent of the pool is accounted for");
+    assert.ok((await contractBooks()).solvent);
   });
 
   it("claim recovery: a claim whose request died before sending is released", async () => {

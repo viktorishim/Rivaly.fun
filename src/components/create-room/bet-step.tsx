@@ -4,11 +4,12 @@ import { formatMoney } from "@/lib/mock-data";
 import type { EntrySide, Match } from "@/lib/types";
 import type { StakeLimits } from "./room-settings";
 import { limitsLabel } from "@/lib/stake-limits";
+import { centsToStake, cleanStake, stakeToCents } from "@/lib/stake-amount";
 import { MatchBanner } from "./match-hero";
 import { CheckIcon } from "./market-icons";
 import { SidePill } from "../ui/controls";
 
-const QUICK_STAKES_DOLLARS = [5, 10, 25, 50, 100];
+const QUICK_STAKES_CENTS = [5_00, 10_00, 25_00, 50_00, 100_00];
 
 export function stakeError(stakeCents: number, limits: StakeLimits): string | null {
   if (!stakeCents) return "Enter your stake.";
@@ -99,12 +100,8 @@ export function StakeInput({
   error: string | null;
   side: EntrySide;
 }) {
-  const inRange = QUICK_STAKES_DOLLARS.filter(
-    (n) => n * 100 >= limits.minCents && (limits.maxCents === null || n * 100 <= limits.maxCents),
-  );
-  const quick = inRange.length
-    ? inRange
-    : [limits.minCents / 100, ...(limits.maxCents !== null ? [limits.maxCents / 100] : [])];
+  const inRange = QUICK_STAKES_CENTS.filter((c) => c >= limits.minCents && (limits.maxCents === null || c <= limits.maxCents));
+  const quick = inRange.length ? inRange : [limits.minCents, ...(limits.maxCents !== null ? [limits.maxCents] : [])];
   const accent = SIDE[side];
   const showError = Boolean(error && valueDollars);
 
@@ -120,9 +117,11 @@ export function StakeInput({
         <span className={`text-title-2 font-display ${accent.ink}`}>$</span>
         <input
           id="stake"
-          value={valueDollars ? Number(valueDollars).toLocaleString("en-US") : ""}
-          onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 7))}
-          inputMode="numeric"
+          value={valueDollars}
+          onChange={(e) => onChange(cleanStake(e.target.value))}
+          // Leaving the box tidies what's in it: "1.5" becomes "1.50".
+          onBlur={() => valueDollars && onChange(centsToStake(stakeToCents(valueDollars)))}
+          inputMode="decimal"
           autoComplete="off"
           placeholder="0"
           aria-invalid={showError}
@@ -135,18 +134,18 @@ export function StakeInput({
         <span className="rounded-tag px-1.5 py-0.5 text-micro font-semibold text-secondary edge-strong">USDC</span>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        {quick.map((n) => {
-          const active = Number(valueDollars) === n;
+        {quick.map((c) => {
+          const active = stakeToCents(valueDollars) === c;
           return (
             <button
-              key={n}
+              key={c}
               type="button"
-              onClick={() => onChange(String(n))}
+              onClick={() => onChange(centsToStake(c))}
               className={`h-10 min-w-14 rounded-control px-3 text-label font-semibold tabular-nums outline -outline-offset-1 transition-[transform,background-color,outline-color,color] duration-100 ease-out active:scale-[0.96] ${
                 active ? `${accent.tint} ${accent.ink} outline-1 ${accent.ring}` : "bg-surface text-foreground outline-1 outline-line"
               }`}
             >
-              {formatMoney(n * 100)}
+              {formatMoney(c)}
             </button>
           );
         })}

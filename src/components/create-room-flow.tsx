@@ -18,6 +18,7 @@ import { MarketPicker, pickLabel, type Pick, type Score } from "./create-room/ma
 import { limitsLabel } from "@/lib/stake-limits";
 import { DEFAULT_SETTINGS, RoomSettingsStep, stakeLimits, type RoomSettings } from "./create-room/room-settings";
 import { RoomPreviewCard, StakeInput, stakeError } from "./create-room/bet-step";
+import { centsToStake, stakeToCents } from "@/lib/stake-amount";
 import { kickoffLabel, MatchBanner } from "./create-room/match-hero";
 import { GridironIcon, SoccerIcon } from "./create-room/market-icons";
 import { WalletLine } from "./wallet/wallet-line";
@@ -169,7 +170,7 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs, capCents }:
   const match = matches.find((m) => m.id === matchId);
   const currentIndex = STEPS.findIndex((s) => s.id === step);
   const limits = stakeLimits(settings, capCents);
-  const stakeCents = Number(stakeDollars || 0) * 100;
+  const stakeCents = stakeToCents(stakeDollars);
   const stakeProblem = stakeError(stakeCents, limits);
   const claim = pick && match ? composeMarket(pick.market, match).prediction : "";
 
@@ -179,7 +180,7 @@ export function CreateRoomFlow({ initialMatchId, resume = false, vs, capCents }:
     setDirection(targetIndex >= currentIndex ? "forward" : "back");
     if (target === "bet" && !stakeDollars) {
       const suggested = Math.max(limits.minCents, SUGGESTED_STAKE_CENTS);
-      setStakeDollars(String((limits.maxCents === null ? suggested : Math.min(suggested, limits.maxCents)) / 100));
+      setStakeDollars(centsToStake(limits.maxCents === null ? suggested : Math.min(suggested, limits.maxCents)));
     }
     setStep(target);
     track("room_create_step", { step: target });

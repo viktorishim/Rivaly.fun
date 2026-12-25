@@ -16,6 +16,7 @@ import { useStake } from "@/lib/escrow/use-stake";
 import { explorerTxUrl, txNetwork } from "@/lib/wallet/constants";
 import { CallItPrompt } from "./arena/call-it-prompt";
 import { estimateWin, pct } from "@/lib/fees";
+import { centsToStake, stakeToCents } from "@/lib/stake-amount";
 import { haptic } from "@/lib/haptics";
 import { SidePill } from "./ui/controls";
 import { Button } from "./ui/button";
@@ -67,7 +68,7 @@ export function JoinPanel({
   const suggested = Math.max(minStakeCents, SUGGESTED_STAKE_CENTS);
   const [side, setSide] = useState<EntrySide>(initialSide ?? "yes");
   const [stakeDollars, setStakeDollars] = useState(
-    String(Math.ceil((maxStakeCents === null ? suggested : Math.min(suggested, maxStakeCents)) / 100)),
+    centsToStake(maxStakeCents === null ? suggested : Math.min(suggested, maxStakeCents)),
   );
   const [entered, setEntered] = useState<{ side: EntrySide; cents: number | null; signature: string | null } | null>(
     initialEntry ? { side: initialEntry, cents: null, signature: null } : null,
@@ -93,7 +94,7 @@ export function JoinPanel({
     return () => window.clearTimeout(t);
   }, [queued, blocker]);
 
-  const stakeCents = Number(stakeDollars || 0) * 100;
+  const stakeCents = stakeToCents(stakeDollars);
   const problem = stakeError(stakeCents, limits);
   const short = stakeable.hasLoaded && stakeable.availableCents !== null && stakeable.availableCents < stakeCents;
 
