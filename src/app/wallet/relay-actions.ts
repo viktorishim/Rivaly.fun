@@ -14,7 +14,7 @@ export async function relayDepositAddress(route: RelayRoute): Promise<RelayQuote
   if (!userId) return { ok: false, error: "Sign in to add money." };
   if (limited("address", userId)) return { ok: false, error: TOO_MANY };
   const db = createAdminClient();
-  if (!(await onMainnet()) || !(await relayFlagOn(db))) return { ok: false, error: RELAY_OFF };
+  if (!(await onMainnet()) || !(await relayFlagOn(db, userId))) return { ok: false, error: RELAY_OFF };
   return relayAddress(db, relayApi, userId, route);
 }
 
@@ -25,7 +25,7 @@ export async function relayDepositStart(): Promise<Record<RelayRoute, Promise<Re
   if (!userId) return all("Sign in to add money.");
   if (limited("address", userId)) return all(TOO_MANY);
   const db = createAdminClient();
-  if (!(await onMainnet()) || !(await relayFlagOn(db))) return all(RELAY_OFF);
+  if (!(await onMainnet()) || !(await relayFlagOn(db, userId))) return all(RELAY_OFF);
   const one = (route: RelayRoute) => relayAddress(db, relayApi, userId, route).catch(() => ({ ok: false as const, error: "Check your connection and try again." }));
   return { evm: one("evm"), solana: one("solana") };
 }

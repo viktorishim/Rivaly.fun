@@ -350,8 +350,30 @@ describe("following it", () => {
 });
 
 describe("the two switches", () => {
-  const read = (flags: Record<string, boolean>) =>
-    relaySwitches({ from: () => ({ select: () => ({ in: async () => ({ data: Object.entries(flags).map(([key, enabled]) => ({ key, enabled })), error: null }) }) }) } as Any);
+  const db = (flags: Record<string, boolean>, broken = false) =>
+    ({
+      from: (table: string) => ({
+        select: () => ({
+          in: async () => ({ data: Object.entries(flags).map(([key, enabled]) => ({ key, enabled })), error: null }),
+          eq: (_: string, id: string) => ({ maybeSingle: async () => (broken ? { data: null, error: { message: "down" } } : { data: table === "admins" && id === "boss" ? { user_id: id } : null, error: null }) }),
+        }),
+      }),
+    }) as Any;
+  const read = (flags: Record<string, boolean>, who: string | null = "ada", broken = false) => relaySwitches(db(flags, broken), who);
+  const OFF = { deposits: false, withdrawals: false };
+  const ON = { deposits: true, withdrawals: true };
+  it("can be on for admins alone", async () => {
+    assert.deepEqual(await read({ relay_admins: true }, "boss"), ON);
+    assert.deepEqual(await read({ relay_admins: true }, "ada"), OFF);
+    assert.deepEqual(await read({ relay_admins: true }, null), OFF);
+    assert.deepEqual(await read({ relay_admins: false }, "boss"), OFF);
+    assert.deepEqual(await read({ relay_admins: true, money_paused: true }, "boss"), OFF);
+    assert.deepEqual(await read({ relay_admins: true }, "boss", true), OFF);
+  });
+  it("keep working for everyone while admins have the rest", async () => {
+    assert.deepEqual(await read({ relay_admins: true, relay_deposits: true }, "ada"), { deposits: true, withdrawals: false });
+    assert.deepEqual(await read({ relay_admins: true, relay_deposits: true }, "boss"), ON);
+  });
   it("work on their own, and both stop when money is paused", async () => {
     assert.deepEqual(await read({ relay_withdrawals: true }), { deposits: false, withdrawals: true });
     assert.deepEqual(await read({ relay_deposits: true }), { deposits: true, withdrawals: false });

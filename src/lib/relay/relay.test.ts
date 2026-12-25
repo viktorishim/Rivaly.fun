@@ -321,7 +321,7 @@ describe("prices by network", () => {
 });
 
 describe("the switch", () => {
-  const flag = (flags: World["flags"]) => relayFlagOn(fakeDb({ ...world(), flags }));
+  const flag = (flags: World["flags"]) => relayFlagOn(fakeDb({ ...world(), flags }), "ada");
   it("is on only when turned on and money isn't paused", async () => {
     assert.equal(await flag([{ key: "relay_deposits", enabled: true }, { key: "money_paused", enabled: false }]), true);
     assert.equal(await flag([{ key: "relay_deposits", enabled: true }, { key: "money_paused", enabled: true }]), false);
