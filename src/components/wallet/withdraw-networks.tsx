@@ -5,7 +5,7 @@ import { RivalyMark } from "@/components/rivaly-wordmark";
 import { Button, buttonClasses } from "@/components/ui";
 import { COMPANY } from "@/lib/company";
 import { destinationError } from "@/lib/relay/destination";
-import { RELAY_NETWORKS, type RelayNetwork, type RelayWithdrawal } from "@/lib/relay/networks";
+import { isFree, RELAY_NETWORKS, type RelayNetwork, type RelayWithdrawal } from "@/lib/relay/networks";
 import type { WithdrawPriceResult } from "@/lib/relay/withdraw";
 import { formatUsdc } from "@/lib/wallet/format";
 import { MoneyDots } from "./money-dots";
@@ -64,6 +64,7 @@ export function WithdrawForm({
     (balance !== null && sending > balance ? "That’s more than you have." : network && sending > 0 && sending < network.min ? `Send at least $${network.min} to ${name}.` : null) ??
     (price && !price.ok ? price.error : null);
   const arrives = !(sending > 0) ? null : network ? (price?.ok ? price.arriveMicros : null) : Math.round(sending * 1_000_000);
+  const free = arrives !== null && isFree(Math.round(sending * 1_000_000), arrives);
   const asking = network && sending >= network.min && balance !== null && sending <= balance && !price;
 
   return (
@@ -112,32 +113,71 @@ export function WithdrawForm({
         </button>
       </div>
 
-      <div className="flex h-12 items-center justify-between text-body">
+      <div className="flex min-h-10 items-center justify-center text-center text-body tabular-nums">
         {problem ? (
           <p role="alert" className={message && !message.bad ? "text-secondary" : "text-no-ink"}>
             {problem}
           </p>
+        ) : asking ? (
+          <span role="status" aria-label="Getting the price" className="block h-3 w-28 rounded-full bg-overlay-2" />
+        ) : free ? (
+          <p className="font-medium text-yes-ink">{network ? "Free. Rivaly covers the fee." : "Free"}</p>
         ) : (
-          <>
-            <span className="text-secondary">Arrives</span>
-            <span className="tabular-nums text-foreground">
-              {asking ? <span role="status" aria-label="Getting the price" className="block h-3 w-16 rounded-full bg-overlay-2" /> : arrives === null ? "–" : `${network ? "~" : ""}${dollars(arrives)}`}
-            </span>
-          </>
+          <p className="text-secondary">{arrives !== null ? `About ${dollars(arrives)} arrives` : network ? `From $${network.min}` : ""}</p>
         )}
       </div>
 
       {children}
-      <p className="text-center text-label text-secondary">
-        {network ? `Moved by Relay. The address must take USDC on ${name}.` : "No fee. The address must take USDC on Elysium."}
+      <p className="text-center text-label text-secondary">The address must take USDC on {name}.</p>
+    </div>
+  );
+}
+
+/** The last look before it goes: how much, where to, how long, what it costs. */
+export function WithdrawReview({ network, to, amount, price, message, children }: { network: RelayNetwork | null; to: string; amount: number; price: WithdrawPriceResult | null; message: string | null; children: ReactNode }) {
+  const name = network?.name ?? "Elysium";
+  const big = formatUsdc(amount);
+  const sending = Math.round(amount * 100) * 10_000;
+  const arrives = network ? (price?.ok ? price.arriveMicros : null) : sending;
+  const free = arrives !== null && isFree(sending, arrives);
+  const waiting = <span role="status" aria-label="Getting the price" className="block h-3 w-14 rounded-full bg-overlay-2" />;
+  const rows: [string, ReactNode][] = [
+    ["To", <span key="to" title={to}>{`${to.slice(0, 6)}…${to.slice(-6)}`}</span>],
+    ["Time", network && price?.ok && price.seconds > 5 ? "Usually under a minute" : "About 10 seconds"],
+    ...(free ? [] : ([["Arrives", arrives === null ? waiting : `~${dollars(arrives)}`]] as [string, ReactNode][])),
+    ["Fee", free ? <span key="fee" className="text-yes-ink">Free</span> : arrives === null ? waiting : formatUsdc(Math.ceil((sending - arrives) / 10_000) / 100)],
+  ];
+  return (
+    <div>
+      <p className="pt-4 text-center font-display font-extrabold leading-none tracking-[-0.04em] tabular-nums text-foreground" style={{ fontSize: big.length > 7 ? 46 : 64 }}>
+        {big}
       </p>
+      <p className="mt-3 flex items-center justify-center gap-2 text-body-lg text-secondary">
+        <NetworkLogo id={network?.id ?? "elysium"} size={22} />
+        USDC on {name}
+      </p>
+      <dl className="mb-6 mt-9 rounded-card bg-surface-elevated px-4 py-2">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex h-11 items-center justify-between gap-4 text-body">
+            <dt className="text-secondary">{label}</dt>
+            <dd className="font-medium tabular-nums text-foreground">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {message && (
+        <p role="alert" className="mb-4 text-center text-body text-no-ink">
+          {message}
+        </p>
+      )}
+      <div className="flex flex-col">{children}</div>
+      {network && <p className="mt-3 text-center text-label text-secondary">Moved by Relay</p>}
     </div>
   );
 }
 
 export function NetworkPicker({ value, onPick }: { value: RelayNetwork | null; onPick: (n: RelayNetwork | null) => void }) {
   const rows: { network: RelayNetwork | null; id: string; name: string; note: string }[] = [
-    { network: null, id: "elysium", name: "Elysium", note: "No fee" },
+    { network: null, id: "elysium", name: "Elysium", note: "Free" },
     ...RELAY_NETWORKS.map((n) => ({ network: n, id: n.id, name: n.name, note: `From $${n.min}` })),
   ];
   return (
@@ -202,7 +242,7 @@ export function WithdrawProgress({ withdrawal: w, onClose, onAgain }: { withdraw
   const name = RELAY_NETWORKS.find((n) => n.id === w.network)?.name ?? "";
   const going = w.state === "moving" || w.state === "late";
   const line = {
-    moving: `~${dollars(w.arriveMicros)} to ${name}, usually in a minute`,
+    moving: `${isFree(w.amountMicros, w.arriveMicros) ? formatUsdc(w.amountMicros / 1_000_000) : `~${dollars(w.arriveMicros)}`} to ${name}, usually in seconds`,
     late: "Relay is still on it. You can close this.",
     arrived: `In your wallet on ${name}`,
     refunded: "Back in your Rivaly wallet, less network costs",
@@ -212,7 +252,7 @@ export function WithdrawProgress({ withdrawal: w, onClose, onAgain }: { withdraw
   return (
     <div className="text-center">
       <LeavingDots state={w.state} />
-      {w.state === "arrived" && <p className="mb-3 text-display font-display tabular-nums text-foreground">{dollars(w.arriveMicros)}</p>}
+      {w.state === "arrived" && <p className="mb-3 text-display font-display tabular-nums text-foreground">{isFree(w.amountMicros, w.arriveMicros) ? formatUsdc(w.amountMicros / 1_000_000) : dollars(w.arriveMicros)}</p>}
       <p role="status" className="text-body tabular-nums text-secondary">
         <SwapText>{line}</SwapText>
       </p>

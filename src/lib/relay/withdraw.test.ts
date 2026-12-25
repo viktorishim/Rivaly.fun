@@ -5,7 +5,7 @@ import { RelayError } from "./api.ts";
 import { destinationError } from "./destination.ts";
 import { relaySwitches } from "./flow.ts";
 import { RELAY_NETWORKS, relayNetwork, type RelayNetwork } from "./networks.ts";
-import { sendWithdrawal, startWithdrawal, withdrawalsOf, withdrawPrice } from "./withdraw.ts";
+import { freeLeft, sendWithdrawal, startWithdrawal, withdrawalsOf, withdrawPrice } from "./withdraw.ts";
 
 const ME = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045";
 const THEIRS = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
@@ -234,6 +234,53 @@ describe("starting a withdrawal", () => {
     assert.deepEqual(await withdrawPrice({ price: async () => answer() }, "base", 2000), { ok: true, arriveMicros: 19_940_000, seconds: 1 });
     assert.equal((await withdrawPrice({ price: async () => answer() }, "base", 100)).ok, false);
     assert.equal((await withdrawPrice({ price: async () => ({}) }, "base", 2000)).ok, false);
+  });
+});
+
+describe("when Rivaly pays the fee on a withdrawal", () => {
+  /** Relay covers it only when asked to. */
+  const covering = async (b: unknown) => {
+    const a = answer();
+    if ((b as Any).subsidizeFees) {
+      a.details.currencyOut.amount = "20000000";
+      a.protocol.v2.orderData.output.payments[0].minimumAmount = "19900000";
+    }
+    return a;
+  };
+  const startFree = (quote: (b: unknown) => Promise<unknown>, free = true, shownMicros = 20_000_000) => startWithdrawal(fakeDb(world()), { quote }, me, { ...input, shownMicros }, prepare, free);
+
+  it("shows that all of it arrives", async () => {
+    const free = await withdrawPrice({ price: covering }, "base", 2000, true);
+    assert.ok(free.ok && free.arriveMicros === 20_000_000);
+    const paid = await withdrawPrice({ price: covering }, "base", 2000);
+    assert.ok(paid.ok && paid.arriveMicros === 19_940_000);
+    assert.equal((await startFree(covering)).ok, true);
+  });
+  it("isn't asked for above $500", async () => {
+    const asked: Any[] = [];
+    await withdrawPrice({ price: async (b) => (asked.push(b), {}) }, "base", 50_001, true);
+    assert.equal(asked.length, 1);
+    assert.equal("subsidizeFees" in asked[0], false);
+  });
+  it("falls back to the real price when Relay won't cover it", async () => {
+    const res = await withdrawPrice({ price: async (b) => ((b as Any).subsidizeFees ? Promise.reject(new RelayError("NO_FUNDS")) : answer()) }, "base", 2000, true);
+    assert.ok(res.ok && res.arriveMicros === 19_940_000);
+  });
+  it("sends nothing if it was shown as free and no longer is", async () => {
+    let prepared = false;
+    const res = await startWithdrawal(fakeDb(world()), { quote: covering }, me, { ...input, shownMicros: 20_000_000 }, async (...a) => ((prepared = true), prepare(...a)), false);
+    assert.match((res as Any).error, /price just changed/);
+    assert.equal(prepared, false);
+  });
+  it("covers five a day for each person, not counting any that never left", async () => {
+    const row = (hours: number, state = "arrived", user_id = "ada") => ({ user_id, state, sent_at: new Date(NOW - hours * 3_600_000).toISOString() });
+    const left = (rows: Row[], broken = false) => freeLeft(fakeDb({ rows, jobs: [], broken }), "ada", NOW);
+    const four = [1, 2, 3, 4].map((h) => row(h));
+    assert.equal(await left(four), true);
+    assert.equal(await left([...four, row(5)]), false);
+    assert.equal(await left([...four, row(25)]), true);
+    assert.equal(await left([...four, row(5, "stopped"), row(5, "arrived", "bob")]), true);
+    assert.equal(await left([], true), false);
   });
 });
 

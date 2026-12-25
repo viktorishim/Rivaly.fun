@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { ELYSIUM_CHAIN_ID, ELYSIUM_USDC, priceBody, quoteBody, readDeposits, readPrice, readQuote, RelayMismatch } from "./check.ts";
 import { RelayError, type RelayApi } from "./api.ts";
-import { relayAddress, relayDepositsOf, relayFits, relayFlagOn, relayPrices } from "./flow.ts";
+import { relayAddress, relayDepositsOf, relayFits, relayFlagOn, relayFree, relayPrices } from "./flow.ts";
 import { RELAY_NETWORKS, ROUTE_NETWORK, type RelayNetwork } from "./networks.ts";
 
 const ME = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045";
@@ -161,8 +161,9 @@ interface World {
 function fakeDb(w: World) {
   const query = (table: string) => {
     const where: [string, unknown][] = [];
+    const nulls: string[] = [];
     let write: Record<string, unknown> | null = null;
-    const rows = () => (table === "profiles" ? (w.profile ? [w.profile] : []) : w.rows).filter((r) => where.every(([k, v]) => r[k] === v));
+    const rows = () => (table === "profiles" ? (w.profile ? [w.profile] : []) : w.rows).filter((r) => where.every(([k, v]) => r[k] === v) && nulls.every((k) => r[k] == null));
     const run = () => {
       if (table === "feature_flags") return w.flags === "broken" ? { data: null, error: { message: "down" } } : { data: w.flags ?? [], error: null };
       const found = rows();
@@ -176,6 +177,7 @@ function fakeDb(w: World) {
       order: () => q,
       limit: () => q,
       eq: (k: string, v: unknown) => (where.push([k, v]), q),
+      is: (k: string, v: null) => (nulls.push(k), assert.equal(v, null), q),
       match: (m: Record<string, unknown>) => (where.push(...Object.entries(m)), q),
       update: (v: Record<string, unknown>) => ((write = v), q),
       upsert: async (v: Record<string, unknown>) => {
@@ -267,6 +269,83 @@ describe("getting an address", () => {
     assert.ok(!off.ok && /another network/.test(off.error));
     const odd = await fail("SOMETHING_NEW");
     assert.ok(!odd.ok && !/SOMETHING/.test(odd.error));
+  });
+});
+
+describe("when Rivaly pays the fee", () => {
+  const FREE = "0x4444444444444444444444444444444444444444";
+  /** Relay covers it only when asked to. */
+  const covering = (amount = "20000000"): RelayApi["quote"] => async (b) => {
+    const paid = (b as Any).subsidizeFees === true;
+    const a = answer(base, paid ? FREE : DEPOSIT);
+    if (paid) a.details.currencyOut.amount = amount;
+    return a;
+  };
+  const get = (w: World, quote: RelayApi["quote"], free = true, now = NOW) => relayAddress(fakeDb(w), fakeApi({ quote }), "ada", "evm", now, free);
+
+  it("asks Relay to cover it only then, with a cap", async () => {
+    assert.equal("subsidizeFees" in quoteBody(request), false);
+    assert.equal("subsidizeFees" in priceBody(base), false);
+    const b = quoteBody({ ...request, free: true }) as Any;
+    assert.deepEqual([b.subsidizeFees, b.maxSubsidizationAmount], [true, "1250000"]);
+  });
+  it("never shows the ordinary address as free, and goes back to it when the switch is off", async () => {
+    const w = world();
+    const before = await get(w, covering(), false);
+    assert.ok(before.ok && before.quote.address === DEPOSIT && before.quote.arriveMicros === 19_972_047);
+    const on = await get(w, covering());
+    assert.ok(on.ok && on.quote.address === FREE && on.quote.arriveMicros === 20_000_000);
+    const off = await get(w, covering(), false);
+    assert.ok(off.ok && off.quote.address === DEPOSIT && off.quote.arriveMicros === 19_972_047);
+    assert.equal(w.rows.length, 1);
+  });
+  it("keeps the first free address for good", async () => {
+    const w = world();
+    await get(w, covering());
+    const other = answer(base, "0x5555555555555555555555555555555555555555");
+    other.details.currencyOut.amount = "20000000";
+    const res = await get(w, async () => other, true, NOW + 11 * 60_000);
+    assert.ok(res.ok && res.quote.address === FREE);
+  });
+  it("shows the ordinary address and its real price when Relay won't cover it", async () => {
+    const refuses: RelayApi["quote"] = async (b) => ((b as Any).subsidizeFees ? Promise.reject(new RelayError("NO_FUNDS")) : answer());
+    for (const quote of [refuses, covering("19972047")]) {
+      const res = await get(world(), quote);
+      assert.ok(res.ok && res.quote.address === DEPOSIT && res.quote.arriveMicros === 19_972_047);
+    }
+  });
+  it("never claims more arrives than was sent, and refuses a wild answer", async () => {
+    const res = await get(world(), covering("20010000"));
+    assert.ok(res.ok && res.quote.arriveMicros === 20_000_000);
+    const wild = answer();
+    wild.details.currencyOut.amount = "21000000";
+    assert.throws(() => readQuote(wild, { ...request, free: true }), RelayMismatch);
+    wild.details.currencyOut.amount = "20010000";
+    assert.throws(() => readQuote(wild, request), RelayMismatch);
+  });
+  it("follows money sent to either address", async () => {
+    const w = world();
+    await get(w, covering(), false);
+    await get(w, covering());
+    const asked: string[] = [];
+    await relayDepositsOf(fakeDb(w), fakeApi({ requests: async (a) => (asked.push(a), { requests: [] }) }), "ada", NOW);
+    assert.deepEqual(asked.sort(), [FREE, DEPOSIT].sort());
+  });
+  it("is on for everyone, or for admins alone, and off if it can't be read", async () => {
+    const db = (flags: Record<string, boolean> | null) =>
+      ({
+        from: () => ({
+          select: () => ({
+            in: async () => (flags ? { data: Object.entries(flags).map(([key, enabled]) => ({ key, enabled })), error: null } : { data: null, error: {} }),
+            eq: (_: string, who: string) => ({ maybeSingle: async () => ({ data: who === "boss" ? {} : null, error: null }) }),
+          }),
+        }),
+      }) as Any;
+    assert.equal(await relayFree(db({ relay_free: true }), "ada"), true);
+    assert.equal(await relayFree(db({ relay_free_admins: true }), "ada"), false);
+    assert.equal(await relayFree(db({ relay_free_admins: true }), "boss"), true);
+    for (const flags of [{}, { relay_free: false, relay_free_admins: false }, null] as (Record<string, boolean> | null)[]) assert.equal(await relayFree(db(flags), "boss"), false);
+    assert.equal(await relayFree(db({ relay_free: true }), null), false);
   });
 });
 

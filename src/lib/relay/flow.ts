@@ -9,9 +9,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAddress, isAddress } from "viem";
 import type { ChainConfig } from "../chain/config.ts";
-import { RelayError, type RelayApi } from "./api.ts";
+import { covered, RelayError, type RelayApi } from "./api.ts";
 import { ELYSIUM_CHAIN_ID, ELYSIUM_USDC, isSolanaAddress, priceBody, quoteBody, readDeposits, readPrice, readQuote, RelayMismatch } from "./check.ts";
-import { isRelayRoute, RELAY_NETWORKS, type RelayDeposit, type RelayPrices, type RelayQuote, type RelayRoute } from "./networks.ts";
+import { EXAMPLE_DOLLARS, isFree, isRelayRoute, RELAY_NETWORKS, type RelayDeposit, type RelayPrices, type RelayQuote, type RelayRoute } from "./networks.ts";
 
 type Db = Pick<SupabaseClient, "from" | "rpc">;
 
@@ -19,6 +19,10 @@ export const RELAY_FLAG = "relay_deposits";
 export const RELAY_WITHDRAW_FLAG = "relay_withdrawals";
 /** Both of the above, for admins only. */
 export const RELAY_ADMINS_FLAG = "relay_admins";
+/** Rivaly pays Relay's fee, both ways. */
+export const RELAY_FREE_FLAG = "relay_free";
+/** The same, for admins only, so it can be tried on the live site first. */
+export const RELAY_FREE_ADMINS_FLAG = "relay_free_admins";
 /** A price this fresh is shown again without asking Relay. */
 const FRESH_MS = 10 * 60_000;
 /** Finished deposits stop showing after a day; the wallet history keeps them. */
@@ -52,6 +56,18 @@ export async function relaySwitches(db: Pick<Db, "from">, userId: string | null)
 }
 export const relayFlagOn = async (db: Pick<Db, "from">, userId: string | null): Promise<boolean> => (await relaySwitches(db, userId)).deposits;
 
+/** Whether Rivaly pays Relay's fee for this account. Anything unreadable counts as no. */
+export async function relayFree(db: Pick<Db, "from">, userId: string | null): Promise<boolean> {
+  if (!userId) return false;
+  const { data, error } = await db.from("feature_flags").select("key, enabled").in("key", [RELAY_FREE_FLAG, RELAY_FREE_ADMINS_FLAG]);
+  if (error || !data) return false;
+  const on = (key: string) => (data as { key: string; enabled: boolean }[]).some((f) => f.key === key && f.enabled === true);
+  if (on(RELAY_FREE_FLAG)) return true;
+  if (!on(RELAY_FREE_ADMINS_FLAG)) return false;
+  const admin = await db.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
+  return !admin.error && !!admin.data;
+}
+
 /** Admins' wallets, lower case. Only a hint of whose session is worth checking. */
 export async function adminWallets(db: Pick<Db, "from">): Promise<string[]> {
   const { data, error } = await db.from("admins").select("profile:profiles!admins_user_id_fkey(evm_wallet_address)");
@@ -70,8 +86,11 @@ interface SavedRow {
   arrive_micros: number;
   seconds: number;
   quoted_at: string;
+  /** Another address for the same person, on which Rivaly pays the fee. Only that one may be shown as free. */
+  free_address?: string | null;
+  free_arrive_micros?: number | null;
+  free_quoted_at?: string | null;
 }
-const COLUMNS = "route, deposit_address, arrive_micros, seconds, quoted_at";
 
 async function walletOf(db: Db, userId: string): Promise<{ wallet: string; solana: string | null } | null> {
   const { data, error } = await db.from("profiles").select("evm_wallet_address, dynamic_wallet_address").eq("id", userId).maybeSingle();
@@ -82,6 +101,8 @@ async function walletOf(db: Db, userId: string): Promise<{ wallet: string; solan
 }
 
 const quoteFrom = (route: RelayRoute, r: SavedRow): RelayQuote => ({ route, address: r.deposit_address, arriveMicros: Number(r.arrive_micros), seconds: r.seconds });
+const freeQuoteFrom = (route: RelayRoute, r: SavedRow): RelayQuote | null =>
+  r.free_address ? { route, address: r.free_address, arriveMicros: Number(r.free_arrive_micros), seconds: r.seconds } : null;
 
 function messageFor(e: unknown): string {
   if (e instanceof RelayError) {
@@ -93,7 +114,7 @@ function messageFor(e: unknown): string {
 }
 
 /** This person's address for a kind of network. The caller has checked the switch and the network. */
-export async function relayAddress(db: Db, api: RelayApi, userId: string, route: unknown, now = Date.now()): Promise<RelayQuoteResult> {
+export async function relayAddress(db: Db, api: RelayApi, userId: string, route: unknown, now = Date.now(), free = false): Promise<RelayQuoteResult> {
   if (!isRelayRoute(route)) return { ok: false, error: "Pick a network." };
   const { data: restricted, error: restrictedError } = await db.rpc("is_restricted", { p_user: userId });
   if (restrictedError) return { ok: false, error: TRY_AGAIN };
@@ -105,9 +126,15 @@ export async function relayAddress(db: Db, api: RelayApi, userId: string, route:
   // deposits, so one that was copied yesterday still works today and every
   // deposit can be followed from the same place.
   const key = { user_id: userId, route, recipient: me.wallet };
-  const { data: known, error: readError } = await db.from("relay_addresses").select(COLUMNS).match(key).maybeSingle();
+  const { data: known, error: readError } = await db.from("relay_addresses").select("*").match(key).maybeSingle();
   if (readError) return { ok: false, error: TRY_AGAIN };
-  if (known && now - Date.parse((known as SavedRow).quoted_at) < FRESH_MS) return { ok: true, quote: quoteFrom(route, known as SavedRow) };
+  const row = known as SavedRow | null;
+  const fresh = (at?: string | null) => !!at && now - Date.parse(at) < FRESH_MS;
+  if (free) {
+    const saved = row && fresh(row.free_quoted_at) ? freeQuoteFrom(route, row) : await freeAddress(db, api, key, me, route, now);
+    if (saved) return { ok: true, quote: saved };
+  }
+  if (row && fresh(row.quoted_at)) return { ok: true, quote: quoteFrom(route, row) };
 
   let quote: RelayQuote;
   try {
@@ -126,20 +153,49 @@ export async function relayAddress(db: Db, api: RelayApi, userId: string, route:
     console.error("[relay] address not saved", insertError.message);
     return { ok: false, error: TRY_AGAIN };
   }
-  const { data: saved, error: saveError } = await db.from("relay_addresses").update(price).match(key).select(COLUMNS).maybeSingle();
+  const { data: saved, error: saveError } = await db.from("relay_addresses").update(price).match(key).select("*").maybeSingle();
   if (saveError || !saved) return { ok: false, error: TRY_AGAIN };
   return { ok: true, quote: quoteFrom(route, saved as SavedRow) };
+}
+
+/**
+ * The address on which Rivaly pays the fee. Saved beside the ordinary one, so
+ * money sent to either is followed. Null when Relay won't cover it right now:
+ * the ordinary address and its real price are shown instead.
+ */
+async function freeAddress(db: Db, api: RelayApi, key: { user_id: string; route: RelayRoute; recipient: string }, me: { wallet: string; solana: string | null }, route: RelayRoute, now: number): Promise<RelayQuote | null> {
+  let quote: RelayQuote;
+  try {
+    const q = { route, recipient: me.wallet, recovery: route === "evm" ? me.wallet : me.solana, free: true };
+    quote = readQuote(await api.quote(quoteBody(q)), q);
+  } catch (e) {
+    console.error("[relay] fee not covered", route, e instanceof Error ? e.message : "unknown error");
+    return null;
+  }
+  if (!isFree(EXAMPLE_DOLLARS * 1_000_000, quote.arriveMicros)) return null;
+  const price = { free_arrive_micros: quote.arriveMicros, free_quoted_at: new Date(now).toISOString(), seconds: quote.seconds };
+  const at = new Date(0).toISOString();
+  const first = await db
+    .from("relay_addresses")
+    .upsert({ ...key, deposit_address: quote.address, arrive_micros: quote.arriveMicros, seconds: quote.seconds, quoted_at: at }, { onConflict: "user_id,route,recipient", ignoreDuplicates: true });
+  if (first.error) return null;
+  // The first one stays for good, even if two screens ask at once.
+  const kept = await db.from("relay_addresses").update({ free_address: quote.address }).match(key).is("free_address", null);
+  if (kept.error) return null;
+  const { data, error } = await db.from("relay_addresses").update(price).match(key).select("*").maybeSingle();
+  return error || !data ? null : freeQuoteFrom(route, data as SavedRow);
 }
 
 /** This person's recent deposits, newest first. Works with the switch off too, so money on its way can always be followed. */
 export async function relayDepositsOf(db: Db, api: RelayApi, userId: string, now = Date.now()): Promise<RelayDeposit[] | null> {
   const me = await walletOf(db, userId);
   if (!me) return null;
-  const { data, error } = await db.from("relay_addresses").select(COLUMNS).match({ user_id: userId, recipient: me.wallet });
+  const { data, error } = await db.from("relay_addresses").select("*").match({ user_id: userId, recipient: me.wallet });
   if (error || !data) return null;
   let unread = false;
+  const addresses = (data as SavedRow[]).flatMap((r) => [...new Set([r.deposit_address, r.free_address])].flatMap((address) => (address ? [{ route: r.route, address }] : [])));
   const found = await Promise.all(
-    (data as SavedRow[]).map(async ({ route, deposit_address: address }) => {
+    addresses.map(async ({ route, address }) => {
       if (!isRelayRoute(route)) return [];
       try {
         return readDeposits(await api.requests(address), route, address, me.wallet, now);
@@ -158,25 +214,27 @@ export async function relayDepositsOf(db: Db, api: RelayApi, userId: string, now
   return unread && deposits.length === 0 ? null : deposits;
 }
 
-let prices: { at: number; value: Promise<RelayPrices> } | null = null;
+const kept: { free?: { at: number; value: Promise<RelayPrices> }; paid?: { at: number; value: Promise<RelayPrices> } } = {};
 
 /** What the example becomes from each network. The same for everyone, so it's asked for at most every ten minutes. */
-export function relayPrices(api: Pick<RelayApi, "price">, now = Date.now()): Promise<RelayPrices> {
+export function relayPrices(api: Pick<RelayApi, "price">, now = Date.now(), free = false): Promise<RelayPrices> {
+  const which = free ? "free" : "paid";
+  const prices = kept[which];
   if (prices && now - prices.at < FRESH_MS) return prices.value;
   const value = (async () => {
     const read = await Promise.all(
       RELAY_NETWORKS.map(async (n) => {
         try {
-          return [[n.id, readPrice(await api.price(priceBody(n)), n)]] as const;
+          return [[n.id, await covered(free, async (f) => readPrice(await api.price(priceBody(n, f)), n, f))]] as const;
         } catch {
           return [];
         }
       }),
     );
     // Some missing: ask again soon rather than in ten minutes.
-    if (read.some((r) => r.length === 0) && prices) prices.at = now - FRESH_MS + 30_000;
+    if (read.some((r) => r.length === 0) && kept[which]) kept[which].at = now - FRESH_MS + 30_000;
     return Object.fromEntries(read.flat()) as RelayPrices;
   })();
-  prices = { at: now, value };
+  kept[which] = { at: now, value };
   return value;
 }
