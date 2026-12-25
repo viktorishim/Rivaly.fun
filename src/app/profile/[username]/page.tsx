@@ -5,10 +5,7 @@ import { getProfileByUsername, currentUserFollows } from "@/lib/supabase/profile
 import { getCurrentProfile } from "@/lib/supabase/current-user";
 import { ProfileView } from "@/components/profile-view";
 
-// Reddit-inspired header + a trading-app-style PNL block (self-only,
-// real balance history — see profile-pnl.tsx) + Position/Replies/Activity,
-// all built per our approved redesign plan. See ProfileView for
-// the actual layout; this file is just the data fetch + not-found state.
+// The data and the not-found state; ProfileView is the page itself.
 // Title and description for shared links (the image is opengraph-image.tsx).
 export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
   const { username } = await params;
@@ -47,7 +44,7 @@ export default async function ProfilePage({
   const initialFollowing = isSelf ? false : await currentUserFollows(profile.id);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 pb-12 pt-4 md:px-6 md:pt-12 lg:max-w-[728px]">
+    <main className="mx-auto max-w-4xl px-4 pb-12 md:px-6 md:pt-8 lg:max-w-[728px]">
       <ProfileView profile={profile} isSelf={isSelf} initialFollowing={initialFollowing} />
     </main>
   );

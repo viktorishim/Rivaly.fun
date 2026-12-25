@@ -11,7 +11,7 @@ import { MARK_PATHS, MARK_VIEWBOX, WORDMARK_D } from "@/lib/brand";
 import { LiveBadge as TodayLiveBadge } from "@/components/live-badge";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { TeamCrest } from "@/components/team-crest";
-import { HeadToHeadView } from "@/components/profile/head-to-head";
+import { HeadToHeadRow } from "@/components/profile/head-to-head";
 import { SharePositionButton } from "@/components/room/share-position";
 import { PnlChart } from "@/components/profile/pnl-chart";
 import { StakeButton } from "@/components/stake-button";
@@ -527,12 +527,11 @@ export function KitPreview() {
 
       <SectionHeader title="You vs them (profile)" className="mt-8" />
       <div id="kit-h2h" className="flex max-w-xl flex-col gap-4">
-        <HeadToHeadView
+        <HeadToHeadRow
           me={{ displayName: "You", avatarUrl: null }}
           other={{ name: "declantrafford32", username: "ujj", avatarUrl: null }}
           h={{ mine: 2, theirs: 1, live: 1, rematchMatchId: null, last: { roomId: "x", prediction: "Barcelona to win", mySide: "no", iWon: true, at: "2026-10-12T19:00:00Z", home: "PSG", away: "Barcelona" } }}
         />
-        <HeadToHeadView me={{ displayName: "You", avatarUrl: null }} other={{ name: "Philippus", username: "philippus", avatarUrl: null }} h={{ mine: 0, theirs: 0, live: 0, rematchMatchId: null, last: null }} />
       </div>
 
       <SectionHeader title="Profit & loss (profile)" className="mt-8" />

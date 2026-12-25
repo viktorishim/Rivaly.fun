@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { toggleFollow } from "@/app/profile/actions";
 import { useCurrentUser } from "./current-user-provider";
 import { openAuthModal } from "@/lib/auth-modal-store";
+import { Button } from "./ui/button";
 
 // Real ids are UUIDs; mock profile ids are short "u1"-style strings —
 // following a mock profile can't be persisted (the follows table's FK
@@ -21,8 +22,8 @@ export function FollowButton({
 }: {
   profileId: string;
   initialFollowing?: boolean;
-  /** "pill": the profile header's big rounded button. "compact": full-width and small (Arena's Rivals row). */
-  variant?: "default" | "pill" | "compact";
+  /** "secondary": beside Challenge on a profile, which is the main action there. "compact": full-width and small (Arena's Rivals row). */
+  variant?: "default" | "secondary" | "compact";
 }) {
   const currentUser = useCurrentUser();
   const isRealTarget = UUID_RE.test(profileId);
@@ -46,15 +47,11 @@ export function FollowButton({
     });
   }
 
-  if (variant === "pill") {
+  if (variant === "secondary") {
     return (
-      <button
-        onClick={handleClick}
-        disabled={pending}
-        className={`h-10 rounded-full px-6 text-label font-semibold transition-transform duration-100 ease-out active:scale-[0.97] disabled:opacity-70 ${following ? "bg-foreground text-background" : "bg-yes text-white"}`}
-      >
+      <Button variant="secondary" onClick={handleClick} disabled={pending} aria-pressed={following}>
         {following ? "Following" : "Follow"}
-      </button>
+      </Button>
     );
   }
 
