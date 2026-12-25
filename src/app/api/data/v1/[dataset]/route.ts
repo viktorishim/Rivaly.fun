@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { allowance } from "@/lib/allowance";
 import { datasetById, paramsFrom } from "@/lib/data/datasets";
 import { bearer, hashApiKey, toCsv } from "@/lib/data/format";
 
@@ -10,6 +11,8 @@ import { bearer, hashApiKey, toCsv } from "@/lib/data/format";
 
 export const dynamic = "force-dynamic";
 
+const mayLookUp = allowance(100, 10_000);
+
 function problem(status: number, message: string) {
   return Response.json({ error: message }, { status, headers: { "cache-control": "no-store" } });
 }
@@ -18,6 +21,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ dataset: st
   const { dataset: id } = await ctx.params;
   const key = bearer(request.headers.get("authorization"));
   if (!key) return problem(401, "Missing or malformed API key. Send Authorization: Bearer rvl_live_…");
+  if (!mayLookUp()) return problem(429, "Busy. Try again in a few seconds.");
   const admin = createAdminClient();
 
   const { data: k } = await admin.from("data_api_keys").select("id, partner_id, revoked_at, partner:data_partners(id, active, datasets, rate_per_min)").eq("key_hash", hashApiKey(key)).maybeSingle();

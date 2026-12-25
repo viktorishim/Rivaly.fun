@@ -1,6 +1,7 @@
 import { syncNetwork } from "@/lib/chain/network";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { viewerId } from "@/lib/supabase/viewer";
 import { chainConfig } from "@/lib/chain/config";
 import type { Profile } from "@/lib/types";
 
@@ -57,15 +58,13 @@ const PROFILE_COLUMNS =
  * second auth round trip.
  */
 export const getCurrentProfile = cache(async function getCurrentProfile(): Promise<Profile | null> {
+  const me = await viewerId();
+  if (!me) return null;
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
 
   // Wallet addresses aren't readable on profiles; my_wallets() returns the caller's own.
   const [{ data }, wallets] = await Promise.all([
-    supabase.from("profiles").select(`${PROFILE_COLUMNS}, username_is_placeholder`).eq("id", user.id).single(),
+    supabase.from("profiles").select(`${PROFILE_COLUMNS}, username_is_placeholder`).eq("id", me).single(),
     supabase.rpc("my_wallets").maybeSingle(),
   ]);
   if (!data || wallets.error) return null;

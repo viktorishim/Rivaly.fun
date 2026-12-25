@@ -1,5 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { publicRead } from "@/lib/supabase/public-read";
+import { viewerId } from "@/lib/supabase/viewer";
 import { publicClient } from "@/lib/supabase/public";
 import { sharedRead } from "@/lib/shared-read";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -30,8 +32,11 @@ export async function getMatchEventRows(matchId: string, finished = false): Prom
       return [];
     }
   }
+  if (!(await viewerId())) return (await sharedRows(matchId.toLowerCase()).catch(() => null)) ?? [];
   return readRows(await createClient(), matchId, false);
 }
+
+const sharedRows = publicRead("match-events-live", (db, matchId) => readRows(db, matchId, true));
 
 const loadFinished = unstable_cache(
   async (matchId: string): Promise<EventRow[]> => {

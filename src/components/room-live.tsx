@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/client";
 
 /** Long enough for one event's writes to land together. */
 const SETTLE_MS = 250;
+/** Signed-out visitors share a copy up to a few seconds old: long enough for it to be replaced. */
+const SHARED_COPY_MS = 7_500;
 /** Between two redraws in a busy spell. */
 const APART_MS = 3_000;
 
@@ -18,12 +20,16 @@ const APART_MS = 3_000;
 // lost connection, or a while in the background, it catches up once. One timer
 // covers kickoff itself, since "stakes locked" happens at a time, not on a write.
 //
+// `shared`: signed-out visitors see a shared copy, so a change is drawn once
+// right away and once more when that copy has surely been replaced.
+//
 // `renderedAt` is when the server drew this page. Tabs are kept for 30s
 // (staleTimes in next.config.ts) so going back is instant; a room shown from
 // that cache catches up with one quiet refresh behind it.
-export function RoomLive({ roomId, matchId, kickoffAt, renderedAt }: { roomId: string; matchId: string; kickoffAt: string; renderedAt: number }) {
+export function RoomLive({ roomId, matchId, kickoffAt, renderedAt, shared = false }: { roomId: string; matchId: string; kickoffAt: string; renderedAt: number; shared?: boolean }) {
   const router = useRouter();
   const pending = useRef<number | undefined>(undefined);
+  const again = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     if (Date.now() - renderedAt > 3000) router.refresh();
@@ -44,6 +50,10 @@ export function RoomLive({ roomId, matchId, kickoffAt, renderedAt }: { roomId: s
       router.refresh();
     };
     const refresh = () => {
+      if (shared) {
+        window.clearTimeout(again.current);
+        again.current = window.setTimeout(run, SHARED_COPY_MS);
+      }
       if (pending.current !== undefined) return; // one is on its way and will include this
       pending.current = window.setTimeout(run, Math.max(SETTLE_MS, APART_MS - (Date.now() - lastRun)));
     };
@@ -73,12 +83,13 @@ export function RoomLive({ roomId, matchId, kickoffAt, renderedAt }: { roomId: s
     return () => {
       window.clearTimeout(pending.current);
       pending.current = undefined;
+      window.clearTimeout(again.current);
       window.clearTimeout(kickoffTimer);
       document.removeEventListener("visibilitychange", back);
       window.removeEventListener("online", back);
       supabase.removeChannel(channel);
     };
-  }, [roomId, matchId, kickoffAt, router]);
+  }, [roomId, matchId, kickoffAt, shared, router]);
 
   return null;
 }

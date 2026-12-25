@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { pageMeta } from "@/lib/seo";
 import { createClient } from "@/lib/supabase/server";
+import { publicRead } from "@/lib/supabase/public-read";
+import { sharedPostPreview } from "@/lib/arena/post-preview";
 import { getCurrentProfile } from "@/lib/supabase/current-user";
 import { fetchPost, fetchThread } from "@/lib/arena/data";
 import type { PostItem } from "@/lib/arena/model";
@@ -10,13 +12,7 @@ import { ArenaPost } from "@/components/arena/arena-post";
 export async function generateMetadata({ params }: { params: Promise<{ postId: string }> }): Promise<Metadata> {
   const { postId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(postId)) return { title: "Post not found", robots: { index: false } };
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("posts")
-    .select("body, author:profiles!posts_author_id_fkey(display_name)")
-    .eq("id", postId)
-    .maybeSingle();
-  const row = data as unknown as { body: string; author: { display_name: string } | null } | null;
+  const row = await sharedPostPreview(postId.toLowerCase()).catch(() => null);
   if (!row) return { title: "Post not found", robots: { index: false } };
   const who = row.author?.display_name ?? "A rival";
   return pageMeta({
@@ -28,11 +24,18 @@ export async function generateMetadata({ params }: { params: Promise<{ postId: s
   });
 }
 
+/** What a signed-out visitor sees, shared by all of them. */
+const sharedThread = publicRead<{ post: PostItem | null; replies: PostItem[] | null }>("arena-thread", async (db, postId) => {
+  const [post, replies] = await Promise.all([fetchPost(postId, null, db), fetchThread(postId, null, db)]);
+  return { post, replies };
+});
+
 /** The post and its replies, so they're in the page before the app loads. Null when they can't be read: the browser asks instead. */
 async function readPost(postId: string): Promise<{ post: PostItem | null; replies: PostItem[] | null } | null> {
   if (!/^[0-9a-f-]{36}$/i.test(postId)) return { post: null, replies: [] };
   try {
     const [me, supabase] = await Promise.all([getCurrentProfile(), createClient()]);
+    if (!me) return await sharedThread(postId.toLowerCase());
     const [post, replies] = await Promise.all([
       fetchPost(postId, me?.id ?? null, supabase),
       fetchThread(postId, me?.id ?? null, supabase).catch(() => null),

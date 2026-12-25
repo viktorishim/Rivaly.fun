@@ -5,8 +5,8 @@ import { getRoomById, getRoomByInviteCode } from "@/lib/supabase/rooms";
 import { getMatchById } from "@/lib/supabase/matches";
 import { getProfileById } from "@/lib/supabase/profiles";
 import { getCurrentProfile } from "@/lib/supabase/current-user";
-import { getMyEntryForRoom, getRoomRivals } from "@/lib/supabase/entries";
-import { getRoomMessageLog, getRoomMessages, getRoomReactions } from "@/lib/supabase/messages";
+import { getMyEntryForRoom } from "@/lib/supabase/entries";
+import { getRoomCrowd } from "@/lib/supabase/room-crowd";
 import { raceFrom } from "@/lib/room-race";
 import { encodeMoment, takeoverMoment } from "@/lib/match-event-label";
 import { getMatchEventRows, momentsFromRows } from "@/lib/supabase/match-events";
@@ -27,7 +27,7 @@ import { RoomStage } from "@/components/room/room-stage";
 import { SideStands } from "@/components/room/side-stands";
 import { RoomTakeSide } from "@/components/room/room-take-side";
 import { RoomArenaCta } from "@/components/arena/arena-room-buttons";
-import { settleRoom } from "@/lib/settlement/settle";
+import { settleOnView } from "@/lib/settlement/settle-on-view";
 import { isTestRoom } from "@/lib/chain/test-room";
 import { explorerTxUrl, txNetwork } from "@/lib/wallet/constants";
 import { abbreviateClaim, teamIdentity } from "@/lib/team-identity";
@@ -118,11 +118,8 @@ export default async function RoomPage({
 
   // Everything about the room at once, instead of one read after another.
   const rest = Promise.all([
-    getRoomMessages(room.id),
+    getRoomCrowd(room.id),
     getMatchEventRows(match.id, match.status === "finished"),
-    getRoomRivals(room.id, 200),
-    getRoomMessageLog(room.id),
-    getRoomReactions(room.id),
     stakeCapCents(),
   ]);
   rest.catch(() => undefined); // awaited below; until then a failure isn't "unhandled"
@@ -139,11 +136,12 @@ export default async function RoomPage({
 
   // Settle on view, after the response is sent: a room whose match has
   // started or ended gets its settlement pass right away, even between cron
-  // runs. Idempotent, so a concurrent cron run can't double-pay.
+  // runs, once every few seconds however many people open it. Idempotent, so
+  // a concurrent cron run can't double-pay.
   if (unfinished && (match.status !== "scheduled" || outcome)) {
-    after(() => settleRoom(room.id).then(() => undefined, () => undefined));
+    after(() => settleOnView(room.id).then(() => undefined, () => undefined));
   }
-  const [messages, eventRows, rivals, messageLog, reactions, capCents] = await rest;
+  const [{ messages, rivals, log: messageLog, reactions }, eventRows, capCents] = await rest;
   // Player names from the line-ups, so moments can say who scored.
   const names = playerNames(eventRows);
   const teams = { home: teamIdentity(match.homeTeam).code, away: teamIdentity(match.awayTeam).code };
@@ -218,7 +216,7 @@ export default async function RoomPage({
     <main className="min-h-[100dvh]">
       {room.visibility === "public" && <JsonLd data={roomJsonLd(room, match, siteUrl(`/rooms/${room.id}`))} />}
       {/* Realtime: re-renders only when the room, its entries or the match change. */}
-      {unfinished && <RoomLive roomId={room.id} matchId={room.matchId} kickoffAt={match.kickoffAt} renderedAt={renderTime()} />}
+      {unfinished && <RoomLive roomId={room.id} matchId={room.matchId} kickoffAt={match.kickoffAt} renderedAt={renderTime()} shared={!viewer} />}
 
       <div className="mx-auto max-w-5xl px-4 pb-10 md:px-6 md:pt-6">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_340px] md:gap-6">

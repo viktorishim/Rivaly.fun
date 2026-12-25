@@ -1,4 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { viewerId } from "@/lib/supabase/viewer";
 import type { EntrySide } from "@/lib/types";
 
 export interface MyEntry {
@@ -17,17 +19,15 @@ export interface MyEntry {
  * Solana" links on a fresh load.
  */
 export async function getMyEntryForRoom(roomId: string): Promise<MyEntry | null> {
+  const me = await viewerId();
+  if (!me) return null;
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
 
   const { data } = await supabase
     .from("entries")
     .select("side, amount_cents, is_winner, payout_cents, stake_tx_signature, payout_tx_signature")
     .eq("room_id", roomId)
-    .eq("user_id", user.id)
+    .eq("user_id", me)
     .maybeSingle();
   if (!data) return null;
   return {
@@ -61,13 +61,17 @@ export interface RoomRival {
 
 /** Who's actually in a room, newest first — the room page's rival stack. */
 export async function getRoomRivals(roomId: string, limit = 12): Promise<RoomRival[]> {
-  const supabase = await createClient();
-  const { data } = await supabase
+  return readRoomRivals(await createClient(), roomId, limit).catch(() => []);
+}
+
+export async function readRoomRivals(db: SupabaseClient, roomId: string, limit: number): Promise<RoomRival[]> {
+  const { data, error } = await db
     .from("entries")
     .select("user_id, side, amount_cents, created_at, profile:profiles(display_name, username, avatar_url)")
     .eq("room_id", roomId)
     .order("created_at", { ascending: false })
     .limit(limit);
+  if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as {
     user_id: string;
     side: EntrySide;

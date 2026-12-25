@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { allowance } from "@/lib/allowance";
 import { cleanEvents, cleanId, deviceFrom, hostOf, isBot, short } from "@/lib/analytics/sanitize";
 
 // First-party product analytics intake. The browser batches page views and
@@ -9,6 +10,8 @@ import { cleanEvents, cleanId, deviceFrom, hostOf, isBot, short } from "@/lib/an
 // dropped. Always answers 204 — tracking must never break the app.
 
 const MAX_BODY = 32_000;
+// Per server. Far above real use; past it, visits simply aren't counted.
+const mayWrite = allowance(100, 10_000);
 
 export async function POST(request: Request) {
   const ua = request.headers.get("user-agent") ?? "";
@@ -20,7 +23,7 @@ export async function POST(request: Request) {
     const anon = cleanId(body.a);
     const session = cleanId(body.s);
     const events = cleanEvents(body.events);
-    if (!anon || !session || events.length === 0) return new Response(null, { status: 204 });
+    if (!anon || !session || events.length === 0 || !mayWrite()) return new Response(null, { status: 204 });
 
     const src = (body.src && typeof body.src === "object" ? body.src : {}) as Record<string, unknown>;
     const supabase = await createClient();

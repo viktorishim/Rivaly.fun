@@ -3,7 +3,10 @@ import qrcode from "qrcode-generator";
 import { getRoomById } from "@/lib/supabase/rooms";
 import { getMatchById } from "@/lib/supabase/matches";
 import { getProfileByUsername } from "@/lib/supabase/profiles";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { publicRead } from "@/lib/supabase/public-read";
+import { viewerId } from "@/lib/supabase/viewer";
 import { getCrestMap } from "@/lib/crests/map";
 import { crestKey } from "@/lib/crests/key";
 import { positionOf, type Position } from "@/lib/position";
@@ -70,6 +73,25 @@ async function crestPng(name: string, map: Awaited<ReturnType<typeof getCrestMap
   }
 }
 
+interface Held {
+  entry: { side: string; amount_cents: number; is_winner: boolean | null; payout_cents: number | null } | null;
+  custody: { custody: string; chain_id: number | null } | null;
+}
+
+/** One person's stake in a public room, and which network holds it. */
+async function readPosition(db: SupabaseClient, key: string): Promise<Held> {
+  const [roomId, userId] = key.split(":");
+  const [entry, custody] = await Promise.all([
+    db.from("entries").select("side, amount_cents, is_winner, payout_cents").eq("room_id", roomId).eq("user_id", userId).maybeSingle(),
+    db.from("rooms").select("custody, chain_id").eq("id", roomId).maybeSingle(),
+  ]);
+  const failed = entry.error ?? custody.error;
+  if (failed) throw new Error(failed.message);
+  return { entry: entry.data as Held["entry"], custody: custody.data as Held["custody"] };
+}
+
+const sharedPosition = publicRead("position", readPosition);
+
 export async function GET(req: Request, { params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
   const q = new URL(req.url).searchParams;
@@ -80,11 +102,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ roomId: 
   if (!room || room.visibility !== "public") return new Response("Not found", { status: 404 });
   const [match, profile] = await Promise.all([getMatchById(room.matchId), getProfileByUsername(username)]);
   if (!match || !profile) return new Response("Not found", { status: 404 });
-  const supabase = await createClient();
-  const [{ data: entry }, { data: custody }] = await Promise.all([
-    supabase.from("entries").select("side, amount_cents, is_winner, payout_cents").eq("room_id", room.id).eq("user_id", profile.id).maybeSingle(),
-    supabase.from("rooms").select("custody, chain_id").eq("id", room.id).maybeSingle(),
-  ]);
+  const key = `${room.id}:${profile.id}`;
+  const held = (await viewerId()) ? await readPosition(await createClient(), key) : await sharedPosition(key);
+  const { entry, custody } = held ?? { entry: null, custody: null };
   if (!entry) return new Response("Not found", { status: 404 });
   // The money's network, as the room holds it: Elysium rooms say so, every other room is Solana.
   const label = custody?.custody !== "elysium" ? "Beta · test USDC on Solana devnet" : custody.chain_id === 99_901 ? "USDC on Elysium" : "Beta · test USDC on Elysium testnet";
