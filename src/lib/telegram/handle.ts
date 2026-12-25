@@ -4,6 +4,7 @@
 
 import { decide, type ForwardKind } from "./decide.ts";
 import { forwardText, targetFromForward, type Origin } from "./forward.ts";
+import { TOKEN } from "../token.ts";
 import { ADMIN_COMMANDS, MEMBER_COMMANDS, WELCOME_BUTTONS, replies, welcomeText } from "./replies.ts";
 
 type TgUser = { id: number; is_bot: boolean; first_name: string; username?: string };
@@ -35,7 +36,6 @@ export type BotConfig = {
   username: string;
   adminChatId: string;
   officialCa: string;
-  mainnetLive: boolean;
   watchNames: string[];
   /** Link guard window (ms since epoch): links from members are removed while it's open. */
   linkGuardFrom: number | null;
@@ -60,8 +60,7 @@ export function configFromEnv(): BotConfig | null {
     token,
     username,
     adminChatId: process.env.TELEGRAM_ADMIN_CHAT_ID?.trim() ?? "",
-    officialCa: process.env.TELEGRAM_OFFICIAL_CA?.trim() ?? "",
-    mainnetLive: process.env.TELEGRAM_MAINNET_LIVE?.trim() === "1",
+    officialCa: process.env.TELEGRAM_OFFICIAL_CA?.trim() || (TOKEN.address ?? ""),
     watchNames: (process.env.TELEGRAM_WATCH_NAMES ?? "")
       .split(",")
       .map((n) => n.trim().replace(/^@/, "").toLowerCase())
@@ -164,6 +163,7 @@ async function allowButtons(cfg: BotConfig) {
 // The buttons under a result alert (result-alert.ts): only in the private
 // admin chat, and a hold asks once more before it's sent, so a stray tap
 // doesn't keep winners waiting.
+export const holdButton = (roomId: string) => ({ text: "✋ Wrong score? Hold payout", callback_data: `hold:${roomId}` });
 const ROOM_BUTTON = /^(hold|holdyes|holdno):([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 
 async function handleButton(cfg: BotConfig, tap: TgCallback, hooks: BotHooks) {
@@ -178,19 +178,19 @@ async function handleButton(cfg: BotConfig, tap: TgCallback, hooks: BotHooks) {
     call(cfg, "editMessageReplyMarkup", { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard } }).catch(() => {});
   if (what === "hold") {
     await answer();
-    await buttons([[{ text: "Yes, hold it for 24 hours", callback_data: `holdyes:${roomId}` }], [{ text: "Cancel", callback_data: `holdno:${roomId}` }]]);
+    await buttons([[{ text: "Yes, the score is wrong: hold it", callback_data: `holdyes:${roomId}` }], [{ text: "No, pay as normal", callback_data: `holdno:${roomId}` }]]);
     return;
   }
   if (what === "holdno") {
-    await answer("Not held.");
-    await buttons([[{ text: "✋ Hold this payout", callback_data: `hold:${roomId}` }]]);
+    await answer("Not held. Winners are paid as normal.");
+    await buttons([[holdButton(roomId)]]);
     return;
   }
   await answer("Holding…");
   const by = tap.from.username ? `@${tap.from.username}` : tap.from.first_name;
   const said = hooks.hold ? await hooks.hold(roomId, by).catch((e) => `Not held: ${e instanceof Error ? e.message : "something went wrong"}`) : "Not held: this isn't set up.";
   await call(cfg, "sendMessage", { chat_id: msg.chat.id, text: said, reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true }, ...QUIET });
-  await buttons([[{ text: "✋ Hold this payout", callback_data: `hold:${roomId}` }]]);
+  await buttons([[holdButton(roomId)]]);
 }
 
 // The latest welcome per chat. Ref deletes the previous one whenever it
@@ -270,7 +270,7 @@ export async function handleUpdate(cfg: BotConfig, update: TgUpdate, hooks: BotH
     botUsername: cfg.username,
     repliedToBot: parent?.from?.username?.toLowerCase() === cfg.username,
     watchNames: cfg.watchNames,
-    flags: { officialCa: cfg.officialCa, mainnetLive: cfg.mainnetLive },
+    flags: { officialCa: cfg.officialCa },
     linkGuard: linkGuardOn(cfg),
     linkTargets: [...(msg.entities ?? []), ...(msg.caption_entities ?? [])].flatMap((e) => (e.type === "text_link" && e.url ? [e.url] : [])),
   });

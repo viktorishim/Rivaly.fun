@@ -37,7 +37,8 @@ beforeEach(() => {
 test("the alert has what's needed to spot a wrong result", () => {
   const t = alertText(alert, 0);
   for (const part of ["YES wins", "Arsenal 2–1 Chelsea", "Arsenal to win", "$160.50", "00:30 UTC, in 30 min"]) assert.ok(t.includes(part), part);
-  assert.match(alertText({ ...alert, outcome: "void" }, 0), /stake back/);
+  assert.match(t, /Score right\? Do nothing\. Winners are paid/);
+  assert.match(alertText({ ...alert, outcome: "void" }, 0), /stake back[\s\S]*Everyone is refunded/);
   assert.match(alertText({ ...alert, mismatch: "chain yes, ours no" }, 0), /we didn't post/);
 });
 

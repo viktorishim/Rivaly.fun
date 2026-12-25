@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { decide, type Incoming } from "./decide.ts";
 import { replies, statusReply, tokenReply } from "./replies.ts";
 
-const flags = { officialCa: "", mainnetLive: false };
+const flags = { officialCa: "" };
 const group = (text: string, over: Partial<Incoming> = {}): Incoming => ({
   text,
   isPrivate: false,
@@ -43,7 +43,7 @@ test("admin chat: commands only", () => {
 test("unofficial contract addresses are guarded, the official one is not", () => {
   const ca = "0x1234567890123456789012345678901234567890";
   assert.deepEqual(decide(group(`buy ${ca}`)), { guard: true });
-  assert.notDeepEqual(decide(group(`is ${ca} real?`, { flags: { officialCa: ca, mainnetLive: false } })), { guard: true });
+  assert.notDeepEqual(decide(group(`is ${ca} real?`, { flags: { officialCa: ca } })), { guard: true });
   assert.equal(decide(dm(`is ${ca} real?`)).guard, undefined);
 });
 
@@ -110,11 +110,17 @@ test("tagging the bot about a known topic answers even without a question mark",
   assert.equal(decide(group("@RivalyAssistantBot fees")).reply, replies.fees);
 });
 
-test("token and status replies switch when the token and mainnet are live", () => {
-  const live = { officialCa: "0xabcabcabcabcabcabcabcabcabcabcabcabcabca", mainnetLive: true };
+test("token and status replies say what is live", () => {
+  const live = { officialCa: "0xabcabcabcabcabcabcabcabcabcabcabcabcabca" };
   assert.match(tokenReply(live), /0xabcabc/);
   assert.match(statusReply(live), /live with real money/);
   assert.doesNotMatch(statusReply(live), /launches on/);
+  assert.match(statusReply(flags), /live with real money/);
+});
+
+test("no message still talks about the test version", () => {
+  const all = [...Object.values(replies), statusReply(flags), tokenReply(flags), statusReply({ officialCa: "0x1" }), tokenReply({ officialCa: "0x1" })];
+  for (const text of all) assert.doesNotMatch(text, /testnet|test money|in beta|launches on/i);
 });
 
 test("names in a welcome read naturally", async () => {

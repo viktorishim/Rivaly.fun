@@ -2,13 +2,9 @@
 // ever says what is written here, so keep each line true of the product and
 // change it the same day something changes.
 //
-// Two switches come from env vars (set on Vercel, then redeploy):
-//   TELEGRAM_OFFICIAL_CA   the token's contract address, once it is live
-//   TELEGRAM_MAINNET_LIVE  "1" once real money is live
+// The token's address comes from TELEGRAM_OFFICIAL_CA, or lib/token.ts without it.
 
-export type ReplyFlags = { officialCa: string; mainnetLive: boolean };
-
-export const TOKEN_DATE = "18 December";
+export type ReplyFlags = { officialCa: string };
 
 const LINKS = `Website: rivaly.fun
 How it works: rivaly.fun/docs
@@ -46,7 +42,7 @@ More: rivaly.fun/docs`,
 2. Pick a match and create a prediction, or join someone else's room.
 3. Choose your side and your stake.
 4. Watch together in the live room.
-5. When the official result is in, winners are paid automatically.
+5. After the official result and a short safety wait, winners are paid automatically.
 
 Full guide: rivaly.fun/docs`,
 
@@ -54,11 +50,15 @@ Full guide: rivaly.fun/docs`,
 
 Lose or get refunded and you pay nothing. The fee is always shown before you join a room.`,
 
-  results: `Results come from official match data feeds, not anyone's opinion, and payouts follow from them automatically. Every stake and payout has a public on-chain receipt.
+  results: `Results come from official match data, not anyone's opinion.
+
+Winners are paid automatically, usually within an hour of the official result. The room still shows as live until then: the wait gives us time to stop a wrong result. You don't need to do anything, and every payout has a public receipt.
 
 If nobody takes the other side, or a match is cancelled with no result, stakes are refunded.`,
 
-  wallet: `When you sign in with email or Google, a wallet is made for you automatically: no seed phrase and no crypto setup. Stakes are always in USDC, a stable dollar.`,
+  wallet: `When you sign in with email or Google, a wallet is made for you automatically: no seed phrase and no crypto setup. Stakes are always in USDC, a stable dollar.
+
+To add or take out money, open Wallet at rivaly.fun. Withdrawals need your 4-digit PIN. Never share it.`,
 
   sports: `Football first: Premier League, Champions League, La Liga, Serie A, Bundesliga, Ligue 1, MLS and friendlies. The NFL is live too.`,
 
@@ -67,19 +67,21 @@ ${LINKS}
 
 Anything else claiming to be Rivaly isn't us.`,
 
-  support: `For help, email support@rivaly.fun or ask here. Found a bug? Post it in testnet-feedback starting with [Bug].`,
+  support: `For help, email support@rivaly.fun or ask here. Please don't post your PIN, sign-in codes or seed phrase.
 
-  bug: `Found a bug? Post it in the testnet-feedback topic starting with [Bug], and say what you did and what happened. Got an idea? Start it with [Idea]. The team reads every one.`,
+Found a bug? Post it in this group, starting with [Bug].`,
+
+  bug: `Found a bug? Post it in this group, starting with [Bug], and say what you did and what happened. Got an idea? Start it with [Idea]. The team reads every one.`,
 
   safety: `Rivaly is for adults (18+) only. Only play with what you can afford to lose. If you want a break, email support@rivaly.fun and the team will pause your account.
 
-Rivaly will never DM you first or ask for your seed phrase.`,
+Rivaly will never DM you first, or ask for your PIN, sign-in codes or seed phrase.`,
 
   price: `I can't talk about price or whether to buy. Rivaly is about calling matches, and official news comes only from @Rivaly_fun.`,
 
   airdropAsk: `There's no Rivaly airdrop right now. Anything official is announced only by @Rivaly_fun and in this group's announcements, never in a DM or a link someone sends you.`,
 
-  scamOffer: `Quick heads-up: Rivaly isn't running any airdrop or wallet check. Only use rivaly.fun, and never share your seed phrase with anyone.`,
+  scamOffer: `Quick heads-up: Rivaly isn't running any airdrop or wallet check. Only use rivaly.fun, and never share your PIN, sign-in codes or seed phrase with anyone.`,
 
   dmWarning: `Rivaly will never DM you first. If someone messages you saying they're from Rivaly, it isn't us. Keep your questions here in the group.`,
 
@@ -108,27 +110,20 @@ Reply to any message I forward here and I'll post your reply in the group, under
 } as const;
 
 export function statusReply(f: ReplyFlags): string {
-  const money = f.mainnetLive
-    ? "Rivaly is live with real money: USDC on Elysium. Anyone can sign up and stake. Only stake what you can afford to lose."
-    : "Rivaly is in beta and uses test money for now. Real money comes once it has been tested and checked, and we'll announce the date here first.";
-  const token = f.officialCa
-    ? "The Rivaly token is live: use /token for the official address."
-    : `The Rivaly token launches on ${TOKEN_DATE}.`;
-  return `${money} ${token}
+  const token = f.officialCa ? "\n\nThe Rivaly token is live too: use /token for the official address. You don't need it to play." : "";
+  return `Rivaly is live with real money. Stakes are in USDC on Elysium, part of the Hyperliquid ecosystem, and anyone aged 18 or over can join in. Only stake what you can afford to lose.${token}
 
-${f.mainnetLive ? "Rivaly runs on Elysium" : "Rivaly is moving to Elysium"}, part of the Hyperliquid ecosystem. Official news comes only from @Rivaly_fun and this group's announcements.`;
+Official news comes only from @Rivaly_fun and this group's announcements.`;
 }
 
 export function tokenReply(f: ReplyFlags): string {
-  if (f.officialCa) {
-    return `The only official Rivaly token contract:
-${f.officialCa}
-
-Any other address is not ours.`;
-  }
-  return `The Rivaly token launches on ${TOKEN_DATE}. Until then there is no official token: any RIVALY token you see is not ours, even if it uses our logo.
+  if (!f.officialCa) return `I can't show the token's address right now. You'll find the official one at rivaly.fun/token.
 
 Never trust an address sent in a DM or a reply.`;
+  return `The only official Rivaly token contract, on Elysium:
+${f.officialCa}
+
+Check it at rivaly.fun/token. Any other address is not ours. The token isn't used in rooms: stakes are always in USDC.`;
 }
 
 /** Shown in Telegram's "/" menu. Members see these in the group and in DMs. */
@@ -166,7 +161,7 @@ export function welcomeText(names: string[]): string {
 
 Make a call on a match, others back you or take you on, and the winners get paid.
 
-Our team will never message you first, and we will never ask for your seed phrase.`;
+Our team will never message you first, and we will never ask for your PIN, sign-in codes or seed phrase.`;
 }
 
 export const WELCOME_BUTTONS = {

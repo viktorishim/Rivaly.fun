@@ -2,7 +2,7 @@
 // posted, with a button that holds the payout if the score is wrong. Once per
 // room. An alert that can't be sent never slows or stops a payout.
 
-import { callTelegram, configFromEnv, type BotConfig } from "./handle.ts";
+import { callTelegram, configFromEnv, holdButton, type BotConfig } from "./handle.ts";
 import { siteUrl } from "../site.ts";
 
 export interface ResultAlert {
@@ -32,13 +32,13 @@ export function alertText(a: ResultAlert, nowSeconds: number): string {
     `“${a.prediction}”`,
     `Pool ${usd(a.yesCents + a.noCents)} (YES ${usd(a.yesCents)}, NO ${usd(a.noCents)})`,
     "",
-    a.mismatch ? a.mismatch : `Pays at ${at} UTC, in ${minutes} min.`,
-    a.mismatch ? "Check this room now." : "If the score above is wrong, hold it before then.",
+    a.mismatch ? a.mismatch : `Score right? Do nothing. ${a.outcome === "void" ? "Everyone is refunded" : "Winners are paid"} at about ${at} UTC, in ${minutes} min.`,
+    a.mismatch ? "Check this room now." : "Score wrong? Hold it before then. A hold delays payment to 24 hours after the result.",
   ].join("\n");
 }
 
 export const holdButtons = (roomId: string) => ({
-  inline_keyboard: [[{ text: "✋ Hold this payout", callback_data: `hold:${roomId}` }], [{ text: "Open the room in Admin", url: siteUrl(`/admin/rooms/${roomId}`) }]],
+  inline_keyboard: [[holdButton(roomId)], [{ text: "Open the room in Admin", url: siteUrl(`/admin/rooms/${roomId}`) }]],
 });
 
 /** Whether alerts can be sent at all: the bot and the private chat are set. */

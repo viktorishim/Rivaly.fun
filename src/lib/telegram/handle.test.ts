@@ -23,7 +23,6 @@ const cfg: BotConfig = {
   username: "rivalyassistantbot",
   adminChatId: "-100555",
   officialCa: "",
-  mainnetLive: false,
   watchNames: [],
   linkGuardFrom: null,
   linkGuardUntil: null,
