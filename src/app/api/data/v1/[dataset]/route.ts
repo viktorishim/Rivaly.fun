@@ -11,7 +11,7 @@ import { bearer, hashApiKey, toCsv } from "@/lib/data/format";
 
 export const dynamic = "force-dynamic";
 
-const mayLookUp = allowance(100, 10_000);
+const mayLookUp = allowance(20, 10_000);
 
 function problem(status: number, message: string) {
   return Response.json({ error: message }, { status, headers: { "cache-control": "no-store" } });

@@ -53,5 +53,15 @@ test("someone with a session, an action, an invite or our own request never gets
   const cookies = [...proxy.matchAll(/key: "(sb-[^"]+)"/g)].map((m) => m[1]);
   assert.equal(cookies.length, 2);
   for (const key of [...cookies, "rsc", "next-action", FRESH_HEADER, FRESH_PARAM, "code", "side"]) assert.ok(config.includes(`"${key}"`), key);
-  assert.equal([...config.matchAll(/source: .*missing, destination: "\/ready\//g)].length, 2);
+  const shared = config.split("\n").filter((line) => line.includes('destination: "/ready/'));
+  assert.equal(shared.length, 5);
+  assert.ok(shared.every((line) => /missing(,|: \[\.\.\.missing,)/.test(line)));
+});
+
+test("addresses with nothing at them share one page, each with its own address in it", async () => {
+  let drawn = 0;
+  const respond = readyPages(async () => (drawn++, { html: "<a href=/rooms/none>", link: null }));
+  const pages = await Promise.all(["a", "b", "c"].map(async (id) => (await respond(at("/x"), "/rooms/none", (html) => html.replaceAll("none", id))).text()));
+  assert.deepEqual(pages, ["<a href=/rooms/a>", "<a href=/rooms/b>", "<a href=/rooms/c>"]);
+  assert.equal(drawn, 1);
 });

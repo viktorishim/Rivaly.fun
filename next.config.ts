@@ -60,7 +60,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/", has: [{ type: "host", value: "app.rivaly.fun" }], destination: "/home", permanent: false }];
   },
-  // Signed-out visitors share one finished copy of Home and of each public room
+  // Signed-out visitors share one finished copy of Home, the rooms list, and
+  // each public room, profile and post
   // (src/lib/ready-page.ts). Not for anyone with a session cookie (its name is
   // explained in src/proxy.ts), for moving between pages inside the app, for
   // actions, or for a link that carries an invite code or a side.
@@ -76,13 +77,19 @@ const nextConfig: NextConfig = {
       beforeFiles: [
         { source: "/home", missing, destination: "/ready/home" },
         { source: `/rooms/:roomId(${uuid})`, missing, destination: "/ready/rooms/:roomId" },
+        { source: `/arena/p/:postId(${uuid})`, missing, destination: "/ready/posts/:postId" },
+        { source: "/profile/:username(\\w{3,20})", missing, destination: "/ready/profile/:username" },
+        // The list opens on what these ask for, so those links are drawn for the visitor.
+        { source: "/rooms", missing: [...missing, ...["tab", "match", "league"].map((key) => ({ type: "query" as const, key }))], destination: "/ready/rooms-list" },
       ],
       afterFiles: [],
       fallback: [],
     };
   },
+  // Only the pictures built into the app are resized here. Photos arrive
+  // already sized from where they are kept.
   images: {
-    remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
+    localPatterns: [{ pathname: "/_next/static/media/**", search: "" }],
   },
   env: {
     // Klipy's terms require GIF searches to run in the user's browser, so its

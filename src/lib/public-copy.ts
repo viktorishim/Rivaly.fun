@@ -44,13 +44,18 @@ export class TooBusy extends Error {
   }
 }
 
-/** `newKeys`: how many things it hasn't seen lately one server looks up per ten seconds, so made-up ids can't become a flood of reads. */
-export function publicCopies<T>(store: CopyStore<T>, { maxAgeMs, localMs, retryMs }: CopyOptions, { now = Date.now, keep = KEEP, newKeys = BUDGET }: { now?: () => number; keep?: number; newKeys?: number } = {}) {
+/**
+ * `newKeys`: how many things it hasn't seen lately one server looks up per ten
+ * seconds. `may`: whether a key may be read at all right now (supabase/known.ts).
+ * Together they keep made-up ids from becoming a flood of reads.
+ */
+export function publicCopies<T>(store: CopyStore<T>, { maxAgeMs, localMs, retryMs }: CopyOptions, { now = Date.now, keep = KEEP, newKeys = BUDGET, may }: { now?: () => number; keep?: number; newKeys?: number; may?: (key: string) => Promise<boolean> } = {}) {
   const readers = new Map<string, () => Promise<Copy<T>>>();
   let windowStart = 0;
   let opened = 0;
 
   const load = async (key: string): Promise<Copy<T>> => {
+    if (may && !(await may(key))) throw new TooBusy();
     const copy = await store.any(key);
     if (now() - copy.at <= maxAgeMs) return copy;
     try {

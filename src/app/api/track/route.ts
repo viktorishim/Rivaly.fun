@@ -11,7 +11,7 @@ import { cleanEvents, cleanId, deviceFrom, hostOf, isBot, short } from "@/lib/an
 
 const MAX_BODY = 32_000;
 // Per server. Far above real use; past it, visits simply aren't counted.
-const mayWrite = allowance(100, 10_000);
+const mayWrite = allowance(40, 10_000);
 
 export async function POST(request: Request) {
   const ua = request.headers.get("user-agent") ?? "";

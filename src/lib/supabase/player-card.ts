@@ -12,7 +12,7 @@ export async function getPlayerCard(username: string): Promise<PlayerCardData | 
   return shared(username);
 }
 
-const shared = publicRead("player-card", readPlayerCard, { maxAgeMs: 30_000 });
+const shared = publicRead("player-card", readPlayerCard, { of: "username", maxAgeMs: 30_000 });
 
 async function readPlayerCard(db: SupabaseClient, username: string): Promise<PlayerCardData | null> {
   const { data: p, error } = await db.from("profiles").select("id, username, display_name, avatar_url").eq("username", username).maybeSingle();

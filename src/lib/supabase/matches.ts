@@ -16,7 +16,7 @@ async function readMatch(db: SupabaseClient, id: string): Promise<Match | null> 
   return data ? mapMatchRow(data as MatchRow) : null;
 }
 
-const sharedMatch = publicRead("match", readMatch);
+const sharedMatch = publicRead("match", readMatch, { of: "match" });
 
 /**
  * Server-only. A match from public.matches, or undefined — never a sample

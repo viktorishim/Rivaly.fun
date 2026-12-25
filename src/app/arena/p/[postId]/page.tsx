@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ postId: s
 const sharedThread = publicRead<{ post: PostItem | null; replies: PostItem[] | null }>("arena-thread", async (db, postId) => {
   const [post, replies] = await Promise.all([readOnePost(db, postId, null), readThread(db, postId, null)]);
   return { post, replies };
-});
+}, { of: "post" });
 
 /** The post and its replies, so they're in the page before the app loads. Null when they can't be read: the browser asks instead. */
 async function readPost(postId: string): Promise<{ post: PostItem | null; replies: PostItem[] | null } | null> {

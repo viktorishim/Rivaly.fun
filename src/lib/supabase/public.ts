@@ -1,7 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
+import { readGate } from "@/lib/read-gate";
 import { siteHeaders } from "./site-key";
 
 const TIMEOUT_MS = 8_000;
+
+// Per server, whoever is asking. A page needs about ten reads at most.
+const through = readGate({ most: 24, restAfter: 6, restMs: 3_000 });
 
 /**
  * Reads of public data that are the same for every visitor: the anon key, no
@@ -20,7 +24,7 @@ export function publicClient() {
       headers: siteHeaders(),
       fetch: (input, init) => {
         const limit = AbortSignal.timeout(TIMEOUT_MS);
-        return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
+        return through(() => fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit }));
       },
     },
   });

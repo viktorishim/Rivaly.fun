@@ -23,7 +23,7 @@ async function readRoom(db: SupabaseClient, id: string): Promise<RoomWithTotals 
   return data ? mapRoomRow(data as RoomRow) : null;
 }
 
-const sharedRoom = publicRead("room", readRoom);
+const sharedRoom = publicRead("room", readRoom, { of: "room" });
 
 // Memoised per request: a page and its metadata ask for the same row once.
 // Signed-out visitors share a copy a few seconds old, and it can only be a
@@ -40,7 +40,7 @@ export const getRoomById = cache(async function getRoomById(id: string): Promise
   return (await readRoom(await createClient(), key)) ?? undefined;
 });
 
-const codeLookups = allowance(40, 10_000);
+const codeLookups = allowance(20, 10_000);
 
 /** A room opened by its invite code — works for private rooms the viewer isn't in yet. Never shared between visitors; signed out, only so many are looked up at a time. */
 export const getRoomByInviteCode = cache(async function getRoomByInviteCode(code: string): Promise<RoomWithTotals | undefined> {

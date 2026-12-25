@@ -50,6 +50,9 @@ async function draw(url: string): Promise<ReadyPage> {
 /** Shown when there is no copy and enough pages are being drawn already: a few words that try again by themselves. */
 const MOMENT = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="4"><title>Rivaly</title><style>body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;font:16px/1.5 system-ui,sans-serif;background:#0b0b0c;color:#fff}p{margin:4px 0}</style></head><body><p><b>Rivaly is busy right now</b></p><p>This page will open by itself in a few seconds.</p></body></html>`;
 
+/** Sent when a page can't be looked up right now. */
+export const busyPage = () => new Response(MOMENT, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "4" } });
+
 export function readyPages(load: (url: string) => Promise<ReadyPage> = draw, mayDraw: () => boolean = allowance(3, 10_000)) {
   const pages = new Map<string, () => Promise<ReadyPage>>();
   const page = (url: string) => {
@@ -61,11 +64,12 @@ export function readyPages(load: (url: string) => Promise<ReadyPage> = draw, may
     return read();
   };
 
-  return async function respond(request: Request, path: string): Promise<Response> {
+  /** `finish` fills in what differs between addresses that share a page. */
+  return async function respond(request: Request, path: string, finish: (html: string) => string = (html) => html): Promise<Response> {
     const url = new URL(path, new URL(request.url).origin).toString();
     try {
       const { html, link } = await page(url);
-      return new Response(html, {
+      return new Response(finish(html), {
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": IN_THE_BROWSER,
@@ -76,7 +80,7 @@ export function readyPages(load: (url: string) => Promise<ReadyPage> = draw, may
     } catch {
       // No copy to show. A few visitors get the page drawn for them; past that
       // it would only slow down whatever is already struggling.
-      if (!mayDraw()) return new Response(MOMENT, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "4" } });
+      if (!mayDraw()) return busyPage();
       return new Response(null, { status: 307, headers: { Location: `${path}?${FRESH_PARAM}=1`, "Cache-Control": "no-store" } });
     }
   };

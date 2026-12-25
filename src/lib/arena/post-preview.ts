@@ -13,5 +13,5 @@ export const sharedPostPreview = publicRead<CardPost>(
     if (error && error.code !== "22P02") throw new Error(error.message);
     return data as unknown as CardPost | null;
   },
-  { maxAgeMs: 15_000 },
+  { of: "post", maxAgeMs: 15_000 },
 );

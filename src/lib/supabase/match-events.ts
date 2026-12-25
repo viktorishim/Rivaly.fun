@@ -36,7 +36,7 @@ export async function getMatchEventRows(matchId: string, finished = false): Prom
   return readRows(await createClient(), matchId, false);
 }
 
-const sharedRows = publicRead("match-events-live", (db, matchId) => readRows(db, matchId, true));
+const sharedRows = publicRead("match-events-live", (db, matchId) => readRows(db, matchId, true), { of: "match" });
 
 const loadFinished = unstable_cache(
   async (matchId: string): Promise<EventRow[]> => {

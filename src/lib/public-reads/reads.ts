@@ -4,6 +4,7 @@ import { ROOM_COLUMNS, ROOM_UUID_RE, type RoomRow } from "@/lib/supabase/room-ma
 import { scoredCompetitionIds } from "@/lib/supabase/scored-competitions";
 import { NEAR_AHEAD_MS, NEAR_PAST_MS } from "@/lib/match-refresh";
 import { readPost, readPostsByAuthor, readThread } from "@/lib/arena/read-posts";
+import type { Kind } from "@/lib/supabase/known";
 import { manyIds, oneId, only, searchTerm, type CheckKey } from "./keys";
 
 // Everything a screen reads that anyone may see. Someone signed in runs these
@@ -13,6 +14,8 @@ import { manyIds, oneId, only, searchTerm, type CheckKey } from "./keys";
 
 interface Read<T> {
   key: CheckKey;
+  /** What a key names (supabase/public-read.ts). */
+  of: Kind | "mixed" | "fixed";
   load: (db: SupabaseClient, key: string) => Promise<T>;
   /** The oldest copy a signed-out visitor is given. */
   maxAgeMs: number;
@@ -99,6 +102,7 @@ export const READS = {
   /** Open and live public rooms, newest first, with their matches. */
   rooms: {
     key: only("open"),
+    of: "fixed",
     maxAgeMs: LIVE,
     load: async (db): Promise<RoomsRead> => {
       const rooms = rows<RoomRow>(
@@ -110,6 +114,7 @@ export const READS = {
   /** Rooms a profile created, and rooms they entered without creating. Only the active network's: test rooms never mix with real money. */
   "profile-rooms": {
     key: oneId,
+    of: "profile",
     maxAgeMs: NORMAL,
     load: async (db, id): Promise<{ created: RoomRow[]; joined: RoomRow[]; matches: MatchRow[] }> => {
       const { data: chainId, error } = await db.rpc("active_chain_id");
@@ -130,11 +135,13 @@ export const READS = {
   },
   "profile-stakes": {
     key: oneId,
+    of: "profile",
     maxAgeMs: NORMAL,
     load: async (db, id) => rows<StakeRow>(await db.from("entries").select("room_id, side, amount_cents, is_winner, payout_cents").eq("user_id", id)),
   },
   "rooms-by-id": {
     key: manyIds,
+    of: "mixed",
     maxAgeMs: NORMAL,
     load: async (db, ids): Promise<RoomsRead> => {
       const rooms = rows<RoomRow>(await db.from("money_rooms").select(ROOM_COLUMNS).in("id", ids.split(",")));
@@ -148,6 +155,7 @@ export const READS = {
    */
   matches: {
     key: only("full", "near"),
+    of: "fixed",
     maxAgeMs: LIVE,
     load: async (db, span) => {
       const now = Date.now();
@@ -168,12 +176,14 @@ export const READS = {
   },
   "matches-by-id": {
     key: manyIds,
+    of: "mixed",
     maxAgeMs: LIVE,
     load: async (db, ids) => rows<MatchRow>(await db.from("matches").select(MATCH_COLUMNS).in("id", ids.split(","))),
   },
   /** The people in each room, biggest stakes first. */
   faces: {
     key: manyIds,
+    of: "mixed",
     maxAgeMs: NORMAL,
     load: async (db, key) => {
       const ids = key.split(",");
@@ -189,11 +199,13 @@ export const READS = {
   },
   fees: {
     key: only("now"),
+    of: "fixed",
     maxAgeMs: SLOW,
     load: async (db) => rows<{ fees_enabled: boolean; rivaly_fee_bps: number; host_fee_bps: number }>(await db.from("platform_settings").select("fees_enabled, rivaly_fee_bps, host_fee_bps").eq("id", true)),
   },
   "player-card": {
     key: oneId,
+    of: "profile",
     maxAgeMs: NORMAL,
     load: async (db, id) => {
       const { data, error } = await db.rpc("player_card", { p_user: id });
@@ -203,11 +215,13 @@ export const READS = {
   },
   host: {
     key: oneId,
+    of: "profile",
     maxAgeMs: NORMAL,
     load: async (db, id) => rows<{ rooms_hosted: number; pot_hosted_cents: number; earnings_cents: number | null }>(await db.rpc("host_stats", { p_profile: id })),
   },
   people: {
     key: searchTerm,
+    of: "mixed",
     maxAgeMs: SLOW,
     load: async (db, term) =>
       rows<Record<string, unknown>>(
@@ -222,6 +236,7 @@ export const READS = {
   /** A room's latest chat lines and who is on which side. */
   "chat-preview": {
     key: oneId,
+    of: "room",
     maxAgeMs: NORMAL,
     load: async (db, id): Promise<ChatPreviewRead> => {
       const [messages, sides] = await Promise.all([
@@ -238,11 +253,12 @@ export const READS = {
       return { messages, sides };
     },
   },
-  followers: { key: oneId, maxAgeMs: NORMAL, load: follows("follower") },
-  following: { key: oneId, maxAgeMs: NORMAL, load: follows("following") },
+  followers: { key: oneId, of: "profile", maxAgeMs: NORMAL, load: follows("follower") },
+  following: { key: oneId, of: "profile", maxAgeMs: NORMAL, load: follows("following") },
   /** A match's latest line-up. */
   lineups: {
     key: oneId,
+    of: "match",
     maxAgeMs: SLOW,
     load: async (db, id) =>
       rows<LineupRow>(await db.from("match_events").select("action, minute, payload").eq("match_id", id).eq("action", "lineups").order("occurred_at", { ascending: false }).limit(1)),
@@ -250,17 +266,19 @@ export const READS = {
   /** A shared post and its replies. */
   post: {
     key: oneId,
+    of: "post",
     maxAgeMs: NORMAL,
     load: async (db, id) => {
       const [post, replies] = await Promise.all([readPost(db, id, null), readThread(db, id, null)]);
       return { post, replies };
     },
   },
-  "posts-by": { key: oneId, maxAgeMs: NORMAL, load: (db, id) => readPostsByAuthor(db, id, false) },
-  "replies-by": { key: oneId, maxAgeMs: NORMAL, load: (db, id) => readPostsByAuthor(db, id, true) },
+  "posts-by": { key: oneId, of: "profile", maxAgeMs: NORMAL, load: (db, id) => readPostsByAuthor(db, id, false) },
+  "replies-by": { key: oneId, of: "profile", maxAgeMs: NORMAL, load: (db, id) => readPostsByAuthor(db, id, true) },
   /** Home's three boards of rivals. */
   boards: {
     key: only("top"),
+    of: "fixed",
     maxAgeMs: SETTLED,
     load: async (db): Promise<{ wins: BoardRow[]; streaks: BoardRow[]; earners: BoardRow[] }> => {
       const [wins, streaks, earners] = await Promise.all(["top_payouts", "top_streaks", "top_earners"].map((fn) => db.rpc(fn, { p_limit: 5 }).then((r) => rows<BoardRow>(r))));

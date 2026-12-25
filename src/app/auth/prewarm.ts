@@ -15,10 +15,15 @@
 // handling both calls, which isn't guaranteed — worth trying since it's
 // free and can't make anything slower or less correct, not guaranteed to
 // fully eliminate the cold-fetch cost.
+import { allowance } from "@/lib/allowance";
+
+// A warm connection lasts; once in a while per server is enough.
+const due = allowance(2, 30_000);
+
 const DYNAMIC_ENVIRONMENT_ID = process.env.NEXT_PUBLIC_DYNAMIC_ENVIRONMENT_ID;
 
 export async function prewarmDynamicAuth(): Promise<void> {
-  if (!DYNAMIC_ENVIRONMENT_ID) return;
+  if (!DYNAMIC_ENVIRONMENT_ID || !due()) return;
   try {
     await fetch(`https://app.dynamicauth.com/api/v0/sdk/${DYNAMIC_ENVIRONMENT_ID}/.well-known/jwks`, {
       cache: "no-store",

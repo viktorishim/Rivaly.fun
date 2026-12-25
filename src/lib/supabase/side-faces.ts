@@ -16,7 +16,7 @@ export async function getSideFaces(roomId: string): Promise<Record<EntrySide, Si
   return (await shared(roomId.toLowerCase())) ?? { yes: { count: 0, first: [] }, no: { count: 0, first: [] } };
 }
 
-const shared = publicRead("side-faces", readSideFaces, { maxAgeMs: 15_000 });
+const shared = publicRead("side-faces", readSideFaces, { of: "room", maxAgeMs: 15_000 });
 
 async function readSideFaces(db: SupabaseClient, roomId: string): Promise<Record<EntrySide, SideFaces>> {
   const read = async (side: EntrySide): Promise<SideFaces> => {

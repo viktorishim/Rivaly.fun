@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { openAuthModal } from "@/lib/auth-modal-store";
+import { localPath } from "@/lib/local-path";
 
 // Login is Dynamic's own global modal now (see AuthFlowTrigger in
 // dynamic-provider.tsx), not a page — but every existing "sign in to
@@ -20,7 +21,7 @@ export default function LoginPage() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    const next = searchParams.get("next") ?? "/home";
+    const next = localPath(searchParams.get("next"));
     const error = searchParams.get("error");
     openAuthModal({ next, error });
     router.replace(next);

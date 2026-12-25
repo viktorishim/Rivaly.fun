@@ -1,6 +1,9 @@
 import { ImageResponse } from "next/og";
 import { FACE, Logo, shareFonts } from "@/components/share/kit-card-image";
+import { answer, drawnOnce, pictureOf, type Picture } from "@/lib/drawn";
+import type { Match, Room } from "@/lib/types";
 import { getRoomById } from "@/lib/supabase/rooms";
+import { viewerId } from "@/lib/supabase/viewer";
 import { getMatchById } from "@/lib/supabase/matches";
 import { getMatchEventRows } from "@/lib/supabase/match-events";
 import { momentum } from "@/lib/match-stats";
@@ -25,16 +28,29 @@ const MUTED = "#56607e";
 const BLUE = "#2f5fff";
 const RED = "#f0383b";
 
+const drawn = drawnOnce({ keepMs: 60_000 });
+
 export async function GET(_req: Request, { params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
+  // A private room's card belongs to whoever may open the room, so it is never shared.
+  const who = (await viewerId()) ?? "";
+  return answer(await drawn(`${roomId.toLowerCase()}:${who}`, () => story(roomId)).catch(() => "busy" as const));
+}
+
+async function story(roomId: string): Promise<(() => Promise<Picture>) | null> {
   const room = await getRoomById(roomId);
-  if (!room) return new Response("Not found", { status: 404 });
+  if (!room) return null;
   const match = await getMatchById(room.matchId);
-  if (!match) return new Response("Not found", { status: 404 });
+  if (!match) return null;
+  return () => draw(room, match);
+}
+
+async function draw(room: Room, match: Match): Promise<Picture> {
+  const cache = room.visibility === "public" ? "public, max-age=300, s-maxage=300" : "private, no-store";
 
   const rows = await getMatchEventRows(match.id, match.status === "finished");
   const flow = momentum(rows);
-  const story = matchStory(rows, {
+  const told = matchStory(rows, {
     home: match.homeTeam,
     away: match.awayTeam,
     homeScore: match.homeScore ?? null,
@@ -45,9 +61,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ roomId:
   const claim = abbreviateClaim(room.prediction, match.homeTeam, match.awayTeam);
   const outcome = room.resolvedOutcome ?? null;
   const chart = `data:image/svg+xml;base64,${Buffer.from(chartSvg(flow, home.fill, away.fill)).toString("base64")}`;
-  const share = story?.share ?? { home: 0, away: 0 };
+  const share = told?.share ?? { home: 0, away: 0 };
 
-  return new ImageResponse(
+  const picture = new ImageResponse(
     (
       <div style={{ width: W, height: H, display: "flex", flexDirection: "column", background: BG, color: INK, padding: "0 72px 72px", fontFamily: `${FACE}, sans-serif` }}>
         {/* The two sides, edge to edge */}
@@ -97,9 +113,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ roomId:
         </div>
 
         {/* Story */}
-        {story && (
+        {told && (
           <div style={{ display: "flex", marginTop: 72, paddingLeft: 28, borderLeft: `8px solid ${share.home >= share.away ? home.fill : away.fill}`, fontSize: 40, fontWeight: 700, lineHeight: 1.3 }}>
-            {story.headline}
+            {told.headline}
           </div>
         )}
 
@@ -129,8 +145,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ roomId:
         </div>
       </div>
     ),
-    { width: W, height: H, fonts: await shareFonts(), headers: { "Cache-Control": "public, max-age=300, s-maxage=300" } },
+    { width: W, height: H, fonts: await shareFonts() },
   );
+  return pictureOf(picture, "image/png", cache);
 }
 
 /** A team colour as a quiet wash on the white card (a hard split, not a blend). */

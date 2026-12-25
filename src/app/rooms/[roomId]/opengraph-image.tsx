@@ -1,8 +1,11 @@
 import { ImageResponse } from "next/og";
 import { SIZE, crestFor, faceFor, shareFonts } from "@/components/share/kit-card-image";
-import { pagePicture } from "@/components/share/page-card-image";
 import { roomPicture, type ShareSide } from "@/components/share/room-card-image";
 import { isTestRoom } from "@/lib/chain/test-room";
+import { drawnOnce, pictureOf, showPicture, type Picture } from "@/lib/drawn";
+import { siteUrl } from "@/lib/site";
+import type { Match } from "@/lib/types";
+import type { RoomWithTotals } from "@/lib/supabase/room-mapper";
 import { getMatchById } from "@/lib/supabase/matches";
 import { getRoomById } from "@/lib/supabase/rooms";
 import { getSideFaces } from "@/lib/supabase/side-faces";
@@ -15,13 +18,22 @@ export const size = SIZE;
 export const contentType = "image/png";
 export const alt = "A prediction room on Rivaly";
 
+const drawn = drawnOnce({ keepMs: 30_000 });
+
 export default async function Image({ params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
+  const outcome = await drawn(roomId.toLowerCase(), () => preview(roomId)).catch(() => "busy" as const);
+  return typeof outcome === "string" ? Response.redirect(siteUrl("/share/room.png")) : showPicture(outcome);
+}
+
+async function preview(roomId: string): Promise<(() => Promise<Picture>) | null> {
   const room = await getRoomById(roomId).catch(() => undefined);
   const match = room ? await getMatchById(room.matchId).catch(() => undefined) : undefined;
-  const fonts = await shareFonts();
-  if (!room || !match || room.visibility !== "public") return new ImageResponse(await pagePicture("room"), { ...size, fonts });
+  return room && match && room.visibility === "public" ? () => draw(room, match) : null;
+}
 
+async function draw(room: RoomWithTotals, match: Match): Promise<Picture> {
+  const fonts = await shareFonts();
   const [people, home, away, testMoney] = await Promise.all([getSideFaces(room.id), crestFor(match.homeTeam), crestFor(match.awayTeam), isTestRoom(room.id)]);
   const side = async (k: "yes" | "no"): Promise<ShareSide> => ({
     count: people[k].count,
@@ -36,7 +48,7 @@ export default async function Image({ params }: { params: Promise<{ roomId: stri
   const day = new Date(match.kickoffAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
   const fixture = scored ? `${match.homeTeam} ${match.homeScore}–${match.awayScore} ${match.awayTeam}, full time` : `${match.homeTeam} v ${match.awayTeam}, ${day}`;
 
-  return new ImageResponse(
+  const picture = new ImageResponse(
     roomPicture({
       call: room.prediction,
       fixture,
@@ -49,4 +61,5 @@ export default async function Image({ params }: { params: Promise<{ roomId: stri
     }),
     { ...size, fonts },
   );
+  return pictureOf(picture, contentType, "public, max-age=0, s-maxage=30");
 }

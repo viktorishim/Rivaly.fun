@@ -16,7 +16,9 @@ import { abbreviateClaim, competitionShort } from "@/lib/team-identity";
 import { asJpeg, FACE, shareFonts } from "@/components/share/kit-card-image";
 import { LOCKUP_VIEWBOX, lockupSvg, svgDataUri } from "@/lib/brand";
 import { siteUrl } from "@/lib/site";
-import type { EntrySide } from "@/lib/types";
+import { answer, drawnOnce, pictureOf, type Picture } from "@/lib/drawn";
+import type { EntrySide, Match, Profile } from "@/lib/types";
+import type { RoomWithTotals } from "@/lib/supabase/room-mapper";
 
 // Someone's position in a room as a card to share, the way trading apps share
 // a PnL: any time, not just after the whistle. The top half is the room's own
@@ -90,22 +92,41 @@ async function readPosition(db: SupabaseClient, key: string): Promise<Held> {
   return { entry: entry.data as Held["entry"], custody: custody.data as Held["custody"] };
 }
 
-const sharedPosition = publicRead("position", readPosition);
+const sharedPosition = publicRead("position", readPosition, { of: "mixed" });
+
+const drawn = drawnOnce({ keepMs: 10_000 });
 
 export async function GET(req: Request, { params }: { params: Promise<{ roomId: string }> }) {
   const { roomId } = await params;
   const q = new URL(req.url).searchParams;
   const username = q.get("u") ?? "";
   const amounts = q.get("amounts") !== "0";
+  if (!username || username.length > 64) return answer("missing");
+  const who = (await viewerId()) ?? "";
+  return answer(await drawn(`${roomId.toLowerCase()}:${username}:${amounts}:${who}`, () => position(roomId, username, amounts, who !== "")).catch(() => "busy" as const));
+}
 
+async function position(roomId: string, username: string, amounts: boolean, signedIn: boolean): Promise<(() => Promise<Picture>) | null> {
   const room = await getRoomById(roomId);
-  if (!room || room.visibility !== "public") return new Response("Not found", { status: 404 });
+  if (!room || room.visibility !== "public") return null;
   const [match, profile] = await Promise.all([getMatchById(room.matchId), getProfileByUsername(username)]);
-  if (!match || !profile) return new Response("Not found", { status: 404 });
+  if (!match || !profile) return null;
   const key = `${room.id}:${profile.id}`;
-  const held = (await viewerId()) ? await readPosition(await createClient(), key) : await sharedPosition(key);
-  const { entry, custody } = held ?? { entry: null, custody: null };
-  if (!entry) return new Response("Not found", { status: 404 });
+  const held = signedIn ? await readPosition(await createClient(), key) : await sharedPosition(key);
+  const entry = held?.entry;
+  return entry ? () => draw({ room, match, profile, entry, custody: held.custody, amounts }) : null;
+}
+
+interface Shown {
+  room: RoomWithTotals;
+  match: Match;
+  profile: Profile;
+  entry: NonNullable<Held["entry"]>;
+  custody: Held["custody"];
+  amounts: boolean;
+}
+
+async function draw({ room, match, profile, entry, custody, amounts }: Shown): Promise<Picture> {
   // The money's network, as the room holds it: Elysium rooms say so, every other room is Solana.
   const label = custody?.custody !== "elysium" ? "Beta · test USDC on Solana devnet" : custody.chain_id === 99_901 ? "USDC on Elysium" : "Beta · test USDC on Elysium testnet";
 
@@ -217,7 +238,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ roomId: 
     ),
     { width: W, height: H, fonts: await shareFonts() },
   );
-  return asJpeg(picture, "public, max-age=60, s-maxage=60");
+  const cache = "public, max-age=60, s-maxage=60";
+  return pictureOf(await asJpeg(picture, cache), "image/jpeg", cache);
 }
 
 function Hero({ pos, amounts }: { pos: Position; amounts: boolean }) {

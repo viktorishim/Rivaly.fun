@@ -15,8 +15,8 @@ async function readProfile(db: SupabaseClient, column: "id" | "username", value:
   return data ? mapProfileRow(data as unknown as ProfileRow) : null;
 }
 
-const sharedByName = publicRead("profile-name", (db, name) => readProfile(db, "username", name));
-const sharedById = publicRead("profile-id", (db, id) => readProfile(db, "id", id), { maxAgeMs: 30_000 });
+const sharedByName = publicRead("profile-name", (db, name) => readProfile(db, "username", name), { of: "username" });
+const sharedById = publicRead("profile-id", (db, id) => readProfile(db, "id", id), { of: "profile", maxAgeMs: 30_000 });
 
 /** A real profile by username (no sample-data fallback). Live for people with an account; signed-out visitors share a copy. */
 export const getProfileByUsername = cache(async function getProfileByUsername(username: string): Promise<Profile | undefined> {

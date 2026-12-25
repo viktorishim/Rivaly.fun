@@ -7,7 +7,7 @@ import { bearer, hashApiKey } from "@/lib/data/format";
 // read, with column definitions and parameters.
 export const dynamic = "force-dynamic";
 
-const mayLookUp = allowance(100, 10_000);
+const mayLookUp = allowance(20, 10_000);
 
 export async function GET(request: Request) {
   const key = bearer(request.headers.get("authorization"));

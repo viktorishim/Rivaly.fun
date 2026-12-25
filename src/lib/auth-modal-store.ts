@@ -1,5 +1,6 @@
 "use client";
 import { track } from "@/lib/analytics/track";
+import { localPath } from "@/lib/local-path";
 
 import { useSyncExternalStore } from "react";
 
@@ -49,7 +50,7 @@ export function useAuthModalState(): AuthModalState {
 }
 
 export function openAuthModal(opts?: { next?: string; error?: string | null }) {
-  state = { next: opts?.next ?? "/home", error: opts?.error ?? null, openId: state.openId + 1 };
+  state = { next: localPath(opts?.next), error: opts?.error ?? null, openId: state.openId + 1 };
   track("auth_modal_opened", { next: (opts?.next ?? "/home").split("?")[0].slice(0, 60) });
   emit();
 }

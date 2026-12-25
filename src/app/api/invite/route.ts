@@ -4,7 +4,7 @@ import { publicClient } from "@/lib/supabase/public";
 // Finds the room an invite code opens, for someone who isn't signed in yet.
 // Only the room's id comes back, and nothing is kept.
 
-const allowed = allowance(60, 10_000);
+const allowed = allowance(20, 10_000);
 const HEADERS = { "Cache-Control": "no-store" };
 
 export async function POST(request: Request) {

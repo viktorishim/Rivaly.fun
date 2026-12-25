@@ -4,7 +4,7 @@ import { oneId } from "@/lib/public-reads/keys";
 
 // Counts a signed-out visitor's views of shared posts, once per person per post.
 
-const allowed = allowance(60, 10_000);
+const allowed = allowance(20, 10_000);
 
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { ids?: unknown } | null;

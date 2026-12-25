@@ -22,7 +22,7 @@ const EMPTY: RoomCrowd = { rivals: [], messages: [], log: [], reactions: [] };
 const sharedCrowd = publicRead<RoomCrowd>("room-crowd", async (db, roomId) => {
   const [rivals, messages, log, reactions] = await Promise.all([readRoomRivals(db, roomId, RIVALS), readRoomMessages(db, roomId), readRoomMessageLog(db, roomId), readRoomReactions(db, roomId)]);
   return { rivals, messages, log, reactions };
-});
+}, { of: "room" });
 
 export async function getRoomCrowd(roomId: string): Promise<RoomCrowd> {
   if (!(await viewerId())) return (await sharedCrowd(roomId.toLowerCase()).catch(() => null)) ?? EMPTY;
