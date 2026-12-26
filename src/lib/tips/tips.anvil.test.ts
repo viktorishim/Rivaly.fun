@@ -37,7 +37,8 @@ describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
   const wallets = new Map<string, string | null>();
   let flags: string[] = [];
   let admins: string[] = [];
-  let tips: { id: string; key: string; from: string; to: string; amount: number; fee: number }[] = [];
+  let tips: { id: string; key: string; from: string; to: string; amount: number; fee: number; note: unknown }[] = [];
+  let mayLookUp = true;
   let pin: { hash: string; approved: string | null } | null = null;
   const one = (data: unknown) => ({ maybeSingle: async () => ({ data, error: null }) });
   const admin = {
@@ -50,10 +51,11 @@ describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
     }),
     rpc: async (fn: string, a: Record<string, unknown>) => {
       if (fn === "tip_problem") return { data: a.p_from === a.p_to ? "bad_person" : null, error: null };
+      if (fn === "tip_lookup") return { data: mayLookUp, error: null };
       if (fn === "start_tip") {
         if (tips.some((t) => t.key === a.p_queue_key)) return { data: null, error: { code: "23505", message: "duplicate key" } };
         const id = crypto.randomUUID();
-        tips.push({ id, key: String(a.p_queue_key), from: String(a.p_from), to: String(a.p_to), amount: Number(a.p_amount_cents), fee: Number(a.p_fee_cents) });
+        tips.push({ id, key: String(a.p_queue_key), from: String(a.p_from), to: String(a.p_to), amount: Number(a.p_amount_cents), fee: Number(a.p_fee_cents), note: a.p_note });
         return { data: id, error: null };
       }
       if (fn === "withdraw_pin_state") return { data: { state: "ready", salt: "00" }, error: null };
@@ -122,6 +124,7 @@ describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
     admins = [];
     tips = [];
     pin = null;
+    mayLookUp = true;
   });
   after(() => {
     Date.now = realNow;
@@ -233,5 +236,81 @@ describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
     await syncClock();
     assert.equal((await submitTip(admin, me(a), { toId: b.id }, draft, sigs)).ok, false);
     assert.equal(await cents(b.account.address), 0);
+  });
+
+  it("an address that isn't our contract switches tips off instead of reporting tips that never happened", async () => {
+    const [a, b] = [await person(20), await person()];
+    const real = await signed(a, b, 500);
+    const nowhere = privateKeyToAccount(generatePrivateKey()).address;
+    for (const wrong of [nowhere, cfg.rooms]) {
+      setChainConfigForTests({ ...cfg, tips: wrong });
+      try {
+        assert.equal((await prepareTip(admin, me(a), { toId: b.id, amountCents: 500 })).ok, false);
+        const draft = { ...real.draft, tips: wrong };
+        const sigs = await signTipDraft(draft, { amountCents: 500, signer: a.account.address }, (d) => a.account.signTypedData(d));
+        assert.equal((await submitTip(admin, me(a), { toId: b.id }, draft, sigs)).ok, false);
+      } finally {
+        setChainConfigForTests(cfg);
+      }
+    }
+    assert.equal(tips.length, 0);
+  });
+
+  it("a queue that can't take the tip never invites a second one", async () => {
+    const [a, b] = [await person(20), await person()];
+    const { draft, sigs } = await signed(a, b, 500);
+    const broken = new MemoryQueueStore();
+    broken.insertIfAbsent = async () => {
+      throw new Error("database down");
+    };
+    const working = new MemoryQueueStore();
+    setQueueStoreForTests(broken);
+    try {
+      const res = await submitTip(admin, me(a), { toId: b.id }, draft, sigs);
+      assert.ok(!res.ok && res.pending, JSON.stringify(res));
+      // Accepted, but the queue can't be read afterwards: it may still go.
+      const lost = new MemoryQueueStore();
+      lost.open = async () => {
+        throw new Error("database down");
+      };
+      setQueueStoreForTests(lost);
+      const second = await signed(a, b, 500);
+      const unsure = await submitTip(admin, me(a), { toId: b.id }, second.draft, second.sigs);
+      assert.ok(!unsure.ok && unsure.pending, JSON.stringify(unsure));
+      assert.equal(tips.length, 2);
+    } finally {
+      setQueueStoreForTests(working);
+    }
+    assert.equal(await cents(b.account.address), 0);
+  });
+
+  it("a wallet built to burn gas can't make the relayer pay for it", async () => {
+    const [a, b] = [await person(20), await person()];
+    const { draft, sigs } = await signed(a, b, 500);
+    // Answers "valid" to any signature after about 5 million gas of work.
+    await test.setCode({ address: a.account.address, bytecode: "0x620300005b6001900380600457631626ba7e60e01b60005260206000f3" });
+    const relayer = privateKeyToAccount(relayerKey).address;
+    const before = await reader.getBalance({ address: relayer });
+    assert.equal((await submitTip(admin, me(a), { toId: b.id }, draft, sigs)).ok, false);
+    assert.equal(await reader.getBalance({ address: relayer }), before);
+    assert.equal(await cents(b.account.address), 0);
+  });
+
+  it("a note is cut between characters, never through one", async () => {
+    const [a, b] = [await person(20), await person()];
+    const { draft, sigs } = await signed(a, b, 500);
+    assert.ok((await submitTip(admin, me(a), { toId: b.id, note: `${"a".repeat(79)}🎉⚽️ \u0000\u202e` }, draft, sigs)).ok);
+    const note = String(tips[0].note);
+    assert.equal(Buffer.from(note, "utf8").toString("utf8"), note);
+    assert.ok([...note].length <= 80);
+    assert.ok(!/[\u0000\u202e]/.test(note));
+  });
+
+  it("someone looking up too many people gets no more wallets", async () => {
+    const [a, b] = [await person(20), await person()];
+    mayLookUp = false;
+    const res = await prepareTip(admin, me(a), { toId: b.id, amountCents: 500 });
+    assert.ok(!res.ok);
+    assert.ok(!JSON.stringify(res).toLowerCase().includes(b.account.address.slice(2).toLowerCase()));
   });
 });

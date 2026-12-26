@@ -111,6 +111,8 @@ const MAX_PREFLIGHT_ATTEMPTS = 5;
 const BUMP_PERCENT = BigInt(125);
 const FEE_CEILING_TIMES = BigInt(10);
 const HUNDRED = BigInt(100);
+/** The most gas a kind of job may need. Far above normal; anything over it isn't the job it says it is. */
+const MAX_GAS: Record<string, bigint> = { tip: BigInt(1_000_000) };
 const GAS_HEADROOM_PERCENT = BigInt(125);
 
 function nowIso(deps: QueueDeps) {
@@ -282,6 +284,7 @@ async function sendQueued(deps: QueueDeps, row: TxRow): Promise<boolean> {
       data: job.data as Hex,
       value: BigInt(job.value_wei),
     });
+    if (MAX_GAS[job.kind] !== undefined && estimate > MAX_GAS[job.kind]) throw new Error(`needs too much gas: ${estimate}`);
     gas = (estimate * GAS_HEADROOM_PERCENT) / HUNDRED;
     deps.timer?.mark("tx.gas");
   } catch (error) {

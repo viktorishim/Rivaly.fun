@@ -15,7 +15,8 @@
 import { createHash } from "node:crypto";
 import type { Address, Hex } from "viem";
 import type { createAdminClient } from "@/lib/supabase/admin";
-import { chainConfig, type ChainConfig } from "../chain/config.ts";
+import { rivalyTipsAbi } from "../chain/abi.ts";
+import { chainConfig, PERMIT2_ADDRESS, type ChainConfig } from "../chain/config.ts";
 import { settleJob } from "../chain/queue.ts";
 import { permitUsed, pinGate } from "../chain/send-flow.ts";
 import { SendError } from "../chain/sends.ts";
@@ -38,6 +39,8 @@ export const TIPS_ADMINS_FLAG = "tips_admins";
 export const TIPS_OFF = "Tips aren't available right now.";
 const RETRY = "Couldn't send that. Try again.";
 const CONFIRMING = "Your tip is still confirming. Your balance will update in a moment.";
+const CHECK_FIRST = "We're not sure your tip went through. Check your wallet before you send another.";
+const TOO_MANY = "You've picked a lot of people today. Try again tomorrow.";
 const CANT_RECEIVE = "They can't receive tips yet.";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -87,6 +90,30 @@ export function tipsChain(): (ChainConfig & { tips: Address }) | null {
   return cfg?.tips ? { ...cfg, tips: cfg.tips } : null;
 }
 
+// Contracts already checked by this server, so it is asked once.
+const checked = new Set<string>();
+
+/**
+ * Whether the address in the settings really is RivalyTips for this network's
+ * USDC and rooms. A call to an address with no contract "succeeds" and moves
+ * nothing, so a mistyped setting would report tips that never happened.
+ */
+async function isTipsContract(cfg: ChainConfig & { tips: Address }): Promise<boolean> {
+  const key = [cfg.chain.id, cfg.tips, cfg.usdc, cfg.rooms].join().toLowerCase();
+  if (checked.has(key)) return true;
+  try {
+    const read = (functionName: "USDC" | "PERMIT2" | "ROOMS") => chainReader().readContract({ address: cfg.tips, abi: rivalyTipsAbi, functionName });
+    const [usdc, permit2, rooms, maxFee] = await Promise.all([read("USDC"), read("PERMIT2"), read("ROOMS"), chainReader().readContract({ address: cfg.tips, abi: rivalyTipsAbi, functionName: "MAX_FEE_BPS" })]);
+    const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+    if (!same(usdc, cfg.usdc) || !same(permit2, PERMIT2_ADDRESS) || !same(rooms, cfg.rooms) || maxFee !== BigInt(500)) throw new Error("the contract at this address has other settings");
+    checked.add(key);
+    return true;
+  } catch (e) {
+    console.error("[tips] contract check failed", e instanceof Error ? e.message.slice(0, 200) : e);
+    return false;
+  }
+}
+
 async function walletOf(admin: Admin, userId: unknown): Promise<Address | null> {
   if (typeof userId !== "string" || !UUID.test(userId)) return null;
   const { data, error } = await admin.from("profiles").select("evm_wallet_address").eq("id", userId).maybeSingle();
@@ -99,9 +126,16 @@ function tipFingerprint(d: TipDraft): string {
   return createHash("sha256").update(fields.map((f) => String(f).toLowerCase()).join("|")).digest("hex");
 }
 
+/** One line, at most 80 characters, with nothing invisible that could reorder or break the text around it. */
+function cleanNote(note: string): string {
+  const plain = note.toWellFormed().replace(/\s+/g, " ").replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, "");
+  return [...plain.trim()].slice(0, TIP_NOTE_MAX).join("").trim();
+}
+
 export async function prepareTip(admin: Admin, me: Sender, tip: TipTo, pin?: unknown): Promise<PrepareTipResult> {
   const cfg = tipsChain();
   if (!cfg || !(await tipsOn(admin, me.userId))) return { ok: false, error: TIPS_OFF };
+  if (!(await isTipsContract(cfg))) return { ok: false, error: TIPS_OFF };
   const to = await walletOf(admin, tip.toId);
   if (!to) return { ok: false, error: CANT_RECEIVE };
   const { data: problem, error } = await admin.rpc("tip_problem", { p_from: me.userId, p_to: tip.toId, p_amount_cents: tip.amountCents });
@@ -117,12 +151,17 @@ export async function prepareTip(admin: Admin, me: Sender, tip: TipTo, pin?: unk
   }
   // Last, so a tip that couldn't go anyway never costs a PIN try.
   const stopped = await pinGate(() => approveWithdrawal(admin, me.userId, tipFingerprint(draft), pin));
-  return stopped ? { ok: false, ...stopped } : { ok: true, draft: tipDraftToJson(draft) };
+  if (stopped) return { ok: false, ...stopped };
+  // The draft names the other person's wallet, so how many people one account can prepare for is capped.
+  const { data: may, error: lookupError } = await admin.rpc("tip_lookup", { p_from: me.userId, p_to: tip.toId });
+  if (lookupError || may !== true) return { ok: false, error: lookupError ? RETRY : TOO_MANY };
+  return { ok: true, draft: tipDraftToJson(draft) };
 }
 
 export async function submitTip(admin: Admin, me: Sender, tip: { toId: string; note?: string | null; roomId?: string | null }, draftJson: unknown, sigs: TipSignatures): Promise<TipResult> {
   const cfg = tipsChain();
   if (!cfg || !(await tipsOn(admin, me.userId))) return { ok: false, error: TIPS_OFF };
+  if (!(await isTipsContract(cfg))) return { ok: false, error: TIPS_OFF };
   let d: TipDraft;
   try {
     d = tipDraftFromJson(draftJson);
@@ -163,7 +202,7 @@ export async function submitTip(admin: Admin, me: Sender, tip: { toId: string; n
   }
 
   const key = tipKey(me.wallet, d.nonce);
-  const note = typeof tip.note === "string" ? tip.note.replace(/\s+/g, " ").trim().slice(0, TIP_NOTE_MAX) : "";
+  const note = typeof tip.note === "string" ? cleanNote(tip.note) : "";
   const { data: made, error } = await admin.rpc("start_tip", {
     p_from: me.userId,
     p_to: tip.toId,
@@ -196,7 +235,14 @@ export async function submitTip(admin: Admin, me: Sender, tip: { toId: string; n
     return { ok: false, ...stopped };
   }
 
-  const row = await settleJob(queueDeps(admin), { key, role: "relayer", kind: "tip", to: cfg.tips, data, userId: me.userId, ref: { tip_id: tipId, to: d.to, amount_cents: d.amountCents, fee_cents: d.feeCents } });
+  let row: Awaited<ReturnType<typeof settleJob>>;
+  try {
+    row = await settleJob(queueDeps(admin), { key, role: "relayer", kind: "tip", to: cfg.tips, data, userId: me.userId, ref: { tip_id: tipId, to: d.to, amount_cents: d.amountCents, fee_cents: d.feeCents } });
+  } catch (e) {
+    // It may be in the queue, or not: never invite a second tip while that's unknown.
+    console.error("[tips] queue failed", e instanceof Error ? e.message : e);
+    return { ok: false, pending: true, error: CHECK_FIRST };
+  }
   if (row.status === "confirmed" && row.tx_hash) return { ok: true, tipId, txHash: row.tx_hash };
   if (row.status === "reverted" || row.status === "cancelled") {
     // Only say nothing moved if the signed nonce is unused: a copy of this tip may have landed first.

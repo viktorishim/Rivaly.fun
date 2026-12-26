@@ -67,6 +67,32 @@ $$;
 revoke execute on function public.tip_problem(uuid, uuid, bigint) from public, anon, authenticated;
 grant execute on function public.tip_problem(uuid, uuid, bigint) to service_role;
 
+-- Preparing a tip tells the sender's wallet which address to sign for. This caps
+-- it at 30 different people a day per account, so nobody can collect everyone's.
+create table if not exists public.tip_lookups (
+  from_id uuid not null references public.profiles(id) on delete cascade,
+  to_id uuid not null references public.profiles(id) on delete cascade,
+  at timestamptz not null default now(),
+  primary key (from_id, to_id)
+);
+alter table public.tip_lookups enable row level security;
+revoke all on public.tip_lookups from anon, authenticated;
+grant select, insert, update, delete on public.tip_lookups to service_role;
+
+create or replace function public.tip_lookup(p_from uuid, p_to uuid) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('tip_lookup:' || p_from::text, 0));
+  delete from tip_lookups where from_id = p_from and at <= now() - interval '24 hours';
+  if exists (select 1 from tip_lookups where from_id = p_from and to_id = p_to) then return true; end if;
+  if (select count(*) from tip_lookups where from_id = p_from) >= 30 then return false; end if;
+  insert into tip_lookups (from_id, to_id) values (p_from, p_to);
+  return true;
+end;
+$$;
+revoke execute on function public.tip_lookup(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.tip_lookup(uuid, uuid) to service_role;
+
 -- Records a signed tip before it is sent. One at a time per sender, so the
 -- daily limit holds however many are sent at once. Raises tip_problem's word.
 create or replace function public.start_tip(
@@ -127,7 +153,13 @@ alter table public.messages add column if not exists tip jsonb;
 create or replace function public.messages_tip_from_server() returns trigger
 language plpgsql set search_path = public as $$
 begin
-  if new.tip is not null and coalesce(auth.role(), '') in ('anon', 'authenticated') then raise exception 'not_allowed'; end if;
+  -- Only the tip itself is protected: hiding a reported line must still work.
+  if tg_op = 'UPDATE' then
+    if new.tip is not distinct from old.tip then return new; end if;
+  elsif new.tip is null then
+    return new;
+  end if;
+  if coalesce(auth.role(), '') in ('anon', 'authenticated') then raise exception 'not_allowed'; end if;
   return new;
 end;
 $$;
@@ -218,6 +250,10 @@ grant select, insert, update, delete on public.held_usernames to service_role;
 create or replace function public.hold_username() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  -- One change at a time for each name, so nobody can take a name in the
+  -- instant its owner drops it. Always in the same order, so two never wait on each other.
+  perform pg_advisory_xact_lock(hashtextextended('username:' || least(old.username, new.username), 0));
+  perform pg_advisory_xact_lock(hashtextextended('username:' || greatest(old.username, new.username), 0));
   if exists (select 1 from held_usernames where username = new.username and user_id <> new.id and until > now()) then
     raise exception 'duplicate username: % was used recently', new.username using errcode = 'unique_violation';
   end if;

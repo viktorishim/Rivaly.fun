@@ -68,7 +68,7 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
         if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
         if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role bypassrls; end if;
       end $$;
-      drop table if exists tips, held_usernames, messages, entries, rooms, notifications, platform_events, chain_txs, feature_flags, profiles cascade;
+      drop table if exists tips, tip_lookups, held_usernames, messages, entries, rooms, notifications, platform_events, chain_txs, feature_flags, profiles cascade;
       create schema if not exists auth;
       create or replace function auth.role() returns text language sql stable as $$ select nullif(current_setting('request.role', true), '') $$;
       create or replace function active_chain_id() returns integer language sql stable as $$ select 99901 $$;
@@ -77,7 +77,7 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
       create table feature_flags (key text primary key, enabled boolean not null default false, description text not null);
       create table rooms (id uuid primary key, status text not null default 'open', resolved_outcome text, chain_id integer not null default 99901);
       create table entries (room_id uuid references rooms(id), user_id uuid references profiles(id), side text, is_winner boolean, created_at timestamptz not null default now());
-      create table messages (id uuid primary key default gen_random_uuid(), room_id uuid, user_id uuid, body text not null, created_at timestamptz not null default now());
+      create table messages (id uuid primary key default gen_random_uuid(), room_id uuid, user_id uuid, body text not null, hidden_at timestamptz, created_at timestamptz not null default now());
       create table notifications (id uuid primary key default gen_random_uuid(), user_id uuid, kind text not null, actor_id uuid, room_id uuid, data jsonb,
         constraint notifications_kind_check check (kind in ('follow')));
       create table platform_events (type text, user_id uuid, tx_signature text, amount_cents bigint, source text, status text, metadata jsonb);
@@ -93,7 +93,7 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
     await pool.query(migration); // running it twice is harmless
   });
   beforeEach(async () => {
-    await pool.query("truncate tips, held_usernames, messages, entries, rooms, notifications, platform_events, chain_txs, profiles cascade");
+    await pool.query("truncate tips, tip_lookups, held_usernames, messages, entries, rooms, notifications, platform_events, chain_txs, profiles cascade");
     for (const [p, name] of [[A, "kofi"], [B, "kelechi"], [C, "ada"]] as const)
       await pool.query("insert into profiles (id, username, display_name, evm_wallet_address) values ($1, $2, initcap($2), $3)", [p, name, wallet(Number(p.slice(-2)))]);
     await pool.query("insert into rooms (id) values ($1)", [ROOM]);
@@ -205,6 +205,32 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
       await assert.rejects(asVisitor(sql), /permission denied/, sql);
   });
 
+  it("a tip line can still be hidden once enough people report it", async () => {
+    await pool.query("insert into messages (room_id, user_id, body, tip) values ($1, $2, 'tipped Kelechi $5', '{}')", [ROOM, A]);
+    // Reports hide a message through a function of the database's own, called by a visitor.
+    await pool.query("create or replace function hide_all() returns void language sql security definer set search_path = public as $$ update messages set hidden_at = now() $$");
+    try {
+      await asVisitor("select hide_all()");
+    } finally {
+      await pool.query("drop function hide_all()");
+    }
+  });
+
+  it("one account can look up 30 new people a day, however many it asks for at once", async () => {
+    const people = Array.from({ length: 45 }, (_, i) => id(100 + i));
+    for (const p of people) await pool.query("insert into profiles (id, username, display_name) values ($1, $2, 'x')", [p, `p${p.slice(-3)}`]);
+    const ask = async (from: string, to: string) => (await one("select tip_lookup($1, $2) as ok", [from, to]))!.ok;
+    const answers = await Promise.all(people.map((p) => ask(A, p)));
+    assert.equal(answers.filter(Boolean).length, 30);
+    const known = people[answers.indexOf(true)];
+    assert.equal(await ask(A, known), true, "someone already looked up is free");
+    assert.equal(await ask(B, people[44]), true, "each account has its own count");
+    await pool.query("update tip_lookups set at = now() - interval '25 hours'");
+    assert.equal(await ask(A, people[answers.indexOf(false)]), true);
+    await assert.rejects(asVisitor(`select tip_lookup('${A}', '${B}')`), /permission denied/);
+    await assert.rejects(asVisitor("select * from tip_lookups"), /permission denied/);
+  });
+
   it("offers recent people first, with the score between you", async () => {
     await pool.query("update rooms set status = 'settled', resolved_outcome = 'yes'");
     await pool.query("insert into entries (room_id, user_id, side, is_winner, created_at) values ($1, $2, 'yes', true, now() - interval '2 days'), ($1, $3, 'no', false, now() - interval '2 days')", [ROOM, A, C]);
@@ -224,6 +250,19 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
       await assert.rejects(rename(C, "kelz"), /duplicate/);
       await pool.query("update held_usernames set until = now() - interval '1 minute'");
       await rename(C, "kelz");
+    });
+    it("nobody can take a name in the instant it is dropped", async () => {
+      const owner = await pool.connect();
+      try {
+        await owner.query("begin");
+        await owner.query("update profiles set username = 'kelz' where id = $1", [B]);
+        const taking = rename(C, "kelechi").then(() => "taken", () => "refused");
+        await new Promise((r) => setTimeout(r, 300)); // it is now waiting on the owner's change
+        await owner.query("commit");
+        assert.equal(await taking, "refused");
+      } finally {
+        owner.release();
+      }
     });
     it("a tip follows the person, not the name", async () => {
       await start();

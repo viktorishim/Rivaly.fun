@@ -158,7 +158,7 @@ contract RivalyTipsTest is Base {
     }
 
     function test_badDestinations() public {
-        address[5] memory bad = [address(0), alice.addr, address(tips), address(rooms), address(usdc)];
+        address[6] memory bad = [address(0), alice.addr, address(tips), address(rooms), address(usdc), PERMIT2_ADDR];
         for (uint256 i; i < bad.length; ++i) {
             RivalyTips.Tip memory t = make(alice.addr, bad[i], 5e6, 1e5, 1);
             bytes memory sig = sign(alice, t, address(tips));

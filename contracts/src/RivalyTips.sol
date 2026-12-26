@@ -74,9 +74,11 @@ contract RivalyTips {
         if (t.amount == 0) revert BadAmount();
         // Divides rather than multiplies, so no amount can overflow its way past the cap.
         if (t.fee > t.amount / 10_000 * MAX_FEE_BPS + (t.amount % 10_000) * MAX_FEE_BPS / 10_000) revert FeeTooHigh();
-        if (t.to == address(0) || t.to == t.from || t.to == address(this) || t.to == ROOMS || t.to == address(USDC)) {
-            revert BadAddress();
-        }
+        // Money sent to any of these contracts would be stuck there for good.
+        if (
+            t.to == address(0) || t.to == t.from || t.to == address(this) || t.to == ROOMS || t.to == address(USDC)
+                || t.to == address(PERMIT2)
+        ) revert BadAddress();
         emit Tipped(t.from, t.to, t.amount, t.fee);
     }
 

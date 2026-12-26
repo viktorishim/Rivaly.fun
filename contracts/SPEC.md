@@ -335,7 +335,7 @@ One person sends USDC to another, and Rivaly's fee is paid beside it. The person
 - Money goes straight from the sender's wallet to the person and to the treasury. The contract never holds any.
 - The fee can never be more than 5% of the tip (`MAX_FEE_BPS`). The app charges 2%.
 - The token, Permit2, the rooms contract and the treasury address are fixed at deployment. There is no owner and there are no settings.
-- It refuses a zero amount, and a tip to the sender, the zero address, the USDC token, the rooms contract or itself.
+- It refuses a zero amount, and a tip to the sender, the zero address, the USDC token, Permit2, the rooms contract or itself.
 - Anyone may submit a signed tip. A nonce works once.
 
 ## 9. `TestUSDC` (testnet only)
