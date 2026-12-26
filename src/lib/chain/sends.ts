@@ -36,7 +36,7 @@ export function destinationProblem(cfg: ChainConfig, owner: Address, to: string)
   const is = (a: string) => t === a.toLowerCase();
   if (is("0x0000000000000000000000000000000000000000")) return "That isn't an Elysium address (0x…).";
   if (is(owner)) return "That's this wallet's own address.";
-  if (is(cfg.rooms) || is(cfg.transfers) || is(cfg.usdc) || is(PERMIT2_ADDRESS)) {
+  if (is(cfg.rooms) || is(cfg.transfers) || is(cfg.usdc) || (cfg.tips && is(cfg.tips)) || is(PERMIT2_ADDRESS)) {
     return "That's a Rivaly contract, not a wallet — money sent there would be lost.";
   }
   return null;

@@ -82,6 +82,7 @@ export const tipTypes = {
   ],
   TokenPermissions: TOKEN_PERMISSIONS,
   Tip: [
+    { name: "from", type: "address" },
     { name: "to", type: "address" },
     { name: "amount", type: "uint256" },
     { name: "fee", type: "uint256" },
@@ -144,7 +145,7 @@ export function sendTypedData(chainId: number, transfers: Address, transfer: Per
 }
 
 /** What the user signs to tip someone. `spender` is RivalyTips. */
-export function tipTypedData(chainId: number, tips: Address, t: { token: Address; to: Address; amount: bigint; fee: bigint; nonce: bigint; deadline: bigint }) {
+export function tipTypedData(chainId: number, tips: Address, t: { token: Address; from: Address; to: Address; amount: bigint; fee: bigint; nonce: bigint; deadline: bigint }) {
   return {
     domain: permit2Domain(chainId),
     types: tipTypes,
@@ -157,7 +158,7 @@ export function tipTypedData(chainId: number, tips: Address, t: { token: Address
       spender: tips,
       nonce: t.nonce,
       deadline: t.deadline,
-      witness: { to: t.to, amount: t.amount, fee: t.fee },
+      witness: { from: t.from, to: t.to, amount: t.amount, fee: t.fee },
     },
   } as const;
 }

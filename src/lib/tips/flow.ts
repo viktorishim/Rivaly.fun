@@ -13,10 +13,11 @@
 // person and adds the chat line (supabase/migrations/20261226120000_tips.sql).
 
 import { createHash } from "node:crypto";
-import type { Address, Hex } from "viem";
+import { getAbiItem, type Address, type Hex, type Log } from "viem";
 import type { createAdminClient } from "@/lib/supabase/admin";
-import { rivalyTipsAbi } from "../chain/abi.ts";
-import { chainConfig, PERMIT2_ADDRESS, type ChainConfig } from "../chain/config.ts";
+import { rivalyRoomsAbi, rivalyTipsAbi } from "../chain/abi.ts";
+import { centsToUnits, chainConfig, historyFromBlock, PERMIT2_ADDRESS, type ChainConfig } from "../chain/config.ts";
+import { eventLogs } from "../chain/history.ts";
 import { settleJob } from "../chain/queue.ts";
 import { permitUsed, pinGate } from "../chain/send-flow.ts";
 import { SendError } from "../chain/sends.ts";
@@ -90,28 +91,78 @@ export function tipsChain(): (ChainConfig & { tips: Address }) | null {
   return cfg?.tips ? { ...cfg, tips: cfg.tips } : null;
 }
 
-// Contracts already checked by this server, so it is asked once.
-const checked = new Set<string>();
+// When each contract was last checked by this server, so it isn't asked on every tip.
+const checked = new Map<string, number>();
+const CHECK_AGAIN_MS = 10 * 60_000;
 
 /**
  * Whether the address in the settings really is RivalyTips for this network's
- * USDC and rooms. A call to an address with no contract "succeeds" and moves
+ * USDC and rooms, and still pays the treasury rooms pays. A call to an address with no contract "succeeds" and moves
  * nothing, so a mistyped setting would report tips that never happened.
  */
 async function isTipsContract(cfg: ChainConfig & { tips: Address }): Promise<boolean> {
   const key = [cfg.chain.id, cfg.tips, cfg.usdc, cfg.rooms].join().toLowerCase();
-  if (checked.has(key)) return true;
+  if (Date.now() - (checked.get(key) ?? -Infinity) < CHECK_AGAIN_MS) return true;
   try {
-    const read = (functionName: "USDC" | "PERMIT2" | "ROOMS") => chainReader().readContract({ address: cfg.tips, abi: rivalyTipsAbi, functionName });
-    const [usdc, permit2, rooms, maxFee] = await Promise.all([read("USDC"), read("PERMIT2"), read("ROOMS"), chainReader().readContract({ address: cfg.tips, abi: rivalyTipsAbi, functionName: "MAX_FEE_BPS" })]);
+    const read = (functionName: "USDC" | "PERMIT2" | "ROOMS" | "TREASURY") => chainReader().readContract({ address: cfg.tips, abi: rivalyTipsAbi, functionName });
+    const [usdc, permit2, rooms, treasury, roomsTreasury, maxFee] = await Promise.all([read("USDC"), read("PERMIT2"), read("ROOMS"), read("TREASURY"), chainReader().readContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName: "treasury" }), chainReader().readContract({ address: cfg.tips, abi: rivalyTipsAbi, functionName: "MAX_FEE_BPS" })]);
     const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-    if (!same(usdc, cfg.usdc) || !same(permit2, PERMIT2_ADDRESS) || !same(rooms, cfg.rooms) || maxFee !== BigInt(500)) throw new Error("the contract at this address has other settings");
-    checked.add(key);
+    if (!same(usdc, cfg.usdc) || !same(permit2, PERMIT2_ADDRESS) || !same(rooms, cfg.rooms) || !same(treasury, roomsTreasury) || maxFee !== BigInt(500)) throw new Error("the contract at this address has other settings");
+    checked.set(key, Date.now());
     return true;
   } catch (e) {
     console.error("[tips] contract check failed", e instanceof Error ? e.message.slice(0, 200) : e);
     return false;
   }
+}
+
+/**
+ * The transaction that paid this signed tip, or null. Anyone may submit a
+ * signed tip, so it may not be ours; and a used nonce proves nothing, because
+ * its owner can cancel it. Only the contract's own event says it was paid.
+ */
+async function paidTip(cfg: ChainConfig & { tips: Address }, t: { from: Address; to: string; amountCents: number; feeCents: number; nonce: bigint }): Promise<Hex | null> {
+  if (!(await permitUsed(t.from, t.nonce))) return null;
+  const reader = chainReader();
+  const latest = await reader.getBlockNumber({ cacheTime: 0 });
+  const logs = await eventLogs(reader, { address: cfg.tips, event: getAbiItem({ abi: rivalyTipsAbi, name: "Tipped" }), args: { from: t.from, nonce: t.nonce } }, historyFromBlock(cfg.chain.id) ?? BigInt(0), latest);
+  for (const log of logs as (Log & { args: { to: Address; amount: bigint; fee: bigint } })[]) {
+    if (log.args.to.toLowerCase() === t.to.toLowerCase() && log.args.amount === centsToUnits(t.amountCents) && log.args.fee === centsToUnits(t.feeCents)) return log.transactionHash;
+  }
+  return null;
+}
+
+const markSent = (admin: Admin, tipId: string, txHash: Hex) => admin.from("tips").update({ status: "sent", tx_hash: txHash, sent_at: new Date().toISOString() }).eq("id", tipId).neq("status", "sent");
+
+/**
+ * Tips our own transaction didn't deliver, checked against the chain (settlement
+ * cron): one that someone else submitted, or that landed after the sender stopped
+ * waiting, is finished here. A signature lasts ten minutes, so an hour is plenty.
+ */
+export async function recoverTips(admin: Admin): Promise<number> {
+  const cfg = tipsChain();
+  if (!cfg) return 0;
+  const { data, error } = await admin
+    .from("tips")
+    .select("id, from_wallet, to_wallet, amount_cents, fee_cents, queue_key")
+    .eq("chain_id", cfg.chain.id)
+    .eq("status", "failed")
+    .gt("created_at", new Date(Date.now() - 60 * 60_000).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  let found = 0;
+  for (const t of data ?? []) {
+    try {
+      const paid = await paidTip(cfg, { from: t.from_wallet as Address, to: t.to_wallet, amountCents: Number(t.amount_cents), feeCents: Number(t.fee_cents), nonce: BigInt(`0x${String(t.queue_key).split(":")[2]}`) });
+      if (!paid) continue;
+      await markSent(admin, t.id, paid);
+      found++;
+    } catch (e) {
+      console.error("[tips] recover", t.id, e instanceof Error ? e.message.slice(0, 200) : e);
+    }
+  }
+  return found;
 }
 
 async function walletOf(admin: Admin, userId: unknown): Promise<Address | null> {
@@ -220,7 +271,7 @@ export async function submitTip(admin: Admin, me: Sender, tip: { toId: string; n
     if (error.code === "23505") {
       const { data: first } = await admin.from("tips").select("id, status, tx_hash").eq("queue_key", key).maybeSingle();
       if (first?.status === "sent" && first.tx_hash) return { ok: true, tipId: first.id as string, txHash: first.tx_hash as string };
-      return first?.status === "sending" ? { ok: false, pending: true, error: CONFIRMING } : { ok: false, error: RETRY };
+      return { ok: false, pending: true, error: first?.status === "sending" ? CONFIRMING : CHECK_FIRST };
     }
     const known = problemText(error.message);
     if (!known) console.error("[tips] start_tip", error.message);
@@ -245,10 +296,18 @@ export async function submitTip(admin: Admin, me: Sender, tip: { toId: string; n
   }
   if (row.status === "confirmed" && row.tx_hash) return { ok: true, tipId, txHash: row.tx_hash };
   if (row.status === "reverted" || row.status === "cancelled") {
-    // Only say nothing moved if the signed nonce is unused: a copy of this tip may have landed first.
-    const used = await permitUsed(me.wallet, d.nonce).catch(() => null);
-    if (used === false) return { ok: false, error: "The tip didn't go through. Nothing left your wallet." };
-    if (used) await admin.from("tips").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", tipId).neq("status", "sent");
+    // A copy of this tip may have landed first. Only say nothing moved if the signed nonce is unused.
+    try {
+      const paid = await paidTip(cfg, { from: me.wallet, to: d.to, amountCents: d.amountCents, feeCents: d.feeCents, nonce: d.nonce });
+      if (paid) {
+        await markSent(admin, tipId, paid);
+        return { ok: true, tipId, txHash: paid };
+      }
+      if (!(await permitUsed(me.wallet, d.nonce))) return { ok: false, error: "The tip didn't go through. Nothing left your wallet." };
+    } catch (e) {
+      console.error("[tips] couldn't check the chain", e instanceof Error ? e.message.slice(0, 200) : e);
+    }
+    return { ok: false, pending: true, error: CHECK_FIRST };
   }
   return { ok: false, pending: true, error: CONFIRMING };
 }

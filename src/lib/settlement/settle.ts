@@ -9,6 +9,7 @@ import type { MarketSideDefinition, MatchStatus } from "@/lib/types";
 import { decideSettlement, eventFact, resolveMarket, type MatchEventFact, type MatchFacts, type Pending } from "./resolve";
 import { payElysiumRoom, watchElysiumRoom } from "./settle-elysium";
 import { elysiumReady, recoverElysiumStakes, returnUnrecordedRooms } from "@/lib/chain/stake-flow";
+import { recoverTips } from "@/lib/tips/flow";
 import { recoverElysiumClaims } from "@/lib/chain/fees";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -273,6 +274,7 @@ export async function settleDueRooms(budgetMs = 45_000): Promise<SettleRunResult
     return 0;
   });
   await recoverElysiumClaims(admin).catch((e) => console.error("[settlement] elysium claim recovery:", e instanceof Error ? e.message : e));
+  await recoverTips(admin).catch((e) => console.error("[settlement] tip recovery:", e instanceof Error ? e.message : e));
   await returnUnrecordedRooms(admin).catch((e) => console.error("[settlement] elysium unrecorded rooms:", e instanceof Error ? e.message : e));
 
   return { rooms, recovered };

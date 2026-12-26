@@ -35,7 +35,7 @@ contract RivalyTipsTest is Base {
             keccak256(abi.encode(TOKEN_PERMISSIONS_TYPEHASH, address(usdc), t.amount)),
             keccak256(abi.encode(TOKEN_PERMISSIONS_TYPEHASH, address(usdc), t.fee))
         ];
-        bytes32 witness = keccak256(abi.encode(tips.TIP_TYPEHASH(), t.to, t.amount, t.fee));
+        bytes32 witness = keccak256(abi.encode(tips.TIP_TYPEHASH(), t.from, t.to, t.amount, t.fee));
         bytes32 structHash = keccak256(
             abi.encode(
                 keccak256(abi.encodePacked(BATCH_PREFIX, tips.TIP_WITNESS_TYPE())),
@@ -67,11 +67,35 @@ contract RivalyTipsTest is Base {
         new RivalyTips(token, IBatchSignatureTransfer(makeAddr("nocode")), address(rooms), treasury);
     }
 
+    function test_constructor_refusesATreasuryThatCantSpend() public {
+        IERC20 token = IERC20(address(usdc));
+        IBatchSignatureTransfer p2 = IBatchSignatureTransfer(PERMIT2_ADDR);
+        vm.expectRevert(RivalyTips.BadAddress.selector);
+        new RivalyTips(token, p2, address(rooms), address(usdc));
+        vm.expectRevert(RivalyTips.BadAddress.selector);
+        new RivalyTips(token, p2, address(rooms), PERMIT2_ADDR);
+    }
+
+    /// Its own call, so ten thousand of them don't pile up in one memory.
+    function sendOne(User calldata u, uint256 cents) external {
+        RivalyTips.Tip memory t = make(u.addr, bob, cents * 1e4, cents * 2 / 100 * 1e4, cents);
+        tips.tip(t, sign(u, t, address(tips)));
+    }
+
+    /// The app charges 2% rounded down to the cent; every amount it allows is under the cap.
+    function test_everyAppAmountFitsTheCap() public {
+        User memory rich = user("rich", 1_000_000);
+        for (uint256 cents = 100; cents <= 10_000; ++cents) {
+            this.sendOne(rich, cents);
+        }
+        assertEq(bal(bob), 9_901 * 5_050 * 1e4);
+    }
+
     function test_tip_paysThePersonAndTheFee() public {
         RivalyTips.Tip memory t = make(alice.addr, bob, 5e6, 1e5, 1);
         bytes memory sig = sign(alice, t, address(tips));
         vm.expectEmit(address(tips));
-        emit RivalyTips.Tipped(alice.addr, bob, 5e6, 1e5);
+        emit RivalyTips.Tipped(alice.addr, bob, 5e6, 1e5, 1);
         vm.prank(relayer);
         tips.tip(t, sig);
         assertEq(bal(bob), 5e6);

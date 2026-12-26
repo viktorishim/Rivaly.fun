@@ -10,7 +10,7 @@
 // No secrets here; server-side in practice (it writes with the service role),
 // tested against a local chain in history.anvil.test.ts.
 
-import { parseAbiItem, type Address, type Hex, type Log, type PublicClient } from "viem";
+import { parseAbiItem, type AbiEvent, type Address, type Hex, type Log, type PublicClient } from "viem";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { historyFromBlock, type ChainConfig } from "./config.ts";
 
@@ -30,15 +30,16 @@ export interface WalletMove {
   counterparty: Address | null;
 }
 
-async function transferLogs(reader: PublicClient, token: Address, args: { from: Address } | { to: Address }, from: bigint, to: bigint): Promise<Log[]> {
+export async function eventLogs(reader: PublicClient, what: { address: Address; event: AbiEvent; args: object }, from: bigint, to: bigint): Promise<Log[]> {
   try {
-    return (await reader.getLogs({ address: token, event: TRANSFER, args, fromBlock: from, toBlock: to } as Parameters<PublicClient["getLogs"]>[0])) as Log[];
+    return (await reader.getLogs({ ...what, fromBlock: from, toBlock: to } as Parameters<PublicClient["getLogs"]>[0])) as Log[];
   } catch (e) {
     if (to - from < MIN_SPLIT_BLOCKS) throw e;
     const mid = from + (to - from) / BigInt(2);
-    return [...(await transferLogs(reader, token, args, from, mid)), ...(await transferLogs(reader, token, args, mid + BigInt(1), to))];
+    return [...(await eventLogs(reader, what, from, mid)), ...(await eventLogs(reader, what, mid + BigInt(1), to))];
   }
 }
+const transferLogs = (reader: PublicClient, token: Address, args: { from: Address } | { to: Address }, from: bigint, to: bigint) => eventLogs(reader, { address: token, event: TRANSFER, args }, from, to);
 
 /** Every transaction that changed `owner`'s Test USDC, as one net row each, newest first. */
 export async function readWalletMoves(reader: PublicClient, cfg: ChainConfig, owner: Address): Promise<WalletMove[]> {

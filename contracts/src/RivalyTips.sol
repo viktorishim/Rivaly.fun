@@ -11,12 +11,12 @@ import {UsdcPermit} from "./interfaces/IUsdcPermit.sol";
 /// @notice One person sends USDC to another, and Rivaly's fee is paid beside it.
 /// Both payments go straight from the sender's wallet under one signature: either
 /// both happen or neither does. This contract never holds money, has no owner and
-/// no settings. The sender signs the person, the tip and the fee, and the fee can
-/// never be more than 5% of the tip.
+/// no settings. The sender signs their own wallet, the person, the tip and the fee, and
+/// the fee can never be more than 5% of the tip.
 contract RivalyTips {
-    bytes32 public constant TIP_TYPEHASH = keccak256("Tip(address to,uint256 amount,uint256 fee)");
+    bytes32 public constant TIP_TYPEHASH = keccak256("Tip(address from,address to,uint256 amount,uint256 fee)");
     string public constant TIP_WITNESS_TYPE =
-        "Tip witness)Tip(address to,uint256 amount,uint256 fee)TokenPermissions(address token,uint256 amount)";
+        "Tip witness)Tip(address from,address to,uint256 amount,uint256 fee)TokenPermissions(address token,uint256 amount)";
     /// @notice The highest fee this contract accepts, in basis points of the tip.
     uint256 public constant MAX_FEE_BPS = 500;
 
@@ -27,7 +27,8 @@ contract RivalyTips {
     /// @notice Where the fee goes. Fixed when the contract is deployed.
     address public immutable TREASURY;
 
-    event Tipped(address indexed from, address indexed to, uint256 amount, uint256 fee);
+    /// @notice `from` and `nonce` together name one signed tip, whoever submitted it.
+    event Tipped(address indexed from, address indexed to, uint256 amount, uint256 fee, uint256 indexed nonce);
 
     error BadAddress();
     error BadAmount();
@@ -37,7 +38,8 @@ contract RivalyTips {
     // forge-lint: disable-next-line(missing-zero-check)
     constructor(IERC20 usdc, IBatchSignatureTransfer permit2, address rooms, address treasury) {
         if (address(usdc).code.length == 0 || address(permit2).code.length == 0 || rooms.code.length == 0) revert BadAddress();
-        if (treasury == address(0) || treasury == rooms) revert BadAddress();
+        // Fees sent to any of these would be stray or stuck.
+        if (treasury == address(0) || treasury == rooms || treasury == address(usdc) || treasury == address(permit2)) revert BadAddress();
         USDC = usdc;
         PERMIT2 = permit2;
         ROOMS = rooms;
@@ -79,7 +81,7 @@ contract RivalyTips {
             t.to == address(0) || t.to == t.from || t.to == address(this) || t.to == ROOMS || t.to == address(USDC)
                 || t.to == address(PERMIT2)
         ) revert BadAddress();
-        emit Tipped(t.from, t.to, t.amount, t.fee);
+        emit Tipped(t.from, t.to, t.amount, t.fee, t.nonce);
     }
 
     function _pay(Tip calldata t, bytes calldata signature) internal {
@@ -93,7 +95,7 @@ contract RivalyTips {
             IBatchSignatureTransfer.PermitBatchTransferFrom({permitted: permitted, nonce: t.nonce, deadline: t.deadline}),
             pay,
             t.from,
-            keccak256(abi.encode(TIP_TYPEHASH, t.to, t.amount, t.fee)),
+            keccak256(abi.encode(TIP_TYPEHASH, t.from, t.to, t.amount, t.fee)),
             TIP_WITNESS_TYPE,
             signature
         );

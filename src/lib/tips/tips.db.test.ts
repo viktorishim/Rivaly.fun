@@ -9,7 +9,7 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { tipFeeCents } from "./money.ts";
+import { TIP_MAX_CENTS, TIP_MIN_CENTS, tipFeeCents } from "./money.ts";
 
 const DB = process.env.TIPS_TEST_DB;
 const PG = process.env.TIPS_TEST_PG;
@@ -105,7 +105,18 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
   });
 
   it("the fee is the app's own figure, for every amount", async () => {
-    for (const cents of [100, 101, 149, 150, 333, 4999, 10_000]) await pool.query("delete from tips").then(() => start({ cents }));
+    const all = Array.from({ length: TIP_MAX_CENTS - TIP_MIN_CENTS + 1 }, (_, i) => TIP_MIN_CENTS + i);
+    await pool.query(`create function every_amount(cents bigint[], fees bigint[]) returns integer language plpgsql as $$
+      declare n integer := 0; begin
+        for i in 1..array_length(cents, 1) loop
+          perform start_tip('${A}', '${B}', '${wallet(1)}', '${wallet(2)}', cents[i], fees[i], null, null, 99901, 'every:' || i);
+          delete from tips; n := n + 1;
+        end loop; return n; end $$`);
+    try {
+      assert.equal((await one("select every_amount($1, $2) as n", [all, all.map(tipFeeCents)]))!.n, all.length);
+    } finally {
+      await pool.query("drop function every_amount(bigint[], bigint[])");
+    }
     await assert.rejects(start({ fee: 0 }), /bad_fee/);
     await assert.rejects(start({ fee: 11 }), /bad_fee/);
   });
@@ -135,6 +146,19 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
     assert.equal(tries.filter((t) => t.status === "fulfilled").length, 20);
     await pool.query("update tips set status = 'failed'");
     await start({ cents: 10_000 });
+    // Trying costs us gas, so nobody can fail all day either.
+    const more = await Promise.allSettled(Array.from({ length: 25 }, () => start({ cents: 100 }).then((key) => pool.query("update tips set status = 'failed' where queue_key = $1", [key]))));
+    assert.equal((await one("select count(*)::int as n from tips"))!.n, 40);
+    assert.ok(more.some((t) => t.status === "rejected"));
+  });
+
+  it("a failed tip the chain shows was paid is announced once", async () => {
+    const key = await start();
+    await queue(key);
+    await finish(key, "cancelled");
+    for (let i = 0; i < 2; i++) await pool.query("update tips set status = 'sent', tx_hash = '0xdef', sent_at = now() where status <> 'sent'");
+    assert.equal((await pool.query("select 1 from notifications")).rows.length, 1);
+    assert.equal((await one("select tx_signature from platform_events"))!.tx_signature, "0xdef");
   });
 
   it("one signature is one tip", async () => {

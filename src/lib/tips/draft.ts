@@ -34,7 +34,7 @@ export interface TipDraft {
 }
 
 export async function draftTip(reader: PublicClient, cfg: ChainConfig & { tips: Address }, owner: Address, to: Address, amountCents: number, nowSeconds = Math.floor(Date.now() / 1000)): Promise<TipDraft> {
-  if (destinationProblem(cfg, owner, to) !== null || to.toLowerCase() === cfg.tips.toLowerCase()) throw new SendError("They can't receive tips yet.");
+  if (destinationProblem(cfg, owner, to) !== null) throw new SendError("They can't receive tips yet.");
   const problem = tipAmountProblem(amountCents, await usdcCents(reader, cfg, owner));
   if (problem) throw new SendError(problem);
   const deadline = BigInt(nowSeconds + SIGNATURE_TTL_SECONDS);
@@ -54,7 +54,7 @@ export async function draftTip(reader: PublicClient, cfg: ChainConfig & { tips: 
 
 export function tipMessages(d: TipDraft) {
   return {
-    tip: tipTypedData(d.chainId, d.tips, { token: d.token, to: d.to, amount: centsToUnits(d.amountCents), fee: centsToUnits(d.feeCents), nonce: d.nonce, deadline: d.deadline }),
+    tip: tipTypedData(d.chainId, d.tips, { token: d.token, from: d.owner, to: d.to, amount: centsToUnits(d.amountCents), fee: centsToUnits(d.feeCents), nonce: d.nonce, deadline: d.deadline }),
     usdcPermit: d.usdcPermit ? usdcPermitTypedData(d.usdcPermit.domain, d.owner, d.usdcPermit.value, d.usdcPermit.nonce, d.usdcPermit.deadline) : null,
   };
 }

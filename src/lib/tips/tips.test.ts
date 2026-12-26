@@ -49,7 +49,7 @@ describe("tip signature", () => {
     const units = (cents: number) => BigInt(cents) * BigInt(10_000);
     const domain = word(["bytes32", "bytes32", "uint256", "address"], [hash("EIP712Domain(string name,uint256 chainId,address verifyingContract)"), hash("Permit2"), BigInt(draft.chainId), PERMIT2_ADDRESS]);
     const paid = [units(500), units(10)].map((amount) => word(["bytes32", "address", "uint256"], [hash("TokenPermissions(address token,uint256 amount)"), draft.token, amount]));
-    const witness = word(["bytes32", "address", "uint256", "uint256"], [hash(tipType), draft.to, units(500), units(10)]);
+    const witness = word(["bytes32", "address", "address", "uint256", "uint256"], [hash(tipType), draft.owner, draft.to, units(500), units(10)]);
     const struct = word(
       ["bytes32", "bytes32", "address", "uint256", "uint256", "bytes32"],
       [hash(`PermitBatchWitnessTransferFrom(TokenPermissions[] permitted,address spender,uint256 nonce,uint256 deadline,${witnessType}`), keccak256(encodePacked(["bytes32", "bytes32"], [paid[0], paid[1]])), draft.tips, draft.nonce, draft.deadline, witness],
@@ -59,7 +59,7 @@ describe("tip signature", () => {
 
   it("changes with the person, the tip and the fee", () => {
     const base = hashTypedData(tipMessages(draft).tip);
-    for (const other of [{ to: draft.tips as Address }, { amountCents: 501 }, { feeCents: 9 }, { chainId: 99_901 }, { nonce: BigInt(1) }]) assert.notEqual(hashTypedData(tipMessages({ ...draft, ...other }).tip), base, JSON.stringify(Object.keys(other)));
+    for (const other of [{ to: draft.tips as Address }, { owner: draft.tips as Address }, { amountCents: 501 }, { feeCents: 9 }, { chainId: 99_901 }, { nonce: BigInt(1) }]) assert.notEqual(hashTypedData(tipMessages({ ...draft, ...other }).tip), base, JSON.stringify(Object.keys(other)));
   });
 
   it("survives the trip to the browser, and the call carries what was signed", async () => {

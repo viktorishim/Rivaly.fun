@@ -5,7 +5,8 @@
 --
 --   sending  the sender signed it and it is in the queue
 --   sent     it is on the chain; the other person is told
---   failed   it never left the sender's wallet
+--   failed   our transaction didn't deliver it; the server then checks the chain,
+--            and marks it sent if someone else had submitted it
 
 insert into public.feature_flags (key, enabled, description) values
   ('tips', false, 'Lets people send USDC to each other by username, with a 2% fee paid by the sender'),
@@ -48,6 +49,7 @@ language plpgsql stable security definer set search_path = public as $$
 declare
   spent bigint;
   sent integer;
+  tries integer;
 begin
   if p_from is null or p_to is null or p_from = p_to then return 'bad_person'; end if;
   if p_amount_cents is null or p_amount_cents < 100 then return 'too_small'; end if;
@@ -58,9 +60,10 @@ begin
   if not exists (select 1 from profiles where id = p_to and banned_at is null and (suspended_until is null or suspended_until <= now())) then
     return 'cant_receive';
   end if;
-  select coalesce(sum(amount_cents), 0), count(*) into spent, sent
-    from tips where from_id = p_from and status <> 'failed' and created_at > now() - interval '24 hours';
-  if spent + p_amount_cents > 20000 or sent >= 20 then return 'daily_limit'; end if;
+  -- Failed ones don't use up the day, but trying costs us gas, so tries are capped too.
+  select coalesce(sum(amount_cents) filter (where status <> 'failed'), 0), count(*) filter (where status <> 'failed'), count(*) into spent, sent, tries
+    from tips where from_id = p_from and created_at > now() - interval '24 hours';
+  if spent + p_amount_cents > 20000 or sent >= 20 or tries >= 40 then return 'daily_limit'; end if;
   return null;
 end;
 $$;

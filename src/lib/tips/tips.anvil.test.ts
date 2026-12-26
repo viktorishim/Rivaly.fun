@@ -6,16 +6,18 @@
 import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createPublicClient, createTestClient, createWalletClient, http, parseEther, type Address, type Hex, type PublicClient } from "viem";
+import { createPublicClient, createTestClient, createWalletClient, http, parseAbi, parseEther, type Address, type Hex, type PublicClient } from "viem";
 import { foundry } from "viem/chains";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { rivalyRoomsAbi } from "../chain/abi.ts";
 import { PERMIT2_ADDRESS, setChainConfigForTests, type ChainConfig } from "../chain/config.ts";
 import { MemoryQueueStore } from "../chain/queue-store.ts";
 import { setQueueStoreForTests } from "../chain/stake-flow.ts";
+import { destinationProblem } from "../chain/sends.ts";
 import { usdcCents } from "../chain/stakes.ts";
 import { hashPin } from "../withdraw-pin/hash.ts";
-import { signTipDraft, tipDraftFromJson } from "./draft.ts";
-import { prepareTip, submitTip } from "./flow.ts";
+import { encodeTipCall, signTipDraft, tipDraftFromJson, tipKey } from "./draft.ts";
+import { prepareTip, recoverTips, submitTip } from "./flow.ts";
 
 const GUARDIAN = "0x00000000000000000000000000000000000000Ad";
 const URL = process.env.ANVIL_URL;
@@ -37,16 +39,23 @@ describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
   const wallets = new Map<string, string | null>();
   let flags: string[] = [];
   let admins: string[] = [];
-  let tips: { id: string; key: string; from: string; to: string; amount: number; fee: number; note: unknown }[] = [];
+  let tips: { id: string; key: string; from: string; to: string; amount: number; fee: number; note: unknown; status: string; tx_hash: string | null }[] = [];
   let mayLookUp = true;
   let pin: { hash: string; approved: string | null } | null = null;
   const one = (data: unknown) => ({ maybeSingle: async () => ({ data, error: null }) });
   const admin = {
     from: (table: string) => ({
       select: () => ({
+        // recoverTips: the failed ones, as the table returns them.
+        ...(table === "tips" && { eq: (c: string, v: string) => c === "queue_key" ? one(tips.find((t) => t.key === v) ?? null) : { eq: () => ({ gt: () => ({ order: () => ({ limit: async () => ({ error: null,
+          data: tips.filter((t) => t.status === "failed").map((t) => ({ id: t.id, from_wallet: wallets.get(t.from), to_wallet: wallets.get(t.to), amount_cents: t.amount, fee_cents: t.fee, queue_key: t.key })) }) }) }) }) } }),
         in: async (_: string, keys: string[]) => ({ data: flags.filter((f) => keys.includes(f)).map((key) => ({ key, enabled: true })), error: null }),
-        eq: (_: string, v: string) => one(table === "profiles" ? { evm_wallet_address: wallets.get(v) ?? null } : table === "admins" ? (admins.includes(v) ? { user_id: v } : null) : table === "tips" ? (tips.some((t) => t.key === v) ? { id: tips.find((t) => t.key === v)!.id, status: "sending", tx_hash: null } : null) : null),
+        ...(table !== "tips" && { eq: (_: string, v: string) => one(table === "profiles" ? { evm_wallet_address: wallets.get(v) ?? null } : table === "admins" ? (admins.includes(v) ? { user_id: v } : null) : null) }),
       }),
+      update: (patch: object) => ({ eq: (_: string, id: string) => ({ neq: async (_c: string, not: string) => {
+        for (const t of tips) if (t.id === id && t.status !== not) Object.assign(t, patch);
+        return { error: null };
+      } }) }),
       delete: () => ({ eq: async (_: string, id: string) => void (tips = tips.filter((t) => t.id !== id)) }),
     }),
     rpc: async (fn: string, a: Record<string, unknown>) => {
@@ -55,7 +64,7 @@ describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
       if (fn === "start_tip") {
         if (tips.some((t) => t.key === a.p_queue_key)) return { data: null, error: { code: "23505", message: "duplicate key" } };
         const id = crypto.randomUUID();
-        tips.push({ id, key: String(a.p_queue_key), from: String(a.p_from), to: String(a.p_to), amount: Number(a.p_amount_cents), fee: Number(a.p_fee_cents), note: a.p_note });
+        tips.push({ id, key: String(a.p_queue_key), from: String(a.p_from), to: String(a.p_to), amount: Number(a.p_amount_cents), fee: Number(a.p_fee_cents), note: a.p_note, status: "sending", tx_hash: null });
         return { data: id, error: null };
       }
       if (fn === "withdraw_pin_state") return { data: { state: "ready", salt: "00" }, error: null };
@@ -99,6 +108,18 @@ describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
     if (!prep.ok) throw new Error();
     const draft = JSON.parse(JSON.stringify(prep.draft)); // as it crosses the network
     return { draft, sigs: await signTipDraft(draft, { amountCents, signer: from.account.address }, (d) => from.account.signTypedData(d)) };
+  }
+
+  /** What anyone can do from their own wallet: use up a nonce without paying. */
+  async function cancelNonce(p: Person, nonce: bigint) {
+    await test.setBalance({ address: p.account.address, value: parseEther("1") });
+    const hash = await createWalletClient({ account: p.account, chain: foundry, transport }).writeContract({
+      address: PERMIT2_ADDRESS,
+      abi: parseAbi(["function invalidateUnorderedNonces(uint256 wordPos, uint256 mask)"]),
+      functionName: "invalidateUnorderedNonces",
+      args: [nonce >> BigInt(8), BigInt(1) << (nonce & BigInt(255))],
+    });
+    await reader.waitForTransactionReceipt({ hash });
   }
 
   before(async () => {
@@ -294,6 +315,55 @@ describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
     assert.equal((await submitTip(admin, me(a), { toId: b.id }, draft, sigs)).ok, false);
     assert.equal(await reader.getBalance({ address: relayer }), before);
     assert.equal(await cents(b.account.address), 0);
+  });
+
+  it("cancelling the signed nonce first never makes a tip look sent", async () => {
+    const [a, b] = [await person(20), await person()];
+    const { draft, sigs } = await signed(a, b, 500);
+    await cancelNonce(a, tipDraftFromJson(draft).nonce);
+    assert.equal((await submitTip(admin, me(a), { toId: b.id }, draft, sigs)).ok, false);
+    assert.equal(await cents(b.account.address), 0);
+    assert.notEqual(tips[0].status, "sent");
+  });
+
+  it("a tip someone else submitted first is reported as sent, with its own transaction", async () => {
+    const [a, b] = [await person(20), await person()];
+    const { draft, sigs } = await signed(a, b, 500);
+    const hash = await ownerWallet.sendTransaction({ to: cfg.tips!, data: encodeTipCall(tipDraftFromJson(draft), sigs) });
+    await reader.waitForTransactionReceipt({ hash });
+    const res = await submitTip(admin, me(a), { toId: b.id }, draft, sigs);
+    assert.ok(res.ok && res.txHash === hash, JSON.stringify(res));
+    assert.deepEqual([tips[0].status, tips[0].tx_hash, await cents(b.account.address)], ["sent", hash, 500]);
+  });
+
+  it("a tip that landed after we gave up is found later; a cancelled one never is", async () => {
+    const [a, b] = [await person(30), await person()];
+    const [paid, lost] = [await signed(a, b, 500), await signed(a, b, 500)];
+    const hash = await ownerWallet.sendTransaction({ to: cfg.tips!, data: encodeTipCall(tipDraftFromJson(paid.draft), paid.sigs) });
+    await reader.waitForTransactionReceipt({ hash });
+    tips = [paid, lost].map((t) => ({ id: crypto.randomUUID(), key: tipKey(a.account.address, tipDraftFromJson(t.draft).nonce), from: a.id, to: b.id, amount: 500, fee: 10, note: null, status: "failed", tx_hash: null }));
+    await cancelNonce(a, tipDraftFromJson(lost.draft).nonce);
+    assert.equal(await recoverTips(admin), 1);
+    assert.deepEqual(tips.map((t) => [t.status, t.tx_hash]), [["sent", hash], ["failed", null]]);
+    assert.equal(await recoverTips(admin), 0);
+  });
+
+  it("tips stop if rooms starts paying another treasury, and nobody can withdraw to the tips contract", async () => {
+    const [a, b] = [await person(20), await person()];
+    const setTreasury = async (to: Address) => {
+      const hash = await ownerWallet.writeContract({ address: cfg.rooms, abi: rivalyRoomsAbi, functionName: "setTreasury", args: [to] });
+      await reader.waitForTransactionReceipt({ hash });
+    };
+    await setTreasury(owner.address);
+    offsetMs += 11 * 60_000; // the last check has gone stale
+    try {
+      assert.equal((await prepareTip(admin, me(a), { toId: b.id, amountCents: 500 })).ok, false);
+    } finally {
+      await setTreasury(treasury);
+      await syncClock();
+    }
+    assert.ok((await prepareTip(admin, me(a), { toId: b.id, amountCents: 500 })).ok);
+    assert.ok(destinationProblem(cfg, a.account.address, cfg.tips!));
   });
 
   it("a note is cut between characters, never through one", async () => {

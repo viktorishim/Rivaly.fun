@@ -330,13 +330,15 @@ It has no owner, no settings and no other functions.
 
 One person sends USDC to another, and Rivaly's fee is paid beside it. The person receiving gets the exact amount; the sender pays the fee on top.
 
-- The sender signs one Permit2 batch transfer whose witness is `Tip(address to, uint256 amount, uint256 fee)`, so nobody submitting it can change the person, the tip or the fee.
+- The sender signs one Permit2 batch transfer whose witness is `Tip(address from, address to, uint256 amount, uint256 fee)`, so nobody submitting it can change the wallet it comes from, the person, the tip or the fee.
 - `tip(Tip t, bytes signature)` makes both payments in one transaction. Either both happen or neither does. `tipWithUsdcPermit` also carries the one-time USDC permit a new wallet needs.
 - Money goes straight from the sender's wallet to the person and to the treasury. The contract never holds any.
 - The fee can never be more than 5% of the tip (`MAX_FEE_BPS`). The app charges 2%.
 - The token, Permit2, the rooms contract and the treasury address are fixed at deployment. There is no owner and there are no settings.
 - It refuses a zero amount, and a tip to the sender, the zero address, the USDC token, Permit2, the rooms contract or itself.
 - Anyone may submit a signed tip. A nonce works once.
+- `Tipped` carries the nonce, so one event matches one signed tip. The app counts a tip as sent only when it finds that event, never because the nonce is used: a sender can also cancel a nonce.
+- If the treasury of `RivalyRooms` changes, the app stops tips until `RivalyTips` is deployed again with the new address.
 
 ## 9. `TestUSDC` (testnet only)
 
