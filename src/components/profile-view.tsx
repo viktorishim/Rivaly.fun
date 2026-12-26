@@ -1,5 +1,7 @@
 "use client";
 
+import { openTip } from "@/lib/tips/store";
+import { useWallet } from "@/lib/wallet/wallet-context";
 import { withRef } from "@/lib/referral";
 import { useEffect, useState, useTransition } from "react";
 import type { Profile, SocialLink } from "@/lib/types";
@@ -118,6 +120,7 @@ export function ProfileView({ profile, isSelf, initialFollowing = false }: { pro
   const [socialLinks, setSocialLinks] = useState<SocialLink[]>(profile.socialLinks);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [, startSaveTransition] = useTransition();
+  const { tips } = useWallet();
   const close = () => setSheet(null);
 
   const positions = useProfilePositions(profile.id);
@@ -201,7 +204,7 @@ export function ProfileView({ profile, isSelf, initialFollowing = false }: { pro
           ) : null}
           <SocialLinks links={socialLinks} />
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-2 md:mt-0 md:w-72 md:shrink-0">
+        <div className={`mt-4 grid gap-2 md:mt-0 md:shrink-0 ${!isSelf && tips ? "grid-cols-3 md:w-96" : "grid-cols-2 md:w-72"}`}>
           {isSelf ? (
             <>
               <Button onClick={() => setSheet("edit")}>Edit profile</Button>
@@ -213,6 +216,7 @@ export function ProfileView({ profile, isSelf, initialFollowing = false }: { pro
                 Challenge
               </Button>
               <FollowButton profileId={profile.id} initialFollowing={initialFollowing} variant="secondary" />
+              {tips && <Button onClick={() => openTip({ id: profile.id, name: profile.displayName, avatar: profile.avatarUrl, username: profile.username })}>Tip</Button>}
             </>
           )}
         </div>

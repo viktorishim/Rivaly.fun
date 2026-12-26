@@ -142,7 +142,7 @@ src/components/   UI (src/components/ui/ is the design-system kit)
 src/lib/          settlement, markets, fees, the Elysium chain layer, data providers
 supabase/         migrations: schema, RLS policies, triggers, SQL functions
 worker/           the live-scores worker (TxLINE + Big Balls Data)
-contracts/        RivalyRooms and RivalyTransfers (Solidity), tests and deploy scripts
+contracts/        RivalyRooms, RivalyTransfers and RivalyTips (Solidity), tests and deploy scripts
 docs/             README assets
 ```
 

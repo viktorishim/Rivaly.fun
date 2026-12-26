@@ -30,7 +30,7 @@ const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 /** Every withdrawal after the first: the PIN, and the money goes. */
 export function EnterPinStep({ amount, to, on, busy, error, attempt, onPin, onBack, onForgot }: { amount: string; to: string; on?: string; busy: boolean; error: string | null; attempt: number; onPin: (pin: string) => void; onBack: () => void; onForgot: () => void }) {
   return (
-    <Step title="Enter your PIN" body={`Sends ${amount} USDC to ${shortAddress(to)}${on ? ` on ${on}` : ""}`} error={error}>
+    <Step title="Enter your PIN" body={`Sends ${amount} ${to.startsWith("0x") ? `USDC to ${shortAddress(to)}` : `to ${to}`}${on ? ` on ${on}` : ""}`} error={error}>
       <CodeInput key={attempt} length={PIN_LENGTH} label="Withdrawal PIN" hidden disabled={busy} invalid={Boolean(error)} onComplete={onPin} />
       {busy ? (
         <p className="flex h-10 items-center text-body text-secondary">Sending…</p>

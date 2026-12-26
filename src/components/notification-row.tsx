@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { RivalCharacter } from "@/components/rival-character";
+import { openSlip } from "@/lib/tips/store";
 import { ago } from "@/lib/arena/model";
 import type { AppNotification, NotificationView } from "@/lib/notifications-model";
 
@@ -18,6 +19,11 @@ export function NotificationRow({ n, view }: { n: AppNotification; view: Notific
   return (
     <Link
       href={view.href}
+      onClick={(e) => {
+        if (n.kind !== "tip" || !n.data.tipId) return;
+        e.preventDefault();
+        openSlip(n.data.tipId);
+      }}
       className="flex items-start gap-3 border-b border-line px-4 py-4 transition-colors last:border-0 hover:bg-foreground/[0.03]"
       style={n.read ? undefined : { background: "color-mix(in srgb, var(--yes) 6%, transparent)" }}
     >

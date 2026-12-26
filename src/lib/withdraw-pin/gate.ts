@@ -83,8 +83,12 @@ export function withdrawalFingerprint(d: SendDraft): string {
   return createHash("sha256").update(fields.map((f) => String(f).toLowerCase()).join("|")).digest("hex");
 }
 
+/** A withdrawal, or the fingerprint of another payment the PIN guards (a tip, lib/tips/flow.ts). */
+type Payment = SendDraft | string;
+const fingerprintOf = (p: Payment) => (typeof p === "string" ? p : withdrawalFingerprint(p));
+
 /** Null: this withdrawal may go on (PIN right, or PIN off). Otherwise what's needed first. */
-export async function approveWithdrawal(admin: Admin, userId: string, draft: SendDraft, pin: unknown): Promise<PinStep | null> {
+export async function approveWithdrawal(admin: Admin, userId: string, draft: Payment, pin: unknown): Promise<PinStep | null> {
   if (!(await pinRequired(admin, userId))) return null;
   const now = await ask(admin, "withdraw_pin_state", { p_user: userId });
   if (now.state !== "ready") return stepFrom(now);
@@ -93,15 +97,15 @@ export async function approveWithdrawal(admin: Admin, userId: string, draft: Sen
   const checked = await ask(admin, "check_withdraw_pin", {
     p_user: userId,
     p_hash: await hashPin(userId, pin, now.salt),
-    p_withdrawal: withdrawalFingerprint(draft),
+    p_withdrawal: fingerprintOf(draft),
   });
   return checked.state === "approved" ? null : stepFrom(checked);
 }
 
 /** Null: send it. Otherwise what's needed first. Uses the approval up. */
-export async function spendApproval(admin: Admin, userId: string, draft: SendDraft): Promise<PinStep | null> {
+export async function spendApproval(admin: Admin, userId: string, draft: Payment): Promise<PinStep | null> {
   if (!(await pinRequired(admin, userId))) return null;
-  const { data, error } = await admin.rpc("spend_withdraw_approval", { p_user: userId, p_withdrawal: withdrawalFingerprint(draft) });
+  const { data, error } = await admin.rpc("spend_withdraw_approval", { p_user: userId, p_withdrawal: fingerprintOf(draft) });
   if (error) throw new PinCheckError(`spend_withdraw_approval: ${error.message}`);
   if (data === true) return null;
   const a = await ask(admin, "withdraw_pin_state", { p_user: userId });

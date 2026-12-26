@@ -72,3 +72,10 @@ test("host earnings point to the wallet to claim", () => {
   assert.equal(v.detail, "Over 2.5 · claim it in your wallet");
   assert.equal(v.href, "/wallet");
 });
+
+test("a tip says who and how much, and opens the tip", () => {
+  const v = describe(base({ kind: "tip", roomId: null, data: { tipId: "t1", amount: 500, body: "You called it" } }));
+  assert.equal(`${v.who} ${v.text}`, "Daniel tipped you $5");
+  assert.equal(v.detail, "You called it");
+  assert.equal(v.href, "/notifications?tip=t1");
+});

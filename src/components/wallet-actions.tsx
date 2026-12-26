@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useCurrentUser } from "./current-user-provider";
 import { useLiveWalletBalance } from "@/lib/wallet/use-live-balance";
+import { useWallet } from "@/lib/wallet/wallet-context";
+import { openTip } from "@/lib/tips/store";
 import { formatUsdc } from "@/lib/wallet/format";
 import { DepositSheet } from "./wallet/deposit-sheet";
 import { WithdrawSheet } from "./wallet/withdraw-sheet";
@@ -24,6 +26,7 @@ export function WalletActions({
 }) {
   const profile = useCurrentUser();
   const live = useLiveWalletBalance();
+  const { tips } = useWallet();
   const [mode, setMode] = useState<"deposit" | "withdraw" | null>(null);
 
   // Back from confirming it's them with Google: open the withdrawal again.
@@ -72,6 +75,14 @@ export function WalletActions({
         >
           Withdraw
         </button>
+        {tips && (
+          <button
+            onClick={() => openTip()}
+            className="rounded-control border border-line-strong px-5 py-3 text-body font-medium text-foreground transition-transform duration-150 ease-out active:scale-[0.97]"
+          >
+            Tip
+          </button>
+        )}
       </div>
 
       {profile && (

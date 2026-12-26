@@ -1,0 +1,237 @@
+// Tips (flow.ts, draft.ts) against the real RivalyTips, Permit2 and TestUSDC on
+// a local chain (anvil), with the queue in memory. The database's own rules are
+// tested in tips.db.test.ts; here it is a few lines in memory.
+// Skipped unless ANVIL_URL is set. Run with --test-concurrency=1.
+
+import { describe, it, before, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createPublicClient, createTestClient, createWalletClient, http, parseEther, type Address, type Hex, type PublicClient } from "viem";
+import { foundry } from "viem/chains";
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { PERMIT2_ADDRESS, setChainConfigForTests, type ChainConfig } from "../chain/config.ts";
+import { MemoryQueueStore } from "../chain/queue-store.ts";
+import { setQueueStoreForTests } from "../chain/stake-flow.ts";
+import { usdcCents } from "../chain/stakes.ts";
+import { hashPin } from "../withdraw-pin/hash.ts";
+import { signTipDraft, tipDraftFromJson } from "./draft.ts";
+import { prepareTip, submitTip } from "./flow.ts";
+
+const GUARDIAN = "0x00000000000000000000000000000000000000Ad";
+const URL = process.env.ANVIL_URL;
+const root = new globalThis.URL("../../../", import.meta.url);
+const artifact = (name: string) => JSON.parse(readFileSync(new globalThis.URL(`contracts/out/${name}.sol/${name}.json`, root), "utf8")) as { abi: unknown[]; bytecode: { object: Hex } };
+type Admin = Parameters<typeof submitTip>[0];
+type Person = { id: string; account: PrivateKeyAccount };
+
+describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
+  const transport = http(URL);
+  const reader = createPublicClient({ chain: foundry, transport }) as PublicClient;
+  const test = createTestClient({ chain: foundry, mode: "anvil", transport });
+  const owner = privateKeyToAccount(generatePrivateKey());
+  const treasury = privateKeyToAccount(generatePrivateKey()).address;
+  const relayerKey = generatePrivateKey();
+  let cfg: ChainConfig;
+
+  // The database: people's wallets, the switches, the tips, and one PIN.
+  const wallets = new Map<string, string | null>();
+  let flags: string[] = [];
+  let admins: string[] = [];
+  let tips: { id: string; key: string; from: string; to: string; amount: number; fee: number }[] = [];
+  let pin: { hash: string; approved: string | null } | null = null;
+  const one = (data: unknown) => ({ maybeSingle: async () => ({ data, error: null }) });
+  const admin = {
+    from: (table: string) => ({
+      select: () => ({
+        in: async (_: string, keys: string[]) => ({ data: flags.filter((f) => keys.includes(f)).map((key) => ({ key, enabled: true })), error: null }),
+        eq: (_: string, v: string) => one(table === "profiles" ? { evm_wallet_address: wallets.get(v) ?? null } : table === "admins" ? (admins.includes(v) ? { user_id: v } : null) : table === "tips" ? (tips.some((t) => t.key === v) ? { id: tips.find((t) => t.key === v)!.id, status: "sending", tx_hash: null } : null) : null),
+      }),
+      delete: () => ({ eq: async (_: string, id: string) => void (tips = tips.filter((t) => t.id !== id)) }),
+    }),
+    rpc: async (fn: string, a: Record<string, unknown>) => {
+      if (fn === "tip_problem") return { data: a.p_from === a.p_to ? "bad_person" : null, error: null };
+      if (fn === "start_tip") {
+        if (tips.some((t) => t.key === a.p_queue_key)) return { data: null, error: { code: "23505", message: "duplicate key" } };
+        const id = crypto.randomUUID();
+        tips.push({ id, key: String(a.p_queue_key), from: String(a.p_from), to: String(a.p_to), amount: Number(a.p_amount_cents), fee: Number(a.p_fee_cents) });
+        return { data: id, error: null };
+      }
+      if (fn === "withdraw_pin_state") return { data: { state: "ready", salt: "00" }, error: null };
+      if (fn === "check_withdraw_pin") {
+        pin!.approved = a.p_hash === pin!.hash ? String(a.p_withdrawal) : null;
+        return { data: pin!.approved ? { state: "approved" } : { state: "wrong", left: 2 }, error: null };
+      }
+      const ok = pin!.approved === a.p_withdrawal;
+      if (ok) pin!.approved = null;
+      return { data: ok, error: null };
+    },
+  } as unknown as Admin;
+
+  const realNow = Date.now.bind(Date);
+  let offsetMs = 0;
+  const syncClock = async () => {
+    offsetMs = Number((await reader.getBlock({ blockTag: "latest" })).timestamp) * 1000 - realNow();
+  };
+  const ownerWallet = createWalletClient({ account: owner, chain: foundry, transport });
+  async function deploy(name: string, args: unknown[]): Promise<Address> {
+    const a = artifact(name);
+    const hash = await ownerWallet.deployContract({ abi: a.abi, bytecode: a.bytecode.object, args });
+    return (await reader.waitForTransactionReceipt({ hash })).contractAddress!;
+  }
+  async function person(dollars = 0): Promise<Person> {
+    const account = privateKeyToAccount(generatePrivateKey());
+    const id = crypto.randomUUID();
+    wallets.set(id, account.address);
+    if (dollars) {
+      const hash = await ownerWallet.writeContract({ address: cfg.usdc, abi: artifact("TestUSDC").abi, functionName: "mint", args: [account.address, BigInt(dollars) * BigInt(1_000_000)] });
+      await reader.waitForTransactionReceipt({ hash });
+    }
+    return { id, account };
+  }
+  const cents = (a: Address) => usdcCents(reader, cfg, a);
+  const me = (p: Person) => ({ userId: p.id, wallet: p.account.address });
+
+  async function signed(from: Person, to: Person, amountCents: number, typedPin?: string) {
+    const prep = await prepareTip(admin, me(from), { toId: to.id, amountCents }, typedPin);
+    assert.ok(prep.ok, JSON.stringify(prep));
+    if (!prep.ok) throw new Error();
+    const draft = JSON.parse(JSON.stringify(prep.draft)); // as it crosses the network
+    return { draft, sigs: await signTipDraft(draft, { amountCents, signer: from.account.address }, (d) => from.account.signTypedData(d)) };
+  }
+
+  before(async () => {
+    await test.setAutomine(true);
+    const relayer = privateKeyToAccount(relayerKey);
+    for (const a of [owner, relayer]) await test.setBalance({ address: a.address, value: parseEther("10") });
+    await test.setCode({ address: PERMIT2_ADDRESS, bytecode: readFileSync(new globalThis.URL("contracts/test/fixtures/permit2.runtime.hex", root), "utf8").trim() as Hex });
+    const token = await deploy("TestUSDC", [owner.address]);
+    const caps = { minStakeCents: BigInt(100), maxStakeCents: BigInt(100_000_000), maxPoolCents: BigInt(10_000_000_000), maxTotalHeldCents: (BigInt(1) << BigInt(64)) - BigInt(1) };
+    const someone = privateKeyToAccount(generatePrivateKey()).address;
+    const rooms = await deploy("RivalyRooms", [token, PERMIT2_ADDRESS, owner.address, relayer.address, someone, GUARDIAN, treasury, caps]);
+    const transfers = await deploy("RivalyTransfers", [token, PERMIT2_ADDRESS, rooms]);
+    const contract = await deploy("RivalyTips", [token, PERMIT2_ADDRESS, rooms, treasury]);
+    cfg = { chain: foundry, rpcUrl: URL!, usdc: token, rooms, transfers, tips: contract };
+    process.env.ELYSIUM_RELAYER_KEY = relayerKey;
+    setChainConfigForTests(cfg);
+    setQueueStoreForTests(new MemoryQueueStore());
+    Date.now = () => realNow() + offsetMs;
+    await syncClock();
+  });
+  beforeEach(() => {
+    flags = ["tips"];
+    admins = [];
+    tips = [];
+    pin = null;
+  });
+  after(() => {
+    Date.now = realNow;
+    setChainConfigForTests(undefined);
+    setQueueStoreForTests(null);
+    delete process.env.ELYSIUM_RELAYER_KEY;
+  });
+
+  it("$5 arrives whole, the sender pays $5.10, Rivaly gets $0.10, and nobody needs gas", async () => {
+    const [kofi, kelechi] = [await person(20), await person()];
+    const before = await cents(treasury);
+    const { draft, sigs } = await signed(kofi, kelechi, 500);
+    assert.ok(tipDraftFromJson(draft).usdcPermit, "a first tip carries the one-time permit");
+    const res = await submitTip(admin, me(kofi), { toId: kelechi.id, note: "You called it" }, draft, sigs);
+    assert.ok(res.ok, JSON.stringify(res));
+    assert.deepEqual([await cents(kofi.account.address), await cents(kelechi.account.address), (await cents(treasury)) - before], [1_490, 500, 10]);
+    assert.equal(await reader.getBalance({ address: kofi.account.address }), BigInt(0));
+    assert.equal(await cents(cfg.tips!), 0, "the contract keeps nothing");
+    assert.deepEqual(tips.map((t) => [t.from, t.to, t.amount, t.fee]), [[kofi.id, kelechi.id, 500, 10]]);
+
+    const next = await signed(kofi, kelechi, 1_000);
+    assert.equal(tipDraftFromJson(next.draft).usdcPermit, null, "later tips need one signature");
+    assert.ok((await submitTip(admin, me(kofi), { toId: kelechi.id }, next.draft, next.sigs)).ok);
+    assert.equal(await cents(kelechi.account.address), 1_500);
+  });
+
+  it("the same signed tip sent again, even at the same moment, pays once", async () => {
+    const [a, b] = [await person(50), await person()];
+    const { draft, sigs } = await signed(a, b, 1_000);
+    await Promise.all([1, 2, 3].map(() => submitTip(admin, me(a), { toId: b.id }, draft, sigs)));
+    await submitTip(admin, me(a), { toId: b.id }, draft, sigs);
+    assert.equal(await cents(b.account.address), 1_000);
+    assert.equal(tips.length, 1);
+  });
+
+  it("a draft changed after signing is refused and nothing moves", async () => {
+    const [a, b, thief] = [await person(50), await person(), await person()];
+    const { draft, sigs } = await signed(a, b, 500);
+    const tries: [string, unknown][] = [
+      [thief.id, { ...draft, to: thief.account.address }],
+      [thief.id, draft],
+      [b.id, { ...draft, amountCents: 1_000, feeCents: 20 }],
+      [b.id, { ...draft, feeCents: 0 }],
+      [b.id, { ...draft, feeCents: 25 }],
+      [b.id, { ...draft, tips: cfg.transfers }],
+      [b.id, { ...draft, chainId: 1 }],
+      [b.id, null],
+    ];
+    for (const [toId, d] of tries) assert.equal((await submitTip(admin, me(a), { toId }, d, sigs)).ok, false, JSON.stringify(d));
+    assert.equal((await submitTip(admin, me(thief), { toId: b.id }, draft, sigs)).ok, false, "someone else's signed tip");
+    assert.deepEqual([await cents(a.account.address), await cents(b.account.address), await cents(thief.account.address)], [5_000, 0, 0]);
+    assert.equal(tips.length, 0);
+  });
+
+  it("refuses more than the balance with the fee, yourself, and people with no wallet", async () => {
+    const [a, b, none] = [await person(5), await person(), await person()];
+    wallets.set(none.id, null);
+    assert.equal((await prepareTip(admin, me(a), { toId: b.id, amountCents: 500 })).ok, false, "$5 is there, the fee isn't");
+    assert.ok((await prepareTip(admin, me(a), { toId: b.id, amountCents: 490 })).ok);
+    assert.equal((await prepareTip(admin, me(a), { toId: a.id, amountCents: 100 })).ok, false);
+    assert.equal((await prepareTip(admin, me(a), { toId: none.id, amountCents: 100 })).ok, false);
+    assert.equal((await prepareTip(admin, me(a), { toId: "x' or 1=1", amountCents: 100 })).ok, false);
+  });
+
+  it("the person's wallet changing between the two steps stops it", async () => {
+    const [a, b, other] = [await person(20), await person(), await person()];
+    const { draft, sigs } = await signed(a, b, 500);
+    wallets.set(b.id, other.account.address);
+    assert.equal((await submitTip(admin, me(a), { toId: b.id }, draft, sigs)).ok, false);
+    assert.equal(await cents(a.account.address), 2_000);
+  });
+
+  it("switched off, or money paused, nothing goes; admins only means admins only", async () => {
+    const [a, b] = [await person(20), await person()];
+    const ready = await signed(a, b, 500);
+    for (const state of [[], ["tips", "money_paused"], ["tips_admins"]]) {
+      flags = state;
+      assert.equal((await prepareTip(admin, me(a), { toId: b.id, amountCents: 500 })).ok, false, state.join());
+      assert.equal((await submitTip(admin, me(a), { toId: b.id }, ready.draft, ready.sigs)).ok, false, state.join());
+    }
+    admins = [a.id];
+    assert.ok((await submitTip(admin, me(a), { toId: b.id }, ready.draft, ready.sigs)).ok);
+    assert.equal(await cents(b.account.address), 500);
+  });
+
+  it("with the PIN on, one right PIN sends one tip", async () => {
+    process.env.WITHDRAW_PIN_PEPPER = "test-pepper-only-for-these-tests-0123456789";
+    const [a, b] = [await person(50), await person()];
+    const sneaky = await signed(a, b, 2_000);
+    flags = ["tips", "withdraw_pin"];
+    pin = { hash: await hashPin(a.id, "4821", "00"), approved: null };
+    const ask = await prepareTip(admin, me(a), { toId: b.id, amountCents: 500 });
+    assert.ok(!ask.ok && ask.pin?.step === "enter");
+    const wrong = await prepareTip(admin, me(a), { toId: b.id, amountCents: 500 }, "0000");
+    assert.ok(!wrong.ok && wrong.pin?.step === "enter" && wrong.pin.left === 2);
+    const good = await signed(a, b, 500, "4821");
+    const other = await submitTip(admin, me(a), { toId: b.id }, sneaky.draft, sneaky.sigs);
+    assert.ok(!other.ok && other.pin, "signed, but not the tip the PIN was for");
+    assert.equal(tips.length, 0, "a refused tip doesn't count towards the day");
+    assert.ok((await submitTip(admin, me(a), { toId: b.id }, good.draft, good.sigs)).ok);
+    assert.equal(await cents(b.account.address), 500);
+  });
+
+  it("an expired signature is refused", async () => {
+    const [a, b] = [await person(20), await person()];
+    const { draft, sigs } = await signed(a, b, 500);
+    await test.increaseTime({ seconds: 11 * 60 });
+    await test.mine({ blocks: 1 });
+    await syncClock();
+    assert.equal((await submitTip(admin, me(a), { toId: b.id }, draft, sigs)).ok, false);
+    assert.equal(await cents(b.account.address), 0);
+  });
+});

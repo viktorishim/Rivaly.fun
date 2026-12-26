@@ -1,5 +1,7 @@
 "use client";
 
+import { openTip } from "@/lib/tips/store";
+import { useWallet } from "@/lib/wallet/wallet-context";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { reportContent } from "@/lib/report";
 import { GifPicker } from "@/components/gif-picker";
@@ -55,7 +57,7 @@ const CONFIRM_MS = 15_000;
 const PHOTO_CONFIRM_MS = 90_000;
 const TYPING_SEND_MS = 2_500;
 const TYPING_SHOW_MS = 4_000;
-const SELECT_MESSAGE = "id, room_id, user_id, body, created_at, reply_to, attachment, author:profiles!messages_user_id_fkey(display_name, avatar_url)";
+const SELECT_MESSAGE = "id, room_id, user_id, body, created_at, reply_to, attachment, tip, author:profiles!messages_user_id_fkey(display_name, avatar_url)";
 type LiveReaction = MessageReaction & { on: boolean };
 type Typing = { userId: string; name: string; avatarUrl: string | null };
 
@@ -136,6 +138,7 @@ export function ChatComposer({
   readOnly?: { joinable: boolean };
 }) {
   const currentUser = useCurrentUser();
+  const { tips } = useWallet();
   const isRealRoom = MESSAGE_UUID_RE.test(roomId);
   const [items, setItems] = useState<DisplayChatMessage[]>(initialMessages);
   // The server sends the latest page; there may be more before it.
@@ -291,7 +294,7 @@ export function ChatComposer({
     // every phone in the room, ~50–150 ms; the database save runs behind.
     const channel = supabase
       .channel(`room:${roomId}`, { config: { private: true, broadcast: { self: false }, presence: { key: presenceKey } } })
-      .on("broadcast", { event: "msg" }, ({ payload }) => receiveLive(payload as DisplayChatMessage))
+      .on("broadcast", { event: "msg" }, ({ payload }) => receiveLive({ ...(payload as DisplayChatMessage), tip: null })) // a tip line only ever comes from its saved row
       .on("broadcast", { event: "react" }, ({ payload }) => {
         const r = payload as LiveReaction;
         applyReaction(r, r.on);
@@ -652,6 +655,7 @@ export function ChatComposer({
         reactions={reactions}
         onReact={readOnly ? undefined : react}
         onReply={readOnly ? undefined : reply}
+        onTip={tips && !readOnly ? (m) => m.userId && openTip({ id: m.userId, name: m.authorName ?? "Rival", avatar: m.authorAvatarUrl ?? null }, roomId) : undefined}
         onReport={(m, reason) => {
           setItems((cur) => cur.filter((x) => x.id !== m.id));
           void reportContent("message", m.id, reason);

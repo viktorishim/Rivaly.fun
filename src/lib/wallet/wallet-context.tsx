@@ -36,6 +36,8 @@ export interface WalletState {
   otherNetworks: boolean;
   /** Withdrawals to other networks are on (its own switch). */
   withdrawNetworks: boolean;
+  /** Tips are on for this account. */
+  tips: boolean;
   /** The Elysium wallet object that can actually sign — matched to `address`. */
   signingWallet: UserWallet | null;
   /**
@@ -70,13 +72,14 @@ interface Read {
   realMoney: boolean;
   otherNetworks: boolean;
   withdrawNetworks: boolean;
+  tips: boolean;
 }
 async function readBalance(address: string): Promise<Read> {
   const res = await fetch(`/api/wallet/balance?address=${encodeURIComponent(address)}`, { cache: "no-store" });
   if (!res.ok) throw new Error("balance unavailable");
-  const body = (await res.json()) as { usdc: number; network?: string; otherNetworks?: boolean; withdrawNetworks?: boolean };
+  const body = (await res.json()) as { usdc: number; network?: string; otherNetworks?: boolean; withdrawNetworks?: boolean; tips?: boolean };
   const realMoney = body.network === "mainnet";
-  return { usdc: body.usdc, realMoney, otherNetworks: realMoney && body.otherNetworks === true, withdrawNetworks: realMoney && body.withdrawNetworks === true };
+  return { usdc: body.usdc, realMoney, otherNetworks: realMoney && body.otherNetworks === true, withdrawNetworks: realMoney && body.withdrawNetworks === true, tips: body.tips === true };
 }
 
 // One balance read for the whole app. Every wallet surface (top bar chip,
@@ -223,6 +226,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const realMoney = current?.realMoney ?? null;
   const otherNetworks = current?.otherNetworks ?? false;
   const withdrawNetworks = current?.withdrawNetworks ?? false;
+  const tips = current?.tips ?? false;
 
   // Signing needs the wallet object, and it must be this account's Elysium
   // wallet — never just whichever wallet Dynamic considers primary.
@@ -361,13 +365,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       realMoney,
       otherNetworks,
       withdrawNetworks,
+      tips,
       signingWallet,
       status,
       connectedAddress,
       reconnect,
       refresh,
     }),
-    [chain, balanceAddress, address, usdcBalance, hasLoaded, realMoney, otherNetworks, withdrawNetworks, signingWallet, status, connectedAddress, reconnect, refresh],
+    [chain, balanceAddress, address, usdcBalance, hasLoaded, realMoney, otherNetworks, withdrawNetworks, tips, signingWallet, status, connectedAddress, reconnect, refresh],
   );
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
