@@ -83,7 +83,16 @@ export function TipSlipHost() {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-7">
             <Drawer.Title className="break-words font-display font-extrabold leading-none tracking-tighter" style={{ fontSize: "clamp(44px, 15vw, 64px)" }}>
-              {ready && !slip ? "We couldn't open this tip." : ready ? `${from?.name ?? "Someone"} tipped you.` : "A tip for you."}
+              {ready && !slip ? (
+                "We couldn't open this tip."
+              ) : ready ? (
+                <>
+                  {from?.name ?? "Someone"} <br />
+                  tipped you.
+                </>
+              ) : (
+                "A tip for you."
+              )}
             </Drawer.Title>
             {slip && (
               <div className="tip-slip my-8" style={{ filter: "drop-shadow(8px 14px 10px rgb(0 0 0 / 0.28))" }}>

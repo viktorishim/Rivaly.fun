@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { haptic } from "@/lib/haptics";
 import { Face } from "./face";
 import type { TipFor } from "@/lib/tips/store";
@@ -29,6 +29,10 @@ export function PassTrack({ label, me, them, busy, onPass }: { label: string; me
     if (knob.current) Object.assign(knob.current.style, { transition: t, transform: `translate3d(${x}px,0,0)` });
     if (text.current) Object.assign(text.current.style, { transition: t, opacity: String(Math.max(0, 1 - (x / travel()) * 1.8)) });
   }
+  // On its way: the words come back while the face waits at the far end.
+  useEffect(() => {
+    if (busy && text.current) text.current.style.opacity = "1";
+  }, [busy]);
   function pass() {
     if (done.current || busy) return;
     done.current = true;
@@ -75,7 +79,7 @@ export function PassTrack({ label, me, them, busy, onPass }: { label: string; me
     <div ref={track} className="relative h-18 w-full select-none rounded-full bg-surface-elevated edge-strong">
       <span aria-hidden className="absolute inset-x-20 top-1/2 border-t-2 border-dashed border-line-strong" />
       <span aria-hidden className="absolute right-1.5 top-1.5 flex h-15 w-15 items-center justify-center rounded-full border-2 border-dashed border-line-strong">
-        <Face name={them.name} avatar={them.avatar} size={52} />
+        <Face name={them.name} avatar={them.avatar} size={52} inset />
       </span>
       <span className="pointer-events-none absolute inset-0 flex items-center justify-center" role="status">
         <span ref={text} className="bg-surface-elevated px-3 text-body-lg font-semibold text-foreground">
@@ -96,7 +100,7 @@ export function PassTrack({ label, me, them, busy, onPass }: { label: string; me
         // Inline: every button gets touch-action: manipulation from globals.css, and the phone would take the drag as a scroll.
         style={{ touchAction: "none" }}
       >
-        <Face name={me.name} avatar={me.avatar} size={52} />
+        <Face name={me.name} avatar={me.avatar} size={52} inset />
       </button>
     </div>
   );

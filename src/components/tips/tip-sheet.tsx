@@ -42,6 +42,8 @@ export function TipHost() {
 }
 
 const PRESETS = [200, 500, 1000];
+/** The amount, as large as it fits. */
+const amountSize = (text: string) => (text.length > 4 ? "clamp(56px, 18vw, 76px)" : "clamp(72px, 26vw, 104px)");
 
 type View = { at: "find" | "amount" | "enter" | "sent" } | { at: "setup"; change: boolean; returning: boolean } | { at: "locked" | "waiting"; until: string; changed?: boolean };
 
@@ -154,16 +156,19 @@ function TipSheet({ request }: { request: TipRequest }) {
   const big = tipMoney(cents);
   const amountScreen = person && (
     <div className="flex min-h-[min(600px,72dvh)] flex-col items-center text-center">
-      <Face name={person.name} avatar={person.avatar} size={104} />
+      {/* Short screens keep the slide in view: a smaller face, tighter gaps. */}
+      <span className="[@media(max-height:700px)]:-my-6 [@media(max-height:700px)]:scale-50">
+        <Face name={person.name} avatar={person.avatar} size={104} />
+      </span>
       <p className="mt-3 max-w-full truncate font-display text-title-1 text-foreground">{person.name}</p>
       <p className="h-6 text-body text-secondary">{person.username && `@${person.username}`}</p>
 
       {typed === null ? (
-        <p className="my-6 font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: "clamp(72px, 26vw, 104px)" }}>
+        <p className="my-6 font-display [@media(max-height:700px)]:my-3 font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(big) }}>
           {big}
         </p>
       ) : (
-        <label className="my-6 flex items-center font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: "clamp(72px, 26vw, 104px)" }}>
+        <label className="my-6 flex [@media(max-height:700px)]:my-3 items-center font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(`$${typed}`) }}>
           <span className={typed ? "" : "text-tertiary"}>$</span>
           <input
             ref={amountInput}
@@ -180,7 +185,7 @@ function TipSheet({ request }: { request: TipRequest }) {
               setError(null);
             }}
             className="bg-transparent outline-none placeholder:text-tertiary"
-            style={{ width: `${Math.max(1, typed.length) * 0.62}em` }}
+            style={{ width: `calc(${Math.max(1, typed.replace(".", "").length)} * (1ch - 0.05em) + ${typed.includes(".") ? 0.3 : 0.06}em)`, font: "inherit", letterSpacing: "inherit" }}
           />
         </label>
       )}
@@ -286,10 +291,10 @@ function TipSheet({ request }: { request: TipRequest }) {
       ) : view.at === "sent" && person ? (
         <div className="flex min-h-[min(600px,72dvh)] flex-col items-center text-center" role="status">
           <div className="mt-auto flex">
-            <Face name={me.name} avatar={me.avatar} size={120} className="bg-surface-elevated ring-4 ring-surface" />
-            <Face name={person.name} avatar={person.avatar} size={120} className="tip-lands -ml-6 bg-surface-elevated ring-4 ring-surface" />
+            <Face name={me.name} avatar={me.avatar} size={120} inset className="bg-surface-elevated ring-4 ring-surface" />
+            <Face name={person.name} avatar={person.avatar} size={120} inset className="tip-lands -ml-6 bg-surface-elevated ring-4 ring-surface" />
           </div>
-          <p className="mt-8 font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: "clamp(72px, 26vw, 104px)" }}>
+          <p className="mt-8 font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(big) }}>
             {big}
           </p>
           <p className="mt-3 max-w-full truncate font-display text-title-1 text-foreground">{first} has it</p>

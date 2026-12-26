@@ -180,8 +180,22 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
     await queue(key);
     await finish(key, "confirmed");
     const line = (await one("select * from messages"))!;
-    assert.equal(line.body, "tipped Kelechi $5.5");
+    assert.equal(line.body, "tipped Kelechi $5.50");
     assert.deepEqual(line.tip, { to: B, name: "Kelechi", amount: 550 });
+  });
+
+  it("a chat that refuses the line doesn't undo the tip or its notification", async () => {
+    await pool.query("insert into entries (room_id, user_id, side) values ($1, $2, 'yes'), ($1, $3, 'no')", [ROOM, A, B]);
+    await pool.query("create function refuse() returns trigger language plpgsql as $$ begin raise exception 'too fast'; end $$; create trigger refuse before insert on messages for each row execute function refuse()");
+    try {
+      const key = await start({ room: ROOM });
+      await queue(key);
+      await finish(key, "confirmed");
+      assert.equal((await one("select status from tips where queue_key = $1", [key]))!.status, "sent");
+      assert.equal((await pool.query("select 1 from notifications")).rows.length, 1);
+    } finally {
+      await pool.query("drop trigger refuse on messages; drop function refuse()");
+    }
   });
 
   it("visitors can't fake a tip, read tips, or call the server's functions", async () => {

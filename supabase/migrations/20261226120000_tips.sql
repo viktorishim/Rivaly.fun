@@ -145,18 +145,27 @@ language plpgsql security definer set search_path = public as $$
 declare
   receiver text;
 begin
-  if new.to_id is not null then
-    insert into notifications (user_id, kind, actor_id, data)
-    values (new.to_id, 'tip', new.from_id, jsonb_strip_nulls(jsonb_build_object('tipId', new.id, 'amount', new.amount_cents, 'body', new.note)));
-  end if;
-  insert into platform_events (type, user_id, tx_signature, amount_cents, source, status, metadata)
-  values ('TIP_SENT', new.from_id, new.tx_hash, new.amount_cents, 'chain', 'ok', jsonb_build_object('tip_id', new.id, 'to', new.to_id, 'fee_cents', new.fee_cents));
-  select display_name into receiver from profiles where id = new.to_id;
-  if new.room_id is not null and new.from_id is not null and receiver is not null then
-    insert into messages (room_id, user_id, body, tip)
-    values (new.room_id, new.from_id, 'tipped ' || receiver || ' $' || trim_scale(new.amount_cents / 100.0),
-      jsonb_build_object('to', new.to_id, 'name', receiver, 'amount', new.amount_cents));
-  end if;
+  -- The money has moved: nothing here may undo the record of that.
+  begin
+    if new.to_id is not null then
+      insert into notifications (user_id, kind, actor_id, data)
+      values (new.to_id, 'tip', new.from_id, jsonb_strip_nulls(jsonb_build_object('tipId', new.id, 'amount', new.amount_cents, 'body', new.note)));
+    end if;
+    insert into platform_events (type, user_id, tx_signature, amount_cents, source, status, metadata)
+    values ('TIP_SENT', new.from_id, new.tx_hash, new.amount_cents, 'chain', 'ok', jsonb_build_object('tip_id', new.id, 'to', new.to_id, 'fee_cents', new.fee_cents));
+  exception when others then
+    raise warning 'tip % sent, but not announced: %', new.id, sqlerrm;
+  end;
+  begin
+    select display_name into receiver from profiles where id = new.to_id;
+    if new.room_id is not null and new.from_id is not null and receiver is not null then
+      insert into messages (room_id, user_id, body, tip)
+      values (new.room_id, new.from_id, 'tipped ' || receiver || ' $' || (case when new.amount_cents % 100 = 0 then (new.amount_cents / 100)::text else to_char(new.amount_cents / 100.0, 'FM999990.00') end),
+        jsonb_build_object('to', new.to_id, 'name', receiver, 'amount', new.amount_cents));
+    end if;
+  exception when others then
+    raise warning 'tip % sent, but not shown in its room: %', new.id, sqlerrm;
+  end;
   return new;
 end;
 $$;

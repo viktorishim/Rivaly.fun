@@ -36,7 +36,7 @@ export function FindPerson({ onPick }: { onPick: (p: TipPerson) => void }) {
   const people = found?.people ?? null;
 
   return (
-    <div>
+    <div className="min-h-[min(600px,72dvh)]">
       <label className="flex h-14 items-center rounded-control bg-surface-elevated px-4 text-title-3 edge-strong focus-within:outline-foreground">
         <span aria-hidden className="text-tertiary">
           @
