@@ -46,10 +46,10 @@ export async function findTipPerson(id: string): Promise<TipPerson | null> {
   return (await tipsOn(admin, userId)) ? personById(admin, String(id)) : null;
 }
 
-export async function prepareTipAction(toId: string, amountCents: number, pin?: string): Promise<PrepareTipResult> {
+export async function prepareTipAction(toId: string, paidCents: number, pin?: string): Promise<PrepareTipResult> {
   const me = await sender();
   if ("error" in me) return { ok: false, error: me.error };
-  return prepareTip(createAdminClient(), me, { toId: String(toId), amountCents: Number(amountCents) }, pin);
+  return prepareTip(createAdminClient(), me, { toId: String(toId), paidCents: Number(paidCents) }, pin);
 }
 
 export async function submitTipAction(tip: { toId: string; note?: string | null; roomId?: string | null }, draftJson: unknown, sigs: TipSignatures): Promise<TipResult> {

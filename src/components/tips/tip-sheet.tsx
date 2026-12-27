@@ -11,7 +11,7 @@ import { SendError } from "@/lib/chain/sends";
 import { haptic } from "@/lib/haptics";
 import { openQuickDeposit } from "@/lib/quick-deposit-store";
 import { signTipDraft } from "@/lib/tips/draft";
-import { TIP_MAX_CENTS, TIP_NOTE_MAX, tipAmountProblem, tipFeeCents, tipMoney, tipTotalCents } from "@/lib/tips/money";
+import { TIP_MAX_CENTS, TIP_NOTE_MAX, tipAmountProblem, tipArrivesCents, tipFeeCents, tipMoney } from "@/lib/tips/money";
 import { clearTipResume, closeTip, openSlip, reopenTip, saveTipResume, useTipRequest, type TipFor, type TipRequest } from "@/lib/tips/store";
 import { notifyWalletTransactionsChanged } from "@/lib/wallet/use-wallet-transactions";
 import { useWallet } from "@/lib/wallet/wallet-context";
@@ -121,7 +121,7 @@ function TipSheet({ request }: { request: TipRequest }) {
   const handle = person?.username ? `@${person.username}` : (person?.name ?? "");
   const balance = hasLoaded ? Math.floor(usdcBalance * 100 + 1e-6) : null;
   const problem = cantReceive ? `${first} can't receive tips yet.` : tipAmountProblem(cents, null);
-  const short = !problem && balance !== null && tipTotalCents(cents) > balance;
+  const short = !problem && balance !== null && cents > balance;
   const walletReady = !!signingWallet?.signTypedData && !!address;
 
   function typeAmount() {
@@ -152,7 +152,7 @@ function TipSheet({ request }: { request: TipRequest }) {
         if (prep.pin) return follow(prep.pin);
         throw new SendError(prep.error);
       }
-      const sigs = await signTipDraft(prep.draft, { amountCents: cents, signer: address }, signingWallet.signTypedData);
+      const sigs = await signTipDraft(prep.draft, { paidCents: cents, signer: address }, signingWallet.signTypedData);
       const res = await submitTipAction({ toId: person.id, note, roomId: request.roomId }, prep.draft, sigs);
       refresh();
       notifyWalletTransactionsChanged();
@@ -262,7 +262,7 @@ function TipSheet({ request }: { request: TipRequest }) {
 
       <div className="mt-auto w-full pt-4">
         <p role={error || problem ? "alert" : undefined} className={`mb-3 min-h-5 text-label ${error || short || cantReceive ? "text-no-ink" : "text-secondary"}`}>
-          {error ?? notice ?? (typed === "" ? `Up to ${tipMoney(TIP_MAX_CENTS)}` : (problem ?? (short ? `You have ${tipMoney(balance ?? 0)}. This needs ${tipMoney(tipTotalCents(cents))}.` : `Fee ${tipMoney(tipFeeCents(cents))}. You pay ${tipMoney(tipTotalCents(cents))}.`)))}
+          {error ?? notice ?? (typed === "" ? `Up to ${tipMoney(TIP_MAX_CENTS)}` : (problem ?? (short ? `You have ${tipMoney(balance ?? 0)}. This needs ${tipMoney(cents)}.` : `Fee ${tipMoney(tipFeeCents(cents))}. ${first} gets ${tipMoney(tipArrivesCents(cents))}.`)))}
         </p>
         {outdated ? (
           <Button variant="inverse" size="cta" onClick={() => window.location.reload()}>
@@ -322,8 +322,8 @@ function TipSheet({ request }: { request: TipRequest }) {
             <Face name={me.name} avatar={me.avatar} size={120} inset className="bg-surface-elevated ring-4 ring-surface" />
             <Face name={person.name} avatar={person.avatar} size={120} inset className="tip-lands -ml-6 bg-surface-elevated ring-4 ring-surface" />
           </div>
-          <p className="mt-8 font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(big) }}>
-            {big}
+          <p className="mt-8 font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(tipMoney(tipArrivesCents(cents))) }}>
+            {tipMoney(tipArrivesCents(cents))}
           </p>
           <p className="mt-3 max-w-full truncate font-display text-title-1 text-foreground">{first} has it</p>
           {person.username && <p className="mt-1 text-body text-secondary">Sent to @{person.username}</p>}
