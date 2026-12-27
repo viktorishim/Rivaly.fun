@@ -10,7 +10,7 @@ import { useCurrentUser } from "@/components/current-user-provider";
 
 /** On 3G, how long a signed-out reader's page has the connection to itself. */
 const SLOW_WAIT_MS = 12_000;
-/** Sign-in was tapped and its service still hasn't answered: long enough to say so. */
+/** Sign-in was tapped, its kit is here and its service still hasn't answered: long enough to say so. */
 const NO_ANSWER_MS = 12_000;
 
 // Sign-in and wallets (Dynamic) without holding up the app. This wrapper
@@ -84,10 +84,10 @@ export function DynamicProvider({ children }: { children: React.ReactNode }) {
   // The kit is here but its service isn't answering (blocked, or down).
   const [unanswered, setUnanswered] = useState(0);
   useEffect(() => {
-    if (openId === 0 || load === "ready") return;
+    if (openId === 0 || load === "ready" || !Runtime) return;
     const t = window.setTimeout(() => setUnanswered(openId), NO_ANSWER_MS);
     return () => window.clearTimeout(t);
-  }, [openId, load]);
+  }, [openId, load, Runtime]);
   const noAnswer = Runtime !== null && load === "loading" && openId > 0 && unanswered === openId;
 
   // Only while the kit itself is still downloading (or failed): once its code
