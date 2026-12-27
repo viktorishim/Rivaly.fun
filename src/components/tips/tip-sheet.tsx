@@ -41,7 +41,7 @@ export function TipHost() {
   );
 }
 
-const PRESETS = [200, 500, 1000];
+const PRESETS = [100, 500, 1000];
 /** The amount, as large as it fits. */
 const amountSize = (text: string) => (text.length > 4 ? "clamp(56px, 18vw, 76px)" : "clamp(72px, 26vw, 104px)");
 
@@ -99,6 +99,22 @@ function TipSheet({ request }: { request: TipRequest }) {
     };
   }, [givenId]);
 
+  // On a keyboard, a number starts the amount without choosing Other first.
+  const canType = view.at === "amount" && typed === null && !sending;
+  useEffect(() => {
+    if (!canType) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!/^[0-9]$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]")) return;
+      e.preventDefault();
+      setTyped(e.key);
+      setCents(Number(e.key) * 100);
+      setError(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canType]);
+
   if (!profile) return null;
   const me: TipFor = { id: profile.id, name: profile.displayName, avatar: profile.avatarUrl };
   const first = person?.name.split(" ")[0] ?? "";
@@ -108,6 +124,11 @@ function TipSheet({ request }: { request: TipRequest }) {
   const short = !problem && balance !== null && tipTotalCents(cents) > balance;
   const walletReady = !!signingWallet?.signTypedData && !!address;
 
+  function typeAmount() {
+    setTyped("");
+    setCents(0);
+    setError(null);
+  }
   function go(next: View, message: string | null = null) {
     setError(message);
     setAttempt((n) => n + 1);
@@ -164,15 +185,23 @@ function TipSheet({ request }: { request: TipRequest }) {
       <p className="h-6 text-body text-secondary">{person.username && `@${person.username}`}</p>
 
       {typed === null ? (
-        <p className="my-6 font-display [@media(max-height:700px)]:my-3 font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(big) }}>
+        <button
+          type="button"
+          disabled={sending}
+          onClick={typeAmount}
+          aria-label={`${big}. Type another amount`}
+          className="my-6 cursor-text font-display [@media(max-height:700px)]:my-3 font-extrabold leading-none tracking-tighter tabular-nums text-foreground"
+          style={{ fontSize: amountSize(big) }}
+        >
           {big}
-        </p>
+        </button>
       ) : (
         <label className="my-6 flex [@media(max-height:700px)]:my-3 items-center font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(`$${typed}`) }}>
           <span className={typed ? "" : "text-tertiary"}>$</span>
           <input
             ref={amountInput}
             autoFocus
+            onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
             inputMode="decimal"
             aria-label="Amount in dollars"
             value={typed}
@@ -208,8 +237,7 @@ function TipSheet({ request }: { request: TipRequest }) {
           selected={typed !== null}
           onClick={() => {
             if (typed !== null) return amountInput.current?.focus();
-            setTyped("");
-            setCents(0);
+            typeAmount();
           }}
         >
           Other
