@@ -11,11 +11,14 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { chainConfig } from "@/lib/chain/config";
 import { chainLogReader } from "@/lib/chain/server";
 import { evmAddress } from "@/lib/chain/stake-flow";
+import { tipsByTx } from "@/lib/tips/flow";
 import { historyLabel, syncElysiumHistory, type HistoryLabel } from "@/lib/chain/history";
 
 export interface ElysiumHistoryRow {
   id: string;
   label: HistoryLabel;
+  /** A tip: who was on the other side, by the username they have now. */
+  tip?: string;
   incoming: boolean;
   amountMicros: number;
   txHash: string;
@@ -53,9 +56,16 @@ export async function elysiumWalletHistory(): Promise<ElysiumHistoryRow[]> {
     .like("tx_signature", "0x%")
     .order("created_at", { ascending: false })
     .limit(200);
-  return ((data ?? []) as { id: string; type: "deposit" | "withdrawal"; amount_micros: number; counterparty_address: string | null; tx_signature: string; created_at: string }[]).map((r) => ({
+  const rows = (data ?? []) as { id: string; type: "deposit" | "withdrawal"; amount_micros: number; counterparty_address: string | null; tx_signature: string; created_at: string }[];
+  const tips = cfg.tips ? await tipsByTx(admin, user.id, rows.map((r) => r.tx_signature)) : null;
+  const tipName = (hash: string) => {
+    const t = tips?.get(hash.toLowerCase());
+    return t && (t.username ? `@${t.username}` : "a closed account");
+  };
+  return rows.map((r) => ({
     id: r.id,
     label: historyLabel(cfg, r.type, r.counterparty_address),
+    tip: tipName(r.tx_signature),
     incoming: r.type === "deposit",
     amountMicros: Number(r.amount_micros),
     txHash: r.tx_signature,

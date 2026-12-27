@@ -175,6 +175,9 @@ describe("chain settings", () => {
     assert.equal(readChainConfig({ ...good, ELYSIUM_ROOMS: undefined }), null, "missing address");
     assert.equal(readChainConfig({ ...good, ELYSIUM_ROOMS: "0x1234" }), null, "malformed address");
     assert.equal(readChainConfig({ ...good, ELYSIUM_TRANSFERS: ROOMS }), null, "same address twice");
+    assert.equal(readChainConfig(good)?.tips ?? null, null, "tips are off until their contract is set");
+    assert.ok(readChainConfig({ ...good, ELYSIUM_TIPS: "0x7DDF05D9CEA1C484f77055c7190029dD6F7160B5" })?.tips);
+    assert.equal(readChainConfig({ ...good, ELYSIUM_TIPS: ROOMS }), null, "tips can't be the rooms contract");
     assert.equal(readChainConfig({ ...good, ELYSIUM_USDC: PERMIT2_ADDRESS }), null, "Permit2 as the token");
     assert.equal(readChainConfig({ ...good, ELYSIUM_RPC_URL: "http://insecure" }), null, "plain http");
   });

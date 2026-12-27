@@ -3,10 +3,11 @@
 //
 //   Stake    Permit2 "transfer with witness", bound to one room, side, amount and terms
 //   Send     Permit2 "transfer with witness", bound to one destination (gasless withdraw)
+//   Tip      Permit2 "batch transfer with witness", bound to one person, the tip and the fee
 //   Permit   the token's own EIP-2612 permit letting Permit2 move USDC (once, first stake)
 //
-// The witness type strings must match RivalyRooms.STAKE_WITNESS_TYPE and
-// RivalyTransfers.SEND_WITNESS_TYPE exactly; typed-data.test.ts checks the digests
+// The witness type strings must match RivalyRooms.STAKE_WITNESS_TYPE,
+// RivalyTransfers.SEND_WITNESS_TYPE and RivalyTips.TIP_WITNESS_TYPE exactly; typed-data.test.ts checks the digests
 // against the contracts' own construction. Pure: safe in the browser and on the server.
 
 import type { Address, Hex } from "viem";
@@ -71,6 +72,23 @@ export const sendTypes = {
   Send: [{ name: "to", type: "address" }],
 } as const;
 
+export const tipTypes = {
+  PermitBatchWitnessTransferFrom: [
+    { name: "permitted", type: "TokenPermissions[]" },
+    { name: "spender", type: "address" },
+    { name: "nonce", type: "uint256" },
+    { name: "deadline", type: "uint256" },
+    { name: "witness", type: "Tip" },
+  ],
+  TokenPermissions: TOKEN_PERMISSIONS,
+  Tip: [
+    { name: "from", type: "address" },
+    { name: "to", type: "address" },
+    { name: "amount", type: "uint256" },
+    { name: "fee", type: "uint256" },
+  ],
+} as const;
+
 export const permitTypes = {
   Permit: [
     { name: "owner", type: "address" },
@@ -122,6 +140,25 @@ export function sendTypedData(chainId: number, transfers: Address, transfer: Per
       nonce: transfer.nonce,
       deadline: transfer.deadline,
       witness: { to },
+    },
+  } as const;
+}
+
+/** What the user signs to tip someone. `spender` is RivalyTips. */
+export function tipTypedData(chainId: number, tips: Address, t: { token: Address; from: Address; to: Address; amount: bigint; fee: bigint; nonce: bigint; deadline: bigint }) {
+  return {
+    domain: permit2Domain(chainId),
+    types: tipTypes,
+    primaryType: "PermitBatchWitnessTransferFrom",
+    message: {
+      permitted: [
+        { token: t.token, amount: t.amount },
+        { token: t.token, amount: t.fee },
+      ],
+      spender: tips,
+      nonce: t.nonce,
+      deadline: t.deadline,
+      witness: { from: t.from, to: t.to, amount: t.amount, fee: t.fee },
     },
   } as const;
 }

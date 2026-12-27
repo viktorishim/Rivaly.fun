@@ -15,6 +15,16 @@ export interface MessageRow {
   reply_to?: string | null;
   /** A photo/GIF reference — never the file itself. */
   attachment?: ChatAttachment | null;
+  /** A tip sent in the room. Only the server can write it. */
+  tip?: ChatTip | null;
+}
+
+export interface ChatTip {
+  /** The account it went to, and their name that day. */
+  to: string;
+  name: string;
+  /** Cents. */
+  amount: number;
 }
 
 /** What a message stores about its photo or GIF (the file lives on Cloudinary / the GIF CDN). */
@@ -49,6 +59,7 @@ export type DisplayChatMessage = ChatMessage & {
   /** Id of the message this one replies to. */
   replyTo?: string | null;
   attachment?: ChatAttachment | null;
+  tip?: ChatTip | null;
 };
 
 /** One person's reaction on a message (message_reactions). */
@@ -76,6 +87,7 @@ export function mapMessageRow(
     authorAvatarUrl: author?.avatar_url,
     replyTo: row.reply_to ?? null,
     attachment: row.attachment ?? null,
+    tip: row.tip ?? null,
   };
 }
 

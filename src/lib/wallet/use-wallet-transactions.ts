@@ -48,7 +48,7 @@ export function useWalletTransactions(profile: Profile | null) {
           counterpartyAddress: null,
           txSignature: r.txHash,
           createdAt: r.createdAt,
-          label: LABELS[r.label],
+          label: r.tip ? (r.incoming ? `Tip from ${r.tip}` : `Tip to ${r.tip}`) : LABELS[r.label],
           href: elysiumTxUrl(r.txHash),
         })),
       );

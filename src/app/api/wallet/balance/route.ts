@@ -5,6 +5,7 @@ import { usdcCents } from "@/lib/chain/stakes";
 import { relayKey } from "@/lib/relay/api";
 import { signedInUser } from "@/app/wallet/relay-session";
 import { adminWallets, relayFits, relayFlags, relaySwitches, type RelaySwitches } from "@/lib/relay/flow";
+import { tipFlags, tipsChain, tipsOn } from "@/lib/tips/flow";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { allowance } from "@/lib/allowance";
 
@@ -61,6 +62,24 @@ async function relayOffered(address: string): Promise<RelaySwitches> {
   }
 }
 
+// Whether this account sees Tip: the same way, on its own switches.
+let tips = { everyone: false, testers: [] as string[], readAt: 0 };
+async function tipsOffered(address: string): Promise<boolean> {
+  if (!tipsChain()) return false;
+  try {
+    const db = createAdminClient();
+    if (Date.now() - tips.readAt > 30_000) {
+      const { everyone, admins } = await tipFlags(db);
+      tips = { everyone, testers: admins && !everyone ? await adminWallets(db) : [], readAt: Date.now() };
+    }
+    if (tips.everyone || !tips.testers.includes(address.toLowerCase())) return tips.everyone;
+    const user = await signedInUser();
+    return !!user && (await tipsOn(db, user));
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(request: Request) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   if (limited(ip)) return Response.json({ error: "slow down" }, { status: 429 });
@@ -79,9 +98,9 @@ export async function GET(request: Request) {
     inFlight.set(key, pending);
   }
   try {
-    const [balances, offered] = await Promise.all([pending, network === "mainnet" ? relayOffered(address) : RELAY_OFF]);
+    const [balances, offered, tipping] = await Promise.all([pending, network === "mainnet" ? relayOffered(address) : RELAY_OFF, tipsOffered(address)]);
     // Balances move with every stake and payout — never cached.
-    return Response.json({ ...balances, network, otherNetworks: offered.deposits, withdrawNetworks: offered.withdrawals }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ ...balances, network, otherNetworks: offered.deposits, withdrawNetworks: offered.withdrawals, tips: tipping }, { headers: { "cache-control": "no-store" } });
   } catch {
     return Response.json({ error: "balance unavailable" }, { status: 502 });
   }

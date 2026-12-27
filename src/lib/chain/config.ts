@@ -75,6 +75,8 @@ export interface ChainConfig {
   usdc: Address;
   rooms: Address;
   transfers: Address;
+  /** RivalyTips. Null until it is deployed on this network: tips are then off. */
+  tips?: Address | null;
 }
 
 type Env = Record<string, string | undefined>;
@@ -102,7 +104,9 @@ export function readChainConfig(env: Env, network?: Network): ChainConfig | null
   if (new Set([usdc, rooms, transfers, PERMIT2_ADDRESS]).size !== 4) return null;
   const rpcUrl = env[`${p}RPC_URL`]?.trim() || chain.rpcUrls.default.http[0];
   if (!/^https:\/\//.test(rpcUrl)) return null;
-  return { chain, rpcUrl, usdc, rooms, transfers };
+  const tips = address(env, `${p}TIPS`);
+  if (tips && [usdc, rooms, transfers, PERMIT2_ADDRESS].includes(tips)) return null;
+  return { chain, rpcUrl, usdc, rooms, transfers, tips };
 }
 
 // The active network, as last read from the database by network.ts. Until it

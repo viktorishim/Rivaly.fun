@@ -23,7 +23,7 @@ export async function readRoomMessages(db: SupabaseClient, roomId: string): Prom
   // messages to profiles, and an unqualified embed fails as ambiguous.
   const { data, error } = await db
     .from("messages")
-    .select("id, room_id, user_id, body, created_at, reply_to, attachment, author:profiles!messages_user_id_fkey(display_name, avatar_url)")
+    .select("id, room_id, user_id, body, created_at, reply_to, attachment, tip, author:profiles!messages_user_id_fkey(display_name, avatar_url)")
     .eq("room_id", roomId)
     // Newest first then reversed: a busy room opens on its latest chat, not
     // its first 50 messages.

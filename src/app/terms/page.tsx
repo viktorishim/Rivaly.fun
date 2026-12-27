@@ -222,6 +222,8 @@ export default function TermsPage() {
             <>People on the losing side never pay more than their stake.</>,
             <>Refunded rooms pay no fee.</>,
             <>Your results and receipts show the fee taken.</>,
+            <>Where tips between accounts are offered, the sender pays 2% on top of the tip, shown before it&rsquo;s sent. The other person gets the full amount.</>,
+            <>A tip is a gift. It can&rsquo;t be cancelled or taken back once it&rsquo;s sent, so check who it&rsquo;s going to. We limit how much you can tip in a day.</>,
           ]}
         />
         <p>If we change our standard fee, the change applies only to rooms created afterwards.</p>
@@ -381,7 +383,7 @@ export default function TermsPage() {
           after a change means you accept it.
         </p>
         <p className="text-caption text-tertiary">
-          {effective}: updated for real money: beta limits, the end of test balances, and how deposits from other networks work when they
+          {effective}: tips between accounts, when they&rsquo;re offered. 24 December 2026: updated for real money: beta limits, the end of test balances, and how deposits from other networks work when they
           are offered.
         </p>
       </DocSection>

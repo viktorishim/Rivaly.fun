@@ -13,6 +13,7 @@ import type { EntrySide } from "@/lib/types";
 import { LocalTime, useAwake } from "./local-time";
 import { RivalCharacter } from "./rival-character";
 import { haptic } from "@/lib/haptics";
+import { tipMoney } from "@/lib/tips/money";
 
 // The room's chat as a full thread, the way Discord lays one out: a person's
 // first message in a run carries their face, name (in the colour of the side
@@ -51,6 +52,7 @@ const TONE: Record<EventTone, { color: string; icon: string }> = {
 type Row =
   | { kind: "day"; id: string; label: string }
   | { kind: "system"; id: string; message: DisplayChatMessage }
+  | { kind: "tip"; id: string; message: DisplayChatMessage }
   | { kind: "message"; id: string; message: DisplayChatMessage; head: boolean };
 
 /** `zone`: UTC until the page is awake in the reader's own time zone (local-time.tsx). */
@@ -79,8 +81,8 @@ function buildRows(items: DisplayChatMessage[], now: Date, zone?: string): Row[]
       rows.push({ kind: "day", id: `day-${lastDay}`, label: dayLabel(d, now, zone) });
       prev = null;
     }
-    if (m.kind === "system") {
-      rows.push({ kind: "system", id: m.id, message: m });
+    if (m.kind === "system" || m.tip) {
+      rows.push({ kind: m.tip ? "tip" : "system", id: m.id, message: m });
       prev = null;
       continue;
     }
@@ -103,6 +105,7 @@ export function ChatThread({
   reactions = {},
   onReact,
   onReply,
+  onTip,
   onReport,
 }: {
   items: DisplayChatMessage[];
@@ -115,6 +118,8 @@ export function ChatThread({
   reactions?: ReactionMap;
   onReact?: (messageId: string, emoji: string) => void;
   onReply?: (message: DisplayChatMessage) => void;
+  /** Tip whoever wrote this. */
+  onTip?: (message: DisplayChatMessage) => void;
   /** Report someone else's message; it's gone for you at once. */
   onReport?: (message: DisplayChatMessage, reason: ReportReason) => void;
 }) {
@@ -263,6 +268,8 @@ export function ChatThread({
                 <DayDivider key={r.id} label={r.label} />
               ) : r.kind === "system" ? (
                 <SystemLine key={r.id} message={r.message} />
+              ) : r.kind === "tip" ? (
+                <TipLine key={r.id} message={r.message} selfId={selfId} />
               ) : (
                 <MessageRow
                   key={r.id}
@@ -344,6 +351,20 @@ export function ChatThread({
                       setSheetFor(null);
                     }}
                   />
+                  )}
+                  {onTip && selfId && sheetFor.userId && sheetFor.userId !== selfId && (
+                    <SheetAction
+                      label="Tip"
+                      icon={
+                        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+                          <path d="M10.9 4.8C10.4 3.8 9.3 3.3 8 3.3c-1.7 0-2.9.8-2.9 2.1 0 3 6 1.5 6 4.7 0 1.5-1.4 2.6-3.1 2.6-1.5 0-2.8-.7-3.2-1.9M8 1.5v13" stroke="currentColor" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                        </svg>
+                      }
+                      onClick={() => {
+                        onTip(sheetFor);
+                        setSheetFor(null);
+                      }}
+                    />
                   )}
                   {sheetFor.body && (
                   <SheetAction
@@ -429,6 +450,22 @@ function SystemLine({ message }: { message: DisplayChatMessage }) {
         {label}
       </span>
       <span className="shrink-0 text-caption tabular-nums text-tertiary"><LocalTime iso={message.createdAt} /></span>
+    </div>
+  );
+}
+
+/** "Kofi tipped Kelechi", with the amount: everyone in the room sees it. */
+function TipLine({ message, selfId }: { message: DisplayChatMessage; selfId?: string }) {
+  const tip = message.tip!;
+  return (
+    <div className="chat-row-enter my-1 flex items-center gap-3 rounded-control bg-money-tint px-1 py-2 pr-3">
+      <span className="flex w-10 shrink-0 justify-center">
+        <RivalCharacter name={message.authorName ?? "Rival"} imageUrl={message.authorAvatarUrl} size={32} />
+      </span>
+      <p className="min-w-0 flex-1 break-words text-body text-foreground">
+        <b className="font-semibold">{message.userId === selfId ? "You" : (message.authorName ?? "Rival")}</b> tipped <b className="font-semibold">{tip.to === selfId ? "you" : tip.name}</b>
+      </p>
+      <span className="shrink-0 font-display text-title-2 tabular-nums text-money-ink">{tipMoney(Number(tip.amount))}</span>
     </div>
   );
 }

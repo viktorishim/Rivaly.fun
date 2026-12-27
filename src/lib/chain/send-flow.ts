@@ -53,7 +53,7 @@ export const SEND_UNAVAILABLE = "Withdrawals aren't available right now — try 
 const RETRY = "Couldn't send that — try again.";
 
 /** Runs a PIN check; if the check itself fails, the withdrawal is refused. */
-async function pinGate(check: () => Promise<PinStep | null>): Promise<{ error: string; pin?: PinStep } | null> {
+export async function pinGate(check: () => Promise<PinStep | null>): Promise<{ error: string; pin?: PinStep } | null> {
   try {
     const pin = await check();
     return pin && { error: pinStepMessage(pin), pin };
@@ -162,8 +162,8 @@ const nonceBitmapAbi = [
   },
 ] as const;
 
-/** Has Permit2 spent this signed nonce (so the transfer it signed happened)? */
-async function permitUsed(wallet: Address, nonce: bigint): Promise<boolean> {
+/** Is this signed nonce used up? By the transfer it signed or by its owner cancelling it, so true alone never proves a payment. */
+export async function permitUsed(wallet: Address, nonce: bigint): Promise<boolean> {
   const word = await chainReader().readContract({ address: PERMIT2_ADDRESS, abi: nonceBitmapAbi, functionName: "nonceBitmap", args: [wallet, nonce >> BigInt(8)] });
   return ((word >> (nonce & BigInt(255))) & BigInt(1)) === BigInt(1);
 }

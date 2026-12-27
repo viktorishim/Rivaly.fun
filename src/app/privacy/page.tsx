@@ -148,9 +148,9 @@ export default function PrivacyPage() {
           choose to show them.
         </p>
         <Callout title="The blockchain is public and permanent.">
-          Deposits, stakes, payouts and withdrawals are transactions on the Elysium network. Anyone can see the wallet addresses and amounts
+          Deposits, stakes, payouts, withdrawals and tips are transactions on the Elysium network. Anyone can see the wallet addresses and amounts
           involved, and someone who knows your wallet address could connect it to your activity. Nobody — including us — can change or delete a
-          blockchain transaction.
+          blockchain transaction. When tips are offered, sending one lets each of you find the other&rsquo;s wallet address there.
         </Callout>
       </DocSection>
 
@@ -283,7 +283,7 @@ export default function PrivacyPage() {
         <p>
           When this policy changes, we&rsquo;ll update the date at the top, and tell you in the app before material changes take effect.
         </p>
-        <p className="text-caption text-tertiary">{effective}: what Relay receives if you deposit from, or withdraw to, another network, when that is offered.</p>
+        <p className="text-caption text-tertiary">{effective}: tips between accounts, when they&rsquo;re offered. 24 December 2026: what Relay receives if you deposit from, or withdraw to, another network, when that is offered.</p>
       </DocSection>
 
       <DocSection id="contact" n={n("contact")} title="Contact">

@@ -14,6 +14,7 @@ const target = join(here, "..", "..", "src", "lib", "chain", "abi.ts");
 const contracts = [
   ["rivalyRoomsAbi", "RivalyRooms"],
   ["rivalyTransfersAbi", "RivalyTransfers"],
+  ["rivalyTipsAbi", "RivalyTips"],
   ["testUsdcAbi", "TestUSDC"],
 ];
 

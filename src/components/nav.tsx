@@ -15,6 +15,7 @@ import { Sidebar } from "./sidebar";
 import { DesktopHeader } from "./desktop-header";
 import { MobileSearchOverlay } from "./mobile-search-overlay";
 import { QuickDepositSheet } from "./quick-deposit-sheet";
+import { TipHost } from "./tips/tip-sheet";
 import { StreakTracker } from "./streak-tracker";
 import { useCurrentUser } from "./current-user-provider";
 import { useSearchOverlayOpen, openSearchOverlay } from "@/lib/search-overlay-store";
@@ -150,6 +151,7 @@ export function Nav({ children }: { children: ReactNode }) {
       />
       <MobileSearchOverlay />
       <QuickDepositSheet />
+      <TipHost />
       <HowItWorksHost />
       <StreakTracker />
       <AppPreloader />

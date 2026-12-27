@@ -441,6 +441,29 @@ summary {
   }
 }
 
+/* A tip arriving: their face takes the weight of yours, the slip settles on its tilt. */
+.tip-slip {
+  transform: rotate(-2.5deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tip-lands {
+    animation: tip-lands 420ms var(--ease-out);
+  }
+  .tip-slip {
+    animation: tip-slip 480ms var(--ease-out);
+  }
+}
+@keyframes tip-lands {
+  from {
+    transform: translateX(28px);
+  }
+}
+@keyframes tip-slip {
+  from {
+    transform: translateY(48px) rotate(1.5deg);
+  }
+}
+
 .enter-pop {
   opacity: 1;
   transform: scale(1);
