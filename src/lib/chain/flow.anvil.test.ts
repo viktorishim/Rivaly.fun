@@ -205,6 +205,23 @@ describe("Elysium flows with the database (in memory) and a local chain", { skip
     return String(db.rows("rooms").find((r) => r.id === roomId)?.chain_host).toLowerCase();
   }
 
+  it("a wallet built to burn gas can't make the relayer pay for it, to open a room or to join one", async () => {
+    const [host, burner] = [await newUser(), await newUser()];
+    const c = await createRoom(host, "yes", 1_000);
+    assert.ok(c.res.ok);
+    if (!c.res.ok) return;
+    const relayer = privateKeyToAccount(relayerKey).address;
+    const newRoom = newRoomTerms(burner.account.address, new Date(((await chainNow()) + 3_600) * 1000).toISOString(), 300, 200, "yes", 1_000);
+    const opening = await prepare(burner, "create", newRoom, createPayload(newRoom));
+    const joining = await prepare(burner, "join", joinTerms(db.rows("rooms").find((r) => r.id === c.terms.roomUuid) as Parameters<typeof joinTerms>[0], "no", 1_000)!, { p_room: c.terms.roomUuid, custody: "elysium" });
+    // Answers "valid" to any signature after about 5 million gas of work.
+    await test.setCode({ address: burner.account.address, bytecode: "0x620300005b6001900380600457631626ba7e60e01b60005260206000f3" });
+    const before = await reader.getBalance({ address: relayer });
+    for (const p of [opening, joining]) assert.equal((await submitElysium(admin, burner.id, p.intent, p.sigs)).ok, false);
+    assert.equal(await reader.getBalance({ address: relayer }), before);
+    assert.equal(await usdc(burner.account.address), 100_000);
+  });
+
   it("a double tap (the same intent submitted twice) stakes once and writes one entry", async () => {
     const host = await newUser();
     const c = await createRoom(host, "no", 1_000);

@@ -112,7 +112,8 @@ const BUMP_PERCENT = BigInt(125);
 const FEE_CEILING_TIMES = BigInt(10);
 const HUNDRED = BigInt(100);
 /** The most gas a kind of job may need. Far above normal; anything over it isn't the job it says it is. */
-const MAX_GAS: Record<string, bigint> = { tip: BigInt(1_000_000) };
+const SIGNED_BY_USER = BigInt(1_000_000);
+const MAX_GAS: Record<string, bigint> = { tip: SIGNED_BY_USER, withdraw: SIGNED_BY_USER, stake: SIGNED_BY_USER };
 const GAS_HEADROOM_PERCENT = BigInt(125);
 
 function nowIso(deps: QueueDeps) {

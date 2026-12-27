@@ -119,6 +119,23 @@ describe("Elysium withdrawals on a local chain", { skip: !URL && "ANVIL_URL not 
     assert.equal(await cents(user.address), 0);
   });
 
+  it("a wallet built to burn gas can't make the relayer pay for it", async () => {
+    const user = await newUser(20);
+    const to = someone();
+    const prep = await prepareSend(admin, USER, user.address, to, 500);
+    assert.ok(prep.ok);
+    if (!prep.ok) return;
+    const draft = JSON.parse(JSON.stringify(prep.draft));
+    const sigs = await signSendDraft(draft, { to, amountCents: 500, signer: user.address }, (d) => user.signTypedData(d));
+    // Answers "valid" to any signature after about 5 million gas of work.
+    await test.setCode({ address: user.address, bytecode: "0x620300005b6001900380600457631626ba7e60e01b60005260206000f3" });
+    const relayer = privateKeyToAccount(relayerKey).address;
+    const before = await reader.getBalance({ address: relayer });
+    assert.equal((await submitSend(admin, crypto.randomUUID(), user.address, draft, sigs)).ok, false);
+    assert.equal(await reader.getBalance({ address: relayer }), before);
+    assert.equal(await cents(user.address), 2_000);
+  });
+
   it("submitting the same signed withdrawal twice sends it once", async () => {
     const user = await newUser(100);
     const to = someone();
