@@ -262,7 +262,7 @@ function TipSheet({ request }: { request: TipRequest }) {
 
       <div className="mt-auto w-full pt-4">
         <p role={error || problem ? "alert" : undefined} className={`mb-3 min-h-5 text-label ${error || short || cantReceive ? "text-no-ink" : "text-secondary"}`}>
-          {error ?? notice ?? (typed === "" ? `Up to ${tipMoney(TIP_MAX_CENTS)}` : (problem ?? (short ? `You have ${tipMoney(balance ?? 0)}. This needs ${tipMoney(cents)}.` : `Fee ${tipMoney(tipFeeCents(cents))}. ${first} gets ${tipMoney(tipArrivesCents(cents))}.`)))}
+          {error ?? notice ?? (typed === "" ? `Up to ${tipMoney(TIP_MAX_CENTS)}` : (problem ?? (short ? `You have ${tipMoney(balance ?? 0)}. This needs ${tipMoney(cents)}.` : `Fee ${tipMoney(tipFeeCents(cents))}. ${first} receives ${tipMoney(tipArrivesCents(cents))}.`)))}
         </p>
         {outdated ? (
           <Button variant="inverse" size="cta" onClick={() => window.location.reload()}>

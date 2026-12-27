@@ -232,7 +232,7 @@ export default function DocsPage() {
             </>,
             <>Losers pay nothing beyond their stake, and winners always get back at least what they put in.</>,
             <>A room&rsquo;s fee is fixed when it&rsquo;s created and shown before you stake. Refunded rooms pay none.</>,
-            <>Where tips are offered, a 2% fee comes out of what you send. Send $5 and the other person gets $4.90.</>,
+            <>Where tips are offered, a 2% fee comes out of what you send. Send $5 and the other person receives $4.90.</>,
             <>
               Rivaly charges nothing to deposit or withdraw. When Deposit or Withdraw offers other networks, Relay, the company that
               moves the money, takes its own fee, and you see about how much arrives before you send.

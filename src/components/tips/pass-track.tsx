@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { haptic } from "@/lib/haptics";
 import { Face } from "./face";
 import type { TipFor } from "@/lib/tips/store";
@@ -10,7 +10,7 @@ const INSET = 6;
 
 /**
  * Sending a tip: your face slides across to theirs. Let go early and it comes
- * back, nothing sent. A mouse can drag it or click it; Enter works from the
+ * back, nothing sent; a plain click only nudges it. Enter works from the
  * keyboard. The parent gives it a new `key` to put the face back.
  */
 export function PassTrack({ label, me, them, busy, onPass }: { label: string; me: TipFor; them: TipFor; busy: boolean; onPass: () => void }) {
@@ -41,7 +41,7 @@ export function PassTrack({ label, me, them, busy, onPass }: { label: string; me
     onPass();
   }
   function onDown(e: PointerEvent<HTMLButtonElement>) {
-    if (done.current || busy) return;
+    if (done.current || busy || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { from: e.clientX, max: travel(), x: 0, moved: false };
     armed.current = false;
@@ -66,8 +66,15 @@ export function PassTrack({ label, me, them, busy, onPass }: { label: string; me
     const d = drag.current;
     if (!d) return;
     drag.current = null;
-    if (armed.current || (e.type === "pointerup" && e.pointerType === "mouse" && !d.moved)) pass();
-    else paint(0, true);
+    if (armed.current && e.type === "pointerup") return pass();
+    if (d.moved || e.type !== "pointerup") return paint(0, true);
+    // Only pressed: a short hop shows which way it goes.
+    paint(28, true);
+    window.setTimeout(() => !drag.current && !done.current && paint(0, true), 260);
+  }
+  // Screen readers press buttons without a pointer.
+  function onClick(e: MouseEvent<HTMLButtonElement>) {
+    if (e.detail === 0) pass();
   }
   function onKey(e: KeyboardEvent<HTMLButtonElement>) {
     if (e.key !== "Enter" && e.key !== " ") return;
@@ -76,7 +83,7 @@ export function PassTrack({ label, me, them, busy, onPass }: { label: string; me
   }
 
   return (
-    <div ref={track} className="relative h-18 w-full select-none rounded-full bg-surface-elevated edge-strong">
+    <div ref={track} data-vaul-no-drag className="relative h-18 w-full select-none rounded-full bg-surface-elevated edge-strong">
       <span aria-hidden className="absolute inset-x-20 top-1/2 border-t-2 border-dashed border-line-strong" />
       <span aria-hidden className="absolute right-1.5 top-1.5 flex h-15 w-15 items-center justify-center rounded-full border-2 border-dashed border-line-strong">
         <Face name={them.name} avatar={them.avatar} size={52} inset />
@@ -96,6 +103,9 @@ export function PassTrack({ label, me, them, busy, onPass }: { label: string; me
         onPointerUp={onEnd}
         onPointerCancel={onEnd}
         onKeyDown={onKey}
+        onClick={onClick}
+        // A mouse would otherwise drag the photo itself and cancel the slide.
+        onDragStart={(e) => e.preventDefault()}
         className="absolute left-1.5 top-1.5 flex h-15 w-15 cursor-grab items-center justify-center rounded-full bg-foreground will-change-transform focus-visible:outline-2 focus-visible:outline-offset-2 active:cursor-grabbing"
         // Inline: every button gets touch-action: manipulation from globals.css, and the phone would take the drag as a scroll.
         style={{ touchAction: "none" }}
