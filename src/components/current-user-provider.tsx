@@ -5,6 +5,7 @@ import { getHiddenUserId, releaseHiddenUser, subscribeHiddenUser } from "@/lib/s
 import { createClient } from "@/lib/supabase/client";
 import { setReferrer } from "@/lib/referral";
 import type { Profile } from "@/lib/types";
+import { TabAccountSync } from "./tab-account-sync";
 
 // Populated once, server-side, in src/app/layout.tsx (getCurrentProfile())
 // and handed down here so client components never each do their own
@@ -43,7 +44,12 @@ export function CurrentUserProvider({
     void createClient().rpc("touch_active").then(() => undefined, () => undefined);
   }, [userId]);
 
-  return <CurrentUserContext.Provider value={visible}>{children}</CurrentUserContext.Provider>;
+  return (
+    <CurrentUserContext.Provider value={visible}>
+      <TabAccountSync shownId={userId} />
+      {children}
+    </CurrentUserContext.Provider>
+  );
 }
 
 export function useCurrentUser(): Profile | null {

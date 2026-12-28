@@ -33,6 +33,7 @@ import { RivalyWordmark } from "./rivaly-wordmark";
 import { getAuthModalNext, useAuthModalState } from "@/lib/auth-modal-store";
 import { clearSignOutFlag, finishDynamicLogout, signOutPending } from "@/lib/sign-out-state";
 import { siteUrl } from "@/lib/site";
+import { accountChangingHere } from "@/lib/tab-account";
 
 // The Dynamic SDK and everything that talks to it directly. Loaded on its
 // own, AFTER the page is usable (DynamicProvider in dynamic-provider.tsx
@@ -55,6 +56,9 @@ const BRIDGING_PHRASES = ["Verifying your login…", "Setting up your account…
 // on screen indefinitely — the only way out was a manual page refresh.
 // This caps the wait instead of trusting every step to always resolve.
 const BRIDGE_TIMEOUT_MS = 15000;
+
+// After signing in, how long this tab is left to show the new account by itself.
+const ACCOUNT_SETTLES_MS = 10_000;
 
 const environmentId = process.env.NEXT_PUBLIC_DYNAMIC_ENVIRONMENT_ID;
 
@@ -437,6 +441,7 @@ export function DynamicRuntime() {
     const signInTimes: Record<string, number> = {};
     const signInStarted = performance.now();
     let signInOk = false;
+    const accountChanged = accountChangingHere();
     try {
       const result = await bridgeDynamicSession(dynamicJwt);
       signInTimes.bridge = performance.now() - signInStarted;
@@ -473,6 +478,8 @@ export function DynamicRuntime() {
       router.refresh();
     } finally {
       clearTimeout(timeoutId);
+      // The page takes a moment to come back as the new account.
+      setTimeout(accountChanged, signInOk ? ACCOUNT_SETTLES_MS : 0);
       // sincePageStart: how far into this page load the sign-in finished
       // (covers Dynamic's own login steps before ours started).
       reportWalletTiming("sign-in", { ...signInTimes, total: performance.now() - signInStarted, sincePageStart: performance.now() }, signInOk);

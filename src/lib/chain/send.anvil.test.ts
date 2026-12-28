@@ -166,6 +166,21 @@ describe("Elysium withdrawals on a local chain", { skip: !URL && "ANVIL_URL not 
     assert.equal(await cents(user.address), 10_000);
   });
 
+  it("a tab left open on another account can't withdraw from the account signed in since", async () => {
+    const [shown, signedIn] = [await newUser(50), await newUser(50)];
+    const to = someone();
+    const prep = await prepareSend(admin, USER, signedIn.address, to, 1_000);
+    assert.ok(prep.ok, JSON.stringify(prep));
+    if (!prep.ok) return;
+    const draft = JSON.parse(JSON.stringify(prep.draft));
+    const old = (d: Parameters<typeof shown.signTypedData>[0]) => shown.signTypedData(d);
+    await assert.rejects(signSendDraft(draft, { to, amountCents: 1_000, signer: shown.address }, old), /doesn't match/);
+    const sigs = await signSendDraft(draft, { to, amountCents: 1_000, signer: signedIn.address }, old);
+    const res = await submitSend(admin, crypto.randomUUID(), signedIn.address, draft, sigs);
+    assert.match(!res.ok ? res.error : "", /signature didn't match/);
+    assert.deepEqual([await cents(shown.address), await cents(signedIn.address), await cents(to)], [5_000, 5_000, 0]);
+  });
+
   it("one user can't submit another user's wallet as theirs", async () => {
     const victim = await newUser(100);
     const attacker = await newUser(1);

@@ -181,6 +181,22 @@ describe("tips on a local chain", { skip: !URL && "ANVIL_URL not set" }, () => {
     assert.equal(tips.length, 1);
   });
 
+  it("a tab left open on another account can't tip from the account signed in since", async () => {
+    const [shown, signedIn, to] = [await person(50), await person(50), await person()];
+    // The server acts as whoever is signed in now; the old tab still holds the first wallet.
+    const prep = await prepareTip(admin, me(signedIn), { toId: to.id, paidCents: 500 });
+    assert.ok(prep.ok, JSON.stringify(prep));
+    if (!prep.ok) return;
+    const draft = JSON.parse(JSON.stringify(prep.draft));
+    const old = (d: Parameters<typeof shown.account.signTypedData>[0]) => shown.account.signTypedData(d);
+    await assert.rejects(signTipDraft(draft, { paidCents: 500, signer: shown.account.address }, old), /doesn't match/);
+    // Even if that page signed anyway.
+    const sigs = await signTipDraft(draft, { paidCents: 500, signer: signedIn.account.address }, old);
+    const res = await submitTip(admin, me(signedIn), { toId: to.id }, draft, sigs);
+    assert.match(!res.ok ? res.error : "", /signature didn't match/);
+    assert.deepEqual([await cents(shown.account.address), await cents(signedIn.account.address), await cents(to.account.address)], [5_000, 5_000, 0]);
+  });
+
   it("a draft changed after signing is refused and nothing moves", async () => {
     const [a, b, thief] = [await person(50), await person(), await person()];
     const { draft, sigs } = await signed(a, b, 500);

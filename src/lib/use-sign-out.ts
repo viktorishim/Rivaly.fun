@@ -6,6 +6,7 @@ import { dynamic, requestDynamic } from "@/lib/wallet/dynamic-bridge";
 import { createClient } from "@/lib/supabase/client";
 import { useCurrentUser } from "@/components/current-user-provider";
 import { beginSignOut, finishDynamicLogout } from "@/lib/sign-out-state";
+import { accountChangingHere } from "@/lib/tab-account";
 
 // Instant sign-out: nothing the user waits on touches the network.
 //
@@ -29,6 +30,7 @@ export function useSignOut() {
   async function signOut() {
     if (signingOut) return;
     setSigningOut(true);
+    const accountChanged = accountChangingHere();
     beginSignOut(currentUser?.id ?? null);
     // The wallet logout below needs the sign-in kit; start it now if it hasn't arrived.
     requestDynamic();
@@ -36,7 +38,7 @@ export function useSignOut() {
     const supabase = createClient();
     const { data } = await supabase.auth.getSession(); // local read
     const accessToken = data.session?.access_token ?? null;
-    await supabase.auth.signOut({ scope: "local" });
+    await supabase.auth.signOut({ scope: "local" }).finally(accountChanged);
 
     router.replace("/home");
     router.refresh();
