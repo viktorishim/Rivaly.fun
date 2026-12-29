@@ -328,12 +328,12 @@ It has no owner, no settings and no other functions.
 
 ## 8a. `RivalyTips`: tips between accounts
 
-One person sends USDC to another, and Rivaly's fee is paid beside it. The person receiving gets the exact amount; the sender pays the fee on top.
+One person sends USDC to another, and Rivaly's fee is paid beside it. The sender signs both figures. In the app the sender types what they pay: 2% of it is the fee and the rest is the tip.
 
 - The sender signs one Permit2 batch transfer whose witness is `Tip(address from, address to, uint256 amount, uint256 fee)`, so nobody submitting it can change the wallet it comes from, the person, the tip or the fee.
 - `tip(Tip t, bytes signature)` makes both payments in one transaction. Either both happen or neither does. `tipWithUsdcPermit` also carries the one-time USDC permit a new wallet needs.
 - Money goes straight from the sender's wallet to the person and to the treasury. The contract never holds any.
-- The fee can never be more than 5% of the tip (`MAX_FEE_BPS`). The app charges 2%.
+- The fee can never be more than 5% of the tip (`MAX_FEE_BPS`). The app charges 2% of what the sender pays.
 - The token, Permit2, the rooms contract and the treasury address are fixed at deployment. There is no owner and there are no settings.
 - It refuses a zero amount, and a tip to the sender, the zero address, the USDC token, Permit2, the rooms contract or itself.
 - Anyone may submit a signed tip. A nonce works once.

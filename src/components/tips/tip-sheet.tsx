@@ -11,7 +11,7 @@ import { SendError } from "@/lib/chain/sends";
 import { haptic } from "@/lib/haptics";
 import { openQuickDeposit } from "@/lib/quick-deposit-store";
 import { signTipDraft } from "@/lib/tips/draft";
-import { TIP_MAX_CENTS, TIP_NOTE_MAX, tipAmountProblem, tipFeeCents, tipMoney, tipTotalCents } from "@/lib/tips/money";
+import { TIP_MAX_CENTS, TIP_NOTE_MAX, tipAmountProblem, tipArrivesCents, tipFeeCents, tipMoney } from "@/lib/tips/money";
 import { clearTipResume, closeTip, openSlip, reopenTip, saveTipResume, useTipRequest, type TipFor, type TipRequest } from "@/lib/tips/store";
 import { notifyWalletTransactionsChanged } from "@/lib/wallet/use-wallet-transactions";
 import { useWallet } from "@/lib/wallet/wallet-context";
@@ -41,7 +41,7 @@ export function TipHost() {
   );
 }
 
-const PRESETS = [200, 500, 1000];
+const PRESETS = [100, 500, 1000];
 /** The amount, as large as it fits. */
 const amountSize = (text: string) => (text.length > 4 ? "clamp(56px, 18vw, 76px)" : "clamp(72px, 26vw, 104px)");
 
@@ -99,15 +99,36 @@ function TipSheet({ request }: { request: TipRequest }) {
     };
   }, [givenId]);
 
+  // On a keyboard, a number starts the amount without choosing Other first.
+  const canType = view.at === "amount" && typed === null && !sending;
+  useEffect(() => {
+    if (!canType) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!/^[0-9]$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]")) return;
+      e.preventDefault();
+      setTyped(e.key);
+      setCents(Number(e.key) * 100);
+      setError(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [canType]);
+
   if (!profile) return null;
   const me: TipFor = { id: profile.id, name: profile.displayName, avatar: profile.avatarUrl };
   const first = person?.name.split(" ")[0] ?? "";
   const handle = person?.username ? `@${person.username}` : (person?.name ?? "");
   const balance = hasLoaded ? Math.floor(usdcBalance * 100 + 1e-6) : null;
   const problem = cantReceive ? `${first} can't receive tips yet.` : tipAmountProblem(cents, null);
-  const short = !problem && balance !== null && tipTotalCents(cents) > balance;
+  const short = !problem && balance !== null && cents > balance;
   const walletReady = !!signingWallet?.signTypedData && !!address;
 
+  function typeAmount() {
+    setTyped("");
+    setCents(0);
+    setError(null);
+  }
   function go(next: View, message: string | null = null) {
     setError(message);
     setAttempt((n) => n + 1);
@@ -131,7 +152,7 @@ function TipSheet({ request }: { request: TipRequest }) {
         if (prep.pin) return follow(prep.pin);
         throw new SendError(prep.error);
       }
-      const sigs = await signTipDraft(prep.draft, { amountCents: cents, signer: address }, signingWallet.signTypedData);
+      const sigs = await signTipDraft(prep.draft, { paidCents: cents, signer: address }, signingWallet.signTypedData);
       const res = await submitTipAction({ toId: person.id, note, roomId: request.roomId }, prep.draft, sigs);
       refresh();
       notifyWalletTransactionsChanged();
@@ -164,15 +185,23 @@ function TipSheet({ request }: { request: TipRequest }) {
       <p className="h-6 text-body text-secondary">{person.username && `@${person.username}`}</p>
 
       {typed === null ? (
-        <p className="my-6 font-display [@media(max-height:700px)]:my-3 font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(big) }}>
+        <button
+          type="button"
+          disabled={sending}
+          onClick={typeAmount}
+          aria-label={`${big}. Type another amount`}
+          className="my-6 cursor-text font-display [@media(max-height:700px)]:my-3 font-extrabold leading-none tracking-tighter tabular-nums text-foreground"
+          style={{ fontSize: amountSize(big) }}
+        >
           {big}
-        </p>
+        </button>
       ) : (
         <label className="my-6 flex [@media(max-height:700px)]:my-3 items-center font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(`$${typed}`) }}>
           <span className={typed ? "" : "text-tertiary"}>$</span>
           <input
             ref={amountInput}
             autoFocus
+            onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
             inputMode="decimal"
             aria-label="Amount in dollars"
             value={typed}
@@ -208,8 +237,7 @@ function TipSheet({ request }: { request: TipRequest }) {
           selected={typed !== null}
           onClick={() => {
             if (typed !== null) return amountInput.current?.focus();
-            setTyped("");
-            setCents(0);
+            typeAmount();
           }}
         >
           Other
@@ -234,7 +262,7 @@ function TipSheet({ request }: { request: TipRequest }) {
 
       <div className="mt-auto w-full pt-4">
         <p role={error || problem ? "alert" : undefined} className={`mb-3 min-h-5 text-label ${error || short || cantReceive ? "text-no-ink" : "text-secondary"}`}>
-          {error ?? notice ?? (typed === "" ? `Up to ${tipMoney(TIP_MAX_CENTS)}` : (problem ?? (short ? `You have ${tipMoney(balance ?? 0)}. This needs ${tipMoney(tipTotalCents(cents))}.` : `Fee ${tipMoney(tipFeeCents(cents))}. You pay ${tipMoney(tipTotalCents(cents))}.`)))}
+          {error ?? notice ?? (typed === "" ? `Up to ${tipMoney(TIP_MAX_CENTS)}` : (problem ?? (short ? `You have ${tipMoney(balance ?? 0)}. This needs ${tipMoney(cents)}.` : `Fee ${tipMoney(tipFeeCents(cents))}. ${first} receives ${tipMoney(tipArrivesCents(cents))}.`)))}
         </p>
         {outdated ? (
           <Button variant="inverse" size="cta" onClick={() => window.location.reload()}>
@@ -294,8 +322,8 @@ function TipSheet({ request }: { request: TipRequest }) {
             <Face name={me.name} avatar={me.avatar} size={120} inset className="bg-surface-elevated ring-4 ring-surface" />
             <Face name={person.name} avatar={person.avatar} size={120} inset className="tip-lands -ml-6 bg-surface-elevated ring-4 ring-surface" />
           </div>
-          <p className="mt-8 font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(big) }}>
-            {big}
+          <p className="mt-8 font-display font-extrabold leading-none tracking-tighter tabular-nums text-foreground" style={{ fontSize: amountSize(tipMoney(tipArrivesCents(cents))) }}>
+            {tipMoney(tipArrivesCents(cents))}
           </p>
           <p className="mt-3 max-w-full truncate font-display text-title-1 text-foreground">{first} has it</p>
           {person.username && <p className="mt-1 text-body text-secondary">Sent to @{person.username}</p>}

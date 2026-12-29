@@ -16,7 +16,7 @@ import { centsToUnits, type ChainConfig } from "../chain/config.ts";
 import { destinationProblem, SendError } from "../chain/sends.ts";
 import { draftFromJson, randomPermitNonce, SIGNATURE_TTL_SECONDS, usdcCents, usdcPermitIfNeeded, type UsdcPermitDraft } from "../chain/stakes.ts";
 import { tipTypedData, usdcPermitTypedData } from "../chain/typed-data.ts";
-import { tipAmountProblem, tipFeeCents, tipTotalCents } from "./money.ts";
+import { tipAmountProblem, tipArrivesCents, tipFeeCents } from "./money.ts";
 
 export interface TipDraft {
   chainId: number;
@@ -25,6 +25,7 @@ export interface TipDraft {
   token: Address;
   owner: Address;
   to: Address;
+  /** What the other person gets. With the fee, it is what the sender typed and pays. */
   amountCents: number;
   feeCents: number;
   nonce: bigint;
@@ -33,9 +34,9 @@ export interface TipDraft {
   usdcPermit: UsdcPermitDraft | null;
 }
 
-export async function draftTip(reader: PublicClient, cfg: ChainConfig & { tips: Address }, owner: Address, to: Address, amountCents: number, nowSeconds = Math.floor(Date.now() / 1000)): Promise<TipDraft> {
+export async function draftTip(reader: PublicClient, cfg: ChainConfig & { tips: Address }, owner: Address, to: Address, paidCents: number, nowSeconds = Math.floor(Date.now() / 1000)): Promise<TipDraft> {
   if (destinationProblem(cfg, owner, to) !== null) throw new SendError("They can't receive tips yet.");
-  const problem = tipAmountProblem(amountCents, await usdcCents(reader, cfg, owner));
+  const problem = tipAmountProblem(paidCents, await usdcCents(reader, cfg, owner));
   if (problem) throw new SendError(problem);
   const deadline = BigInt(nowSeconds + SIGNATURE_TTL_SECONDS);
   return {
@@ -44,11 +45,11 @@ export async function draftTip(reader: PublicClient, cfg: ChainConfig & { tips: 
     token: cfg.usdc,
     owner,
     to: getAddress(to),
-    amountCents,
-    feeCents: tipFeeCents(amountCents),
+    amountCents: tipArrivesCents(paidCents),
+    feeCents: tipFeeCents(paidCents),
     nonce: randomPermitNonce(),
     deadline,
-    usdcPermit: await usdcPermitIfNeeded(reader, cfg, owner, centsToUnits(tipTotalCents(amountCents)), deadline),
+    usdcPermit: await usdcPermitIfNeeded(reader, cfg, owner, centsToUnits(paidCents), deadline),
   };
 }
 
@@ -80,10 +81,10 @@ export const tipDraftFromJson = (j: unknown): TipDraft => draftFromJson(j) as un
 /** The queue's name for a tip: its signed nonce, so one signature is never sent twice. */
 export const tipKey = (wallet: Address, nonce: bigint) => `tip:${wallet.toLowerCase()}:${nonce.toString(16)}`;
 
-/** Browser side: the wallet signs only the amount on screen, with the fee on screen, from its own money. */
-export async function signTipDraft(draftJson: unknown, expected: { amountCents: number; signer: string }, sign: (data: TypedDataDefinition) => Promise<Hex>): Promise<{ tip: Hex; usdcPermit: Hex | null }> {
+/** Browser side: the wallet signs only the amount on screen, split as the screen says, from its own money. */
+export async function signTipDraft(draftJson: unknown, expected: { paidCents: number; signer: string }, sign: (data: TypedDataDefinition) => Promise<Hex>): Promise<{ tip: Hex; usdcPermit: Hex | null }> {
   const d = tipDraftFromJson(draftJson);
-  if (d.amountCents !== expected.amountCents || d.feeCents !== tipFeeCents(expected.amountCents) || String(d.owner).toLowerCase() !== expected.signer.toLowerCase()) {
+  if (d.amountCents !== tipArrivesCents(expected.paidCents) || d.feeCents !== tipFeeCents(expected.paidCents) || String(d.owner).toLowerCase() !== expected.signer.toLowerCase()) {
     throw new SendError("the prepared tip doesn't match what was entered");
   }
   const m = tipMessages(d);

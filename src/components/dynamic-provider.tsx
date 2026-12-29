@@ -5,11 +5,12 @@ import { markDynamicFailed, requestDynamic, useDynamicState } from "@/lib/wallet
 import { useAuthModalState } from "@/lib/auth-modal-store";
 import { signOutPending } from "@/lib/sign-out-state";
 import { connectionSpeed } from "@/lib/connection";
+import { keepTrying } from "@/lib/keep-trying";
 import { useCurrentUser } from "@/components/current-user-provider";
 
 /** On 3G, how long a signed-out reader's page has the connection to itself. */
 const SLOW_WAIT_MS = 12_000;
-/** Sign-in was tapped and its service still hasn't answered: long enough to say so. */
+/** Sign-in was tapped, its kit is here and its service still hasn't answered: long enough to say so. */
 const NO_ANSWER_MS = 12_000;
 
 // Sign-in and wallets (Dynamic) without holding up the app. This wrapper
@@ -56,11 +57,12 @@ export function DynamicProvider({ children }: { children: React.ReactNode }) {
     if (openId > 0) requestDynamic();
   }, [openId]);
 
-  // Fetch the runtime once it's been asked for; a failure can be retried.
+  // Fetch the runtime once it's been asked for. A dropped connection can cut the
+  // download short, so it tries again by itself before offering a retry.
   useEffect(() => {
     if (load !== "loading" || Runtime) return;
     let cancelled = false;
-    import("./dynamic-runtime")
+    keepTrying(() => import("./dynamic-runtime"), { stopped: () => cancelled })
       .then((m) => {
         if (!cancelled) setRuntime(() => m.DynamicRuntime);
       })
@@ -72,13 +74,20 @@ export function DynamicProvider({ children }: { children: React.ReactNode }) {
     };
   }, [load, Runtime]);
 
+  // Every try failed: start over as soon as the connection is back.
+  useEffect(() => {
+    if (load !== "failed") return;
+    window.addEventListener("online", requestDynamic);
+    return () => window.removeEventListener("online", requestDynamic);
+  }, [load]);
+
   // The kit is here but its service isn't answering (blocked, or down).
   const [unanswered, setUnanswered] = useState(0);
   useEffect(() => {
-    if (openId === 0 || load === "ready") return;
+    if (openId === 0 || load === "ready" || !Runtime) return;
     const t = window.setTimeout(() => setUnanswered(openId), NO_ANSWER_MS);
     return () => window.clearTimeout(t);
-  }, [openId, load]);
+  }, [openId, load, Runtime]);
   const noAnswer = Runtime !== null && load === "loading" && openId > 0 && unanswered === openId;
 
   // Only while the kit itself is still downloading (or failed): once its code

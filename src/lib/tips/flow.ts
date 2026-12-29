@@ -27,7 +27,7 @@ import { usdcCents } from "../chain/stakes.ts";
 import { approveWithdrawal, spendApproval } from "../withdraw-pin/gate.ts";
 import type { PinStep } from "../withdraw-pin/types.ts";
 import { draftTip, encodeTipCall, tipDraftFromJson, tipDraftToJson, tipKey, tipMessages, type TipDraft, type TipSignatures } from "./draft.ts";
-import { TIP_DAILY_CENTS, TIP_NOTE_MAX, tipAmountProblem, tipFeeCents, tipTotalCents } from "./money.ts";
+import { TIP_DAILY_CENTS, TIP_NOTE_MAX, tipAmountProblem, tipFeeCents } from "./money.ts";
 
 if (typeof window !== "undefined") {
   throw new Error("src/lib/tips/flow.ts must never be bundled for the browser.");
@@ -54,7 +54,8 @@ export interface Sender {
 }
 export interface TipTo {
   toId: string;
-  amountCents: number;
+  /** What the sender pays, fee included. */
+  paidCents: number;
 }
 
 /** The database's word for why a tip can't go, as a sentence. */
@@ -189,12 +190,12 @@ export async function prepareTip(admin: Admin, me: Sender, tip: TipTo, pin?: unk
   if (!(await isTipsContract(cfg))) return { ok: false, error: TIPS_OFF };
   const to = await walletOf(admin, tip.toId);
   if (!to) return { ok: false, error: CANT_RECEIVE };
-  const { data: problem, error } = await admin.rpc("tip_problem", { p_from: me.userId, p_to: tip.toId, p_amount_cents: tip.amountCents });
+  const { data: problem, error } = await admin.rpc("tip_problem", { p_from: me.userId, p_to: tip.toId, p_amount_cents: tip.paidCents });
   if (error) return { ok: false, error: RETRY };
   if (problem) return { ok: false, error: problemText(String(problem)) ?? RETRY };
   let draft: TipDraft;
   try {
-    draft = await draftTip(chainReader(), cfg, me.wallet, to, tip.amountCents);
+    draft = await draftTip(chainReader(), cfg, me.wallet, to, tip.paidCents);
   } catch (e) {
     if (e instanceof SendError) return { ok: false, error: e.message };
     console.error("[tips] prepare failed", e);
@@ -222,6 +223,7 @@ export async function submitTip(admin: Admin, me: Sender, tip: { toId: string; n
   // Every field the relayer will submit is checked against these two people and this deployment.
   const to = await walletOf(admin, tip.toId);
   if (!to) return { ok: false, error: CANT_RECEIVE };
+  const paidCents = Number(d?.amountCents) + Number(d?.feeCents);
   const same = (a: unknown, b: string) => typeof a === "string" && a.toLowerCase() === b.toLowerCase();
   if (
     d?.chainId !== cfg.chain.id ||
@@ -231,8 +233,9 @@ export async function submitTip(admin: Admin, me: Sender, tip: { toId: string; n
     !same(d.to, to) ||
     typeof d.nonce !== "bigint" ||
     typeof d.deadline !== "bigint" ||
-    tipAmountProblem(d.amountCents, null) !== null ||
-    d.feeCents !== tipFeeCents(d.amountCents)
+    tipAmountProblem(paidCents, null) !== null ||
+    d.feeCents !== tipFeeCents(paidCents) ||
+    d.amountCents !== paidCents - d.feeCents
   ) {
     return { ok: false, error: RETRY };
   }
@@ -243,7 +246,7 @@ export async function submitTip(admin: Admin, me: Sender, tip: { toId: string; n
     (await verifyUserSignature(msgs.tip, me.wallet, sigs.tip)) &&
     (!msgs.usdcPermit || (typeof sigs.usdcPermit === "string" && (await verifyUserSignature(msgs.usdcPermit, me.wallet, sigs.usdcPermit))));
   if (!signed) return { ok: false, error: "Your wallet's signature didn't match. Try again." };
-  if ((await usdcCents(chainReader(), cfg, me.wallet)) < tipTotalCents(d.amountCents)) return { ok: false, error: tipAmountProblem(d.amountCents, 0)! };
+  if ((await usdcCents(chainReader(), cfg, me.wallet)) < paidCents) return { ok: false, error: tipAmountProblem(paidCents, 0)! };
 
   let data: Hex;
   try {

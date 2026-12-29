@@ -222,7 +222,7 @@ export default function TermsPage() {
             <>People on the losing side never pay more than their stake.</>,
             <>Refunded rooms pay no fee.</>,
             <>Your results and receipts show the fee taken.</>,
-            <>Where tips between accounts are offered, the sender pays 2% on top of the tip, shown before it&rsquo;s sent. The other person gets the full amount.</>,
+            <>Where tips between accounts are offered, a 2% fee is taken out of the amount sent, and the other person receives the rest. Both figures are shown before it&rsquo;s sent.</>,
             <>A tip is a gift. It can&rsquo;t be cancelled or taken back once it&rsquo;s sent, so check who it&rsquo;s going to. We limit how much you can tip in a day.</>,
           ]}
         />

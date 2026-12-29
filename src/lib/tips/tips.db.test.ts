@@ -9,7 +9,7 @@
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { TIP_MAX_CENTS, TIP_MIN_CENTS, tipFeeCents } from "./money.ts";
+import { TIP_MAX_CENTS, TIP_MIN_CENTS, tipArrivesCents, tipFeeCents } from "./money.ts";
 
 const DB = process.env.TIPS_TEST_DB;
 const PG = process.env.TIPS_TEST_PG;
@@ -38,7 +38,7 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
     const to = over.to ?? B;
     const key = over.key ?? `tip:${++n}`;
     await pool.query("select start_tip($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", [
-      from, to, wallet(Number(from.slice(-2))), over.toWallet ?? wallet(Number(to.slice(-2))), cents, over.fee ?? tipFeeCents(cents), over.note ?? null, over.room ?? null, 99901, key,
+      from, to, wallet(Number(from.slice(-2))), over.toWallet ?? wallet(Number(to.slice(-2))), cents - (over.fee ?? tipFeeCents(cents)), over.fee ?? tipFeeCents(cents), over.note ?? null, over.room ?? null, 99901, key,
     ]);
     return key;
   };
@@ -88,7 +88,8 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
       grant update (username) on profiles to authenticated;
       alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
       alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;`);
-    const migration = readFileSync(new URL("../../../supabase/migrations/20261226120000_tips.sql", import.meta.url), "utf8");
+    const read = (name: string) => readFileSync(new URL(`../../../supabase/migrations/${name}.sql`, import.meta.url), "utf8");
+    const migration = read("20261226120000_tips") + read("20261227160000_tip_fee_inside");
     await pool.query(migration);
     await pool.query(migration); // running it twice is harmless
   });
@@ -113,7 +114,7 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
           delete from tips; n := n + 1;
         end loop; return n; end $$`);
     try {
-      assert.equal((await one("select every_amount($1, $2) as n", [all, all.map(tipFeeCents)]))!.n, all.length);
+      assert.equal((await one("select every_amount($1, $2) as n", [all.map(tipArrivesCents), all.map(tipFeeCents)]))!.n, all.length);
     } finally {
       await pool.query("drop function every_amount(bigint[], bigint[])");
     }
@@ -136,7 +137,7 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
   it("holds the daily limit when many are sent at once", async () => {
     const tries = await Promise.allSettled(Array.from({ length: 12 }, () => start({ cents: 5_000 })));
     assert.equal(tries.filter((t) => t.status === "fulfilled").length, 4); // $200
-    assert.equal((await one("select sum(amount_cents)::int as s from tips"))!.s, 20_000);
+    assert.equal((await one("select sum(amount_cents + fee_cents)::int as s from tips"))!.s, 20_000);
     await pool.query("update tips set created_at = now() - interval '25 hours'");
     await start({ cents: 5_000 });
   });
@@ -178,7 +179,7 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
     assert.equal(told[0].user_id, B);
     assert.equal(told[0].actor_id, A);
     const data = told[0].data as { amount: number; body: string; tipId: string };
-    assert.deepEqual([data.amount, data.body], [500, "good shout"]);
+    assert.deepEqual([data.amount, data.body], [490, "good shout"]);
     const row = (await one("select * from tips"))!;
     assert.deepEqual([row.status, row.tx_hash, row.id], ["sent", "0xabc", data.tipId]);
     const event = (await one("select * from platform_events"))!;
@@ -204,8 +205,8 @@ describe("tips in the database", { skip: (!DB || !PG) && "TIPS_TEST_DB not set" 
     await queue(key);
     await finish(key, "confirmed");
     const line = (await one("select * from messages"))!;
-    assert.equal(line.body, "tipped Kelechi $5.50");
-    assert.deepEqual(line.tip, { to: B, name: "Kelechi", amount: 550 });
+    assert.equal(line.body, "tipped Kelechi $5.39");
+    assert.deepEqual(line.tip, { to: B, name: "Kelechi", amount: 539 });
   });
 
   it("a chat that refuses the line doesn't undo the tip or its notification", async () => {
