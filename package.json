@@ -37,5 +37,16 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "axios": "^1.22.0",
+    "es-toolkit": "^1.53.1",
+    "semver@7.7.2": "^7.8.6",
+    "uuid@11.1.0": "^11.1.1",
+    "ws@8": "^8.23.0",
+    "zod@4.0.5": "^4.6.6",
+    "@dynamic-labs/iconic": {
+      "sharp": "^0.35.6"
+    }
   }
 }
