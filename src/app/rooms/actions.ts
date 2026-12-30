@@ -491,7 +491,7 @@ export async function submitElysiumStake(
       },
       timer,
       giftId
-        ? () =>
+        ? (stake) =>
             fundGift(admin, {
               giftId,
               userId: user.id,
@@ -499,11 +499,12 @@ export async function submitElysiumStake(
               roomId: String(intent.room_id),
               wallet: String(intent.wallet_address),
               amountCents: Number(intent.amount_cents),
+              stake,
             })
         : undefined,
     );
     // Still confirming: recovery finishes the gift with the stake.
-    if (giftId && (res.ok || !res.pending)) await settleGift(admin, giftId, res.ok);
+    if (giftId && (res.ok || !res.pending)) await settleGift(admin, giftId, intentId, res.ok);
     timer.done(res.ok, { kind: String(intent.kind) });
     if (!res.ok) return res.pending ? { ok: false, error: res.error, pending: true } : { ok: false, error: res.error };
     return { ok: true, roomId: res.roomId, inviteCode: res.inviteCode, signature: res.txHash };

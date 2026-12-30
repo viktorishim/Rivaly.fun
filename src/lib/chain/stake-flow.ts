@@ -183,6 +183,12 @@ function draftOf(intent: IntentLike): StakeDraft {
 
 // ── Submit ────────────────────────────────────────────────────────────────
 
+/** The exact call the relayer is about to send. */
+export interface StakeCall {
+  to: Address;
+  data: Hex;
+}
+
 export type ElysiumSubmit =
   | { ok: true; roomId: string; inviteCode: string | null; txHash: Hex }
   | { ok: false; error: string; pending?: boolean };
@@ -201,7 +207,8 @@ const DB_ERRORS: Record<string, string> = {
  * through the queue and, once it's on chain, writes the room / entry.
  * The intent must already be claimed ('submitted') by the caller.
  * `beforeSend` runs once everything has been checked, right before the stake is
- * sent (a free stake is paid in here); if it says no, nothing is sent.
+ * sent (a free stake is paid in here), and is given that stake to test-run; if
+ * it says no, nothing is sent.
  */
 export async function submitElysium(
   admin: Admin,
@@ -209,7 +216,7 @@ export async function submitElysium(
   intent: IntentLike,
   sigs: StakeSignatures,
   timer?: StepTimer,
-  beforeSend?: () => Promise<{ ok: true } | { ok: false; error: string; pending?: boolean }>,
+  beforeSend?: (stake: StakeCall) => Promise<{ ok: true } | { ok: false; error: string; pending?: boolean }>,
 ): Promise<ElysiumSubmit> {
   const roomId = elysiumRoomOf(intent);
   if (!roomId) return { ok: false, error: "Couldn't send the stake — try again." };
@@ -245,7 +252,7 @@ export async function submitElysium(
   }
 
   if (beforeSend) {
-    const ready = await beforeSend();
+    const ready = await beforeSend({ to: c.rooms, data });
     timer?.mark("gift");
     if (!ready.ok) return ready.pending ? { ok: false, pending: true, error: ready.error } : fail(admin, intent.id, ready.error);
   }

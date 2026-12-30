@@ -11,7 +11,7 @@ import { foundry } from "viem/chains";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { PERMIT2_ADDRESS, setChainConfigForTests, type ChainConfig } from "../chain/config.ts";
 import { MemoryQueueStore } from "../chain/queue-store.ts";
-import { createPayload, joinTerms, newRoomTerms, prepareElysium, setQueueStoreForTests, submitElysium } from "../chain/stake-flow.ts";
+import { createPayload, joinTerms, newRoomTerms, prepareElysium, recoverElysiumStakes, setQueueStoreForTests, submitElysium } from "../chain/stake-flow.ts";
 import { readPosition, usdcCents, type RoomTerms } from "../chain/stakes.ts";
 import { signStakeDraft } from "../chain/sign-stake.ts";
 import { MemoryAdmin } from "../chain/testing/memory-admin.ts";
@@ -83,14 +83,16 @@ describe("free stakes", { skip: !URL && "ANVIL_URL not set" }, () => {
     return terms.roomUuid;
   }
   /** A stake with a gift, wired as app/rooms/actions.ts wires it. */
-  async function stakeWithGift(user: User, giftId: string, roomId: string, cents: number, between?: () => Promise<void>) {
+  async function stakeWithGift(user: User, giftId: string, roomId: string, cents: number, between?: () => Promise<void>, afterFunding?: () => Promise<void>) {
     const r = db.rows("rooms").find((x) => x.id === roomId)!;
     const s = await signed(user, "join", joinTerms(r as Parameters<typeof joinTerms>[0], "no", cents)!, { p_room: roomId, custody: "elysium", gift_id: giftId });
     await between?.();
-    const res = await submitElysium(admin, user.id, s.intent, s.sigs, undefined, () =>
-      fundGift(admin, { giftId, userId: user.id, intentId: s.intent.id, roomId, wallet: user.account.address, amountCents: cents }),
-    );
-    if (res.ok || !res.pending) await settleGift(admin, giftId, res.ok);
+    const res = await submitElysium(admin, user.id, s.intent, s.sigs, undefined, async (stake) => {
+      const funded = await fundGift(admin, { giftId, userId: user.id, intentId: s.intent.id, roomId, wallet: user.account.address, amountCents: cents, stake });
+      if (funded.ok) await afterFunding?.();
+      return funded;
+    });
+    if (res.ok || !res.pending) await settleGift(admin, giftId, s.intent.id, res.ok);
     return { res, intent: s.intent };
   }
 
@@ -192,6 +194,7 @@ describe("free stakes", { skip: !URL && "ANVIL_URL not set" }, () => {
 
   it("a request that died: recovery follows the stake, and never sends twice", async () => {
     const r = await room();
+    const anyStake = { to: owner.address, data: "0x" as Hex };
     const old = () => new Date(Date.now() - 10 * 60_000).toISOString();
     const intent = (status: string) => {
       const id = crypto.randomUUID();
@@ -205,13 +208,13 @@ describe("free stakes", { skip: !URL && "ANVIL_URL not set" }, () => {
     const b = await newUser(0);
     const gb = give(b);
     const ib = intent("failed");
-    assert.deepEqual(await fundGift(admin, { giftId: gb, userId: b.id, intentId: ib, roomId: r, wallet: b.account.address, amountCents: 100 }), { ok: true });
+    assert.deepEqual(await fundGift(admin, { giftId: gb, userId: b.id, intentId: ib, roomId: r, wallet: b.account.address, amountCents: 100, stake: anyStake }), { ok: true });
     giftRow(gb).updated_at = old();
     // Sent, and the stake landed.
     const c = await newUser(0);
     const gc = give(c);
     const ic = intent("completed");
-    assert.ok((await fundGift(admin, { giftId: gc, userId: c.id, intentId: ic, roomId: r, wallet: c.account.address, amountCents: 100 })).ok);
+    assert.ok((await fundGift(admin, { giftId: gc, userId: c.id, intentId: ic, roomId: r, wallet: c.account.address, amountCents: 100, stake: anyStake })).ok);
     giftRow(gc).updated_at = old();
     // Still being worked on: left alone.
     const d = await newUser(0);
@@ -222,5 +225,189 @@ describe("free stakes", { skip: !URL && "ANVIL_URL not set" }, () => {
     assert.deepEqual([ga, gb, gc, gd].map((g) => giftRow(g).status), ["ready", "returned", "used", "using"]);
     assert.equal(await usdc(welcome), had);
     assert.equal(await usdc(b.account.address), 100);
+  });
+
+  // ── Attacks ───────────────────────────────────────────────────────────────
+
+  /** Every dollar that left the gift wallet, by gift. No gift may appear twice. */
+  function sentPerGift(): Map<string, number> {
+    const n = new Map<string, number>();
+    for (const t of store.rows.values()) if (t.kind === "stake_gift" && t.status === "confirmed") n.set(String(t.ref.gift), (n.get(String(t.ref.gift)) ?? 0) + 1);
+    return n;
+  }
+  const paidOnce = () => assert.ok([...sentPerGift().values()].every((n) => n === 1), "a gift was sent twice");
+  const move = async (from: PrivateKeyAccount, cents: number) => {
+    await test.setBalance({ address: from.address, value: parseEther("1") });
+    const w = createWalletClient({ account: from, chain: foundry, transport });
+    await reader.waitForTransactionReceipt({ hash: await w.writeContract({ address: cfg.usdc, abi: artifact("TestUSDC").abi, functionName: "transfer", args: [owner.address, BigInt(cents) * BigInt(10_000)] }) });
+  };
+
+  it("spam: 25 stakes at once from one person pay one gift, and it ends as used", async () => {
+    const u = await newUser(0);
+    const g = give(u);
+    const rooms: string[] = [];
+    for (let i = 0; i < 5; i++) rooms.push(await room());
+    const had = await usdc(welcome);
+    const out = await Promise.all(Array.from({ length: 25 }, (_, i) => stakeWithGift(u, g, rooms[i % 5], 100)));
+    assert.equal(out.filter((o) => o.res.ok).length, 1);
+    assert.equal(await usdc(welcome), had - 100);
+    assert.equal(await usdc(u.account.address), 0);
+    assert.equal(giftRow(g).status, "used");
+    paidOnce();
+  });
+
+  it("the losing stake of two can't change the winner's gift", async () => {
+    const [u, a, b] = [await newUser(0), await room(), await room()];
+    const g = give(u);
+    let loser = false;
+    const win = await stakeWithGift(u, g, a, 100, undefined, async () => {
+      loser = (await stakeWithGift(u, g, b, 100)).res.ok;
+      assert.equal(giftRow(g).status, "funded");
+    });
+    assert.equal(loser, false);
+    assert.ok(win.res.ok);
+    assert.equal(giftRow(g).status, "used");
+  });
+
+  it("a stake that can't land is refused before the gift is sent", async () => {
+    const [u, r] = [await newUser(200), await room()];
+    const terms = joinTerms(db.rows("rooms").find((x) => x.id === r) as Parameters<typeof joinTerms>[0], "no", 100)!;
+    const own = await signed(u, "join", terms, { p_room: r, custody: "elysium" });
+    const g = give(u);
+    const had = await usdc(welcome);
+    // Already in the room on chain by the time the gift stake is sent.
+    const again = await stakeWithGift(u, g, r, 100, async () => {
+      assert.ok((await submitElysium(admin, u.id, own.intent, own.sigs)).ok);
+    });
+    assert.equal(again.res.ok, false);
+    // Stakes paused on the contract.
+    const guardian = "0x00000000000000000000000000000000000000Ad" as Address;
+    const contractCall = async (account: PrivateKeyAccount | Address, fn: string) => {
+      const w = createWalletClient({ account, chain: foundry, transport });
+      await reader.waitForTransactionReceipt({ hash: await w.writeContract({ address: cfg.rooms, abi: artifact("RivalyRooms").abi, functionName: fn, args: [] }) });
+    };
+    await test.setBalance({ address: guardian, value: parseEther("1") });
+    await test.impersonateAccount({ address: guardian });
+    const other = await room();
+    await contractCall(guardian, "pauseStakes");
+    assert.equal((await stakeWithGift(u, g, other, 100)).res.ok, false);
+    await contractCall(owner, "unpauseStakes");
+    assert.equal(await usdc(welcome), had);
+    assert.equal(giftRow(g).status, "ready");
+    assert.ok((await stakeWithGift(u, g, other, 100)).res.ok);
+  });
+
+  it("someone else's signature gets nothing", async () => {
+    const [u, x, r] = [await newUser(0), await newUser(0), await room()];
+    const g = give(u);
+    const had = await usdc(welcome);
+    const s = await signed(u, "join", joinTerms(db.rows("rooms").find((q) => q.id === r) as Parameters<typeof joinTerms>[0], "no", 100)!, { p_room: r, custody: "elysium", gift_id: g });
+    const forged = await x.account.signMessage({ message: "mine" });
+    let asked = false;
+    const res = await submitElysium(admin, u.id, s.intent, { ...s.sigs, stake: forged }, undefined, async () => ((asked = true), { ok: true }));
+    assert.equal(res.ok, false);
+    assert.equal(asked, false);
+    assert.equal(await usdc(welcome), had);
+  });
+
+  it("taking the $1 out mid-stake: the most it can ever cost is that one gift", async () => {
+    const [u, a, b] = [await newUser(0), await room(), await room()];
+    const g = give(u);
+    const had = await usdc(welcome);
+    assert.equal((await stakeWithGift(u, g, a, 100, undefined, () => move(u.account, 100))).res.ok, false);
+    assert.equal(giftRow(g).status, "returned");
+    assert.equal(await activeGift(admin, u.id), null);
+    assert.equal((await stakeWithGift(u, g, b, 100)).res.ok, false);
+    assert.equal(await usdc(welcome), had - 100);
+    paidOnce();
+  });
+
+  it("a very late request can't reopen a gift a newer stake has claimed", async () => {
+    const [u, r] = [await newUser(0), await room()];
+    const g = give(u);
+    // The first try's transfer is refused only after a second try has claimed the gift.
+    const insert = store.insertIfAbsent.bind(store);
+    store.insertIfAbsent = async (row) => {
+      if (row.idempotency_key !== `stake_gift:${g}:1`) return insert(row);
+      Object.assign(giftRow(g), { status: "using", attempts: 2, intent_id: "newer" });
+      return insert({ ...row, status: "cancelled" });
+    };
+    const res = await stakeWithGift(u, g, r, 100);
+    store.insertIfAbsent = insert;
+    assert.equal(res.res.ok, false);
+    assert.deepEqual([giftRow(g).status, giftRow(g).attempts, giftRow(g).intent_id], ["using", 2, "newer"]);
+  });
+
+  it("flood: 40 people at once, with money for only 25 gifts, one block a second", async () => {
+    const r = await room();
+    const people: { u: User; g: string }[] = [];
+    for (let i = 0; i < 40; i++) {
+      const u = await newUser(0);
+      people.push({ u, g: give(u) });
+    }
+    await move(privateKeyToAccount(keys.WELCOME), (await usdc(welcome)) - 2_500);
+    await test.setAutomine(false);
+    await test.setIntervalMining({ interval: 1 });
+    const t0 = realNow();
+    // Three taps each.
+    const out = await Promise.all(people.flatMap((p) => [0, 1, 2].map(() => stakeWithGift(p.u, p.g, r, 100))));
+    const took = realNow() - t0;
+    // Whatever was still confirming is finished by the every-minute recovery.
+    offset += 6 * 60_000;
+    for (let i = 0; i < 6 && db.rows("stake_gifts").some((g) => g.status === "using" || g.status === "funded"); i++) {
+      await recoverElysiumStakes(admin);
+      await recoverGifts(admin);
+      await new Promise((ok) => setTimeout(ok, 1_100));
+      offset += 5 * 60_000;
+    }
+    await test.setIntervalMining({ interval: 0 });
+    await test.setAutomine(true);
+    const mine = people.map((p) => giftRow(p.g).status);
+    const count = (s: string) => mine.filter((x) => x === s).length;
+    console.log(`flood: ${took} ms, straight in ${out.filter((o) => o.res.ok).length}, used ${count("used")}, cash ${count("returned")}, still theirs ${count("ready")}, open ${count("using") + count("funded")}`);
+    paidOnce();
+    assert.equal(await usdc(welcome), 2_500 - 100 * (count("used") + count("returned")));
+    assert.ok((await usdc(welcome)) >= 0);
+    assert.equal(count("using") + count("funded"), 0);
+    let inRoom = 0;
+    for (const p of people) {
+      const pos = (await readPosition(reader, cfg, r, p.u.account.address)).amountCents;
+      inRoom += pos;
+      // Each person holds at most one gift, in the room or in their wallet.
+      assert.ok(pos + (await usdc(p.u.account.address)) <= 100);
+      if (giftRow(p.g).status === "used") assert.equal(pos, 100);
+      if (giftRow(p.g).status === "ready") assert.equal(pos + (await usdc(p.u.account.address)), 0);
+    }
+    assert.equal(inRoom, 100 * count("used"));
+    await mint(welcome, 10_000);
+  });
+
+  it("crashes at random points: money and records always agree", async () => {
+    const r = await room();
+    const had = await usdc(welcome);
+    const people: { u: User; g: string; at: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const u = await newUser(0);
+      people.push({ u, g: give(u), at: i % 4 });
+    }
+    // 0: no crash. 1: dies before the transfer. 2: dies right after it. 3: dies after the stake.
+    const insert = store.insertIfAbsent.bind(store);
+    const doomed = new Set(people.filter((p) => p.at === 1).map((p) => `stake_gift:${p.g}:1`));
+    store.insertIfAbsent = async (row) => {
+      if (doomed.has(row.idempotency_key)) throw new Error("crashed");
+      return insert(row);
+    };
+    for (const p of people) {
+      await stakeWithGift(p.u, p.g, r, 100, undefined, p.at === 2 ? () => Promise.reject(new Error("crashed")) : undefined).catch(() => null);
+      if (p.at === 3) giftRow(p.g).status = "funded"; // its last write never happened
+    }
+    store.insertIfAbsent = insert;
+    offset += 6 * 60_000;
+    await recoverElysiumStakes(admin);
+    await recoverGifts(admin);
+    await recoverGifts(admin);
+    assert.deepEqual(people.map((p) => giftRow(p.g).status), people.map((p) => ["used", "ready", "returned", "used"][p.at]));
+    assert.equal(await usdc(welcome), had - 900);
+    paidOnce();
   });
 });

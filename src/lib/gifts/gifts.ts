@@ -7,13 +7,13 @@
 //   settleGift()    the stake's result: used, or left in their wallet
 //   recoverGifts()  finishes gifts whose request died (settle cron)
 
-import { encodeFunctionData, type Address } from "viem";
+import { encodeFunctionData, stringToHex, type Address } from "viem";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { testUsdcAbi } from "../chain/abi.ts";
 import { centsToUnits, chainConfig } from "../chain/config.ts";
 import { settleJob } from "../chain/queue.ts";
-import { roleConfigured } from "../chain/server.ts";
-import { evmAddress, queueDeps, walletCents } from "../chain/stake-flow.ts";
+import { chainReader, roleAddress, roleConfigured } from "../chain/server.ts";
+import { evmAddress, queueDeps, walletCents, type StakeCall } from "../chain/stake-flow.ts";
 import { elysiumWelcomeStatus } from "../grants/signup-elysium.ts";
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -57,6 +57,28 @@ export type FundResult = { ok: true } | { ok: false; error: string; pending?: bo
 
 const PAUSED = "Free stakes are paused for a moment. Nothing was taken. Try again soon.";
 
+/** Permit2's refusal when the money isn't in the wallet yet: the last thing a stake checks. */
+const NO_MONEY_YET = stringToHex("TRANSFER_FROM_FAILED").slice(2);
+
+/**
+ * Test-runs the signed stake on chain. The contract and Permit2 check the room,
+ * the limits, the position and the signature before they move any money, so any
+ * refusal other than the missing money means the stake can't land. No clear
+ * answer (the network didn't say why) counts as fine.
+ */
+async function canLand(stake: StakeCall): Promise<boolean> {
+  try {
+    await chainReader().call({ account: roleAddress("relayer"), to: stake.to, data: stake.data });
+    return true;
+  } catch (error) {
+    for (let e = error as { data?: unknown; cause?: unknown } | undefined; e; e = e.cause as typeof e) {
+      const raw = typeof e.data === "object" && e.data !== null ? (e.data as { data?: unknown }).data : e.data;
+      if (typeof raw === "string" && /^0x[0-9a-fA-F]{8}/.test(raw)) return raw.toLowerCase().includes(NO_MONEY_YET);
+    }
+    return true;
+  }
+}
+
 /**
  * Claims the gift for one signed stake and sends it to the person's wallet.
  * Claimed in one step, so two stakes at once can't both have it; the transfer
@@ -64,7 +86,7 @@ const PAUSED = "Free stakes are paused for a moment. Nothing was taken. Try agai
  */
 export async function fundGift(
   admin: Admin,
-  g: { giftId: string; userId: string; intentId: string; roomId: string; wallet: string; amountCents: number },
+  g: { giftId: string; userId: string; intentId: string; roomId: string; wallet: string; amountCents: number; stake: StakeCall },
 ): Promise<FundResult> {
   const cfg = chainConfig();
   const to = evmAddress(g.wallet);
@@ -75,15 +97,16 @@ export async function fundGift(
   const { data: room } = await admin.from("rooms").select("founders").eq("id", g.roomId).maybeSingle();
   if ((room as { founders?: boolean } | null)?.founders !== true) return { ok: false, error: "Your free stake only works in founders rooms." };
 
-  const { data: row } = await admin.from("stake_gifts").select("cents, attempts").eq("id", g.giftId).eq("user_id", g.userId).maybeSingle();
-  const found = row as { cents: number; attempts: number } | null;
-  if (!found) return { ok: false, error: PAUSED };
+  const { data: row } = await admin.from("stake_gifts").select("cents, attempts, chain_id").eq("id", g.giftId).eq("user_id", g.userId).maybeSingle();
+  const found = row as { cents: number; attempts: number; chain_id: number } | null;
+  if (!found || Number(found.chain_id) !== cfg.chain.id) return { ok: false, error: PAUSED };
   const cents = Number(found.cents);
 
-  // Their own part must still be there, or the stake would fail after the gift was sent.
-  const [own, wallet] = await Promise.all([walletCents(to), elysiumWelcomeStatus()]);
+  // Their own part must still be there and the stake must be able to land, or it would fail after the gift was sent.
+  const [own, wallet, lands] = await Promise.all([walletCents(to), elysiumWelcomeStatus(), canLand(g.stake)]);
   if (own + cents < g.amountCents) return { ok: false, error: "Not enough USDC in your wallet for that stake." };
   if (!wallet || wallet.usdcCents < cents || wallet.hype < MIN_HYPE) return { ok: false, error: PAUSED };
+  if (!lands) return { ok: false, error: "This room can't take that stake right now. Your free stake is still yours." };
 
   const attempt = Number(found.attempts) + 1;
   const { data: claimed, error } = await admin
@@ -107,27 +130,28 @@ export async function fundGift(
     ref: { gift: g.giftId, intent: g.intentId, room: g.roomId },
   });
   if (tx.status === "confirmed") {
-    await admin.from("stake_gifts").update({ status: "funded", tx_hash: tx.tx_hash, updated_at: stamp() }).eq("id", g.giftId);
+    await admin.from("stake_gifts").update({ status: "funded", tx_hash: tx.tx_hash, updated_at: stamp() }).eq("id", g.giftId).eq("attempts", attempt).eq("status", "using");
     return { ok: true };
   }
   if (tx.status === "reverted" || tx.status === "cancelled") {
-    await release(admin, g.giftId);
+    await release(admin, g.giftId, attempt);
     return { ok: false, error: PAUSED };
   }
   return { ok: false, pending: true, error: "Your free stake is still on its way. Check back in a moment." };
 }
 
-/** Nothing left the gift wallet: theirs to use again until it ends. */
-async function release(admin: Admin, giftId: string) {
-  await admin.from("stake_gifts").update({ status: "ready", intent_id: null, room_id: null, updated_at: stamp() }).eq("id", giftId).eq("status", "using");
+/** Nothing left the gift wallet: theirs to use again until it ends. Only the try that claimed it can let it go. */
+async function release(admin: Admin, giftId: string, attempt: number) {
+  await admin.from("stake_gifts").update({ status: "ready", intent_id: null, room_id: null, updated_at: stamp() }).eq("id", giftId).eq("attempts", attempt).eq("status", "using");
 }
 
-/** After a funded stake: in the room, or (the stake didn't land) left in their wallet. */
-export async function settleGift(admin: Admin, giftId: string, placed: boolean) {
+/** After a funded stake: in the room, or (the stake didn't land) left in their wallet. Only the stake it was sent for decides. */
+export async function settleGift(admin: Admin, giftId: string, intentId: string, placed: boolean) {
   await admin
     .from("stake_gifts")
     .update({ status: placed ? "used" : "returned", updated_at: stamp() })
     .eq("id", giftId)
+    .eq("intent_id", intentId)
     .eq("status", "funded");
 }
 
@@ -153,9 +177,11 @@ export async function recoverGifts(admin: Admin): Promise<number> {
       await admin
         .from("stake_gifts")
         .update({ status: stake === "completed" ? "used" : "returned", tx_hash: tx.tx_hash, updated_at: stamp() })
-        .eq("id", g.id);
+        .eq("id", g.id)
+        .eq("attempts", g.attempts)
+        .eq("status", g.status);
     } else {
-      await release(admin, g.id);
+      await release(admin, g.id, g.attempts);
     }
     done++;
   }
