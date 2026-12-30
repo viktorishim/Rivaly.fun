@@ -1,8 +1,10 @@
 import { atLeast, requireAdmin } from "@/lib/admin/guard";
 import { db, displayName } from "@/lib/admin/data";
-import { PageHeader, Section, Tabs, when } from "@/components/admin/ui";
-import { ActionButton, AddAdminForm, FaucetForm, FeesForm, FlagSwitch, LimitsForm, MoneyTeamForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
-import { addAdmin, addMoneyTeam, removeAdmin, removeMoneyTeam, setFeatureFlag, setMoneyPaused, setTeamOnly, switchNetwork, testResultAlert, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
+import { GIFT_CAMPAIGN } from "@/lib/gifts/campaign";
+import { GIFTS_FLAG } from "@/lib/gifts/gifts";
+import { Kpi, KpiGrid, PageHeader, Section, Tabs, when } from "@/components/admin/ui";
+import { ActionButton, AddAdminForm, FaucetForm, FeesForm, FlagSwitch, GiftForm, LimitsForm, MoneyTeamForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
+import { addAdmin, addMoneyTeam, countGift, sendGiftTo, sendGiftToAll, removeAdmin, removeMoneyTeam, setFeatureFlag, setMoneyPaused, setTeamOnly, switchNetwork, testResultAlert, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";
 import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
 import { isMoneyFlag, teamOnly } from "@/lib/chain/team";
 import { elysiumWelcomeStatus } from "@/lib/grants/signup-elysium";
@@ -12,6 +14,9 @@ import { roomsWithMatches } from "@/lib/settlement/room-match";
 // The controls: fees (owner), limits, feature flags (real switches the app
 // enforces), and who can use this area. Every change asks for a reason and
 // lands in the audit log.
+
+/** The time this page was rendered. */
+const now = () => Date.now();
 
 /** Grant dollars sent (or in flight) since midnight UTC — the number the daily cap counts. */
 async function sentToday(): Promise<number | null> {
@@ -31,6 +36,7 @@ async function faucetSentToday(): Promise<number | null> {
 
 const TABS = [
   { id: "platform", label: "Fees & limits" },
+  { id: "gift", label: "Gift" },
   { id: "flags", label: "Feature flags" },
   { id: "admins", label: "Admins" },
   { id: "network", label: "Network" },
@@ -73,6 +79,42 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             ),
           )}
         </div>
+      </div>
+    );
+  }
+
+  if (tab === "gift") {
+    await syncNetwork(true);
+    const [wallet, { data: flag }, { data: rows }] = await Promise.all([
+      elysiumWelcomeStatus().catch(() => null),
+      admin.from("feature_flags").select("enabled").eq("key", GIFTS_FLAG).maybeSingle(),
+      admin.from("stake_gifts").select("user_id, status, cents, expires_at, opened_at, room_id, updated_at").eq("campaign", GIFT_CAMPAIGN).limit(1000),
+    ]);
+    const gifts = (rows ?? []) as { user_id: string; status: string; cents: number; expires_at: string; opened_at: string | null; room_id: string | null; updated_at: string }[];
+    const used = gifts.filter((g) => g.status === "used");
+    const { data: later } = used.length
+      ? await admin.from("entries").select("user_id, room_id, created_at").in("user_id", used.map((g) => g.user_id)).gte("created_at", used.map((g) => g.updated_at).sort()[0])
+      : { data: [] };
+    const again = used.filter((g) => ((later ?? []) as { user_id: string; room_id: string; created_at: string }[]).some((e) => e.user_id === g.user_id && e.room_id !== g.room_id && e.created_at > g.updated_at));
+    const waiting = gifts.filter((g) => g.status === "ready" && +new Date(g.expires_at) > now());
+    const needed = waiting.reduce((t, g) => t + Number(g.cents), 0);
+    return (
+      <div>
+        <PageHeader title="Settings" subtitle="A $1 free stake for founders rooms, for 5 days" />
+        <Tabs tabs={TABS} active={tab} base="/admin/settings" />
+        <KpiGrid>
+          <Kpi label="Switch" value={flag?.enabled ? "On" : "Off"} sub="stake_gifts, in Feature flags" tone={flag?.enabled ? "neutral" : "warn"} />
+          <Kpi label="Sent" value={String(gifts.length)} sub={`${gifts.filter((g) => g.opened_at).length} opened`} />
+          <Kpi label="Used" value={String(used.length)} sub={`${waiting.length} still have it`} />
+          <Kpi label="Staked again" value={String(again.length)} sub="another room, after the gift" />
+          <Kpi
+            label="Gift wallet"
+            value={wallet ? `$${(wallet.usdcCents / 100).toFixed(2)}` : "Not set up"}
+            sub={wallet ? `${wallet.hype.toFixed(3)} HYPE · ${wallet.address}` : "its key isn't on the server"}
+            tone={!wallet || wallet.usdcCents < needed || wallet.hype < 0.005 ? "warn" : "neutral"}
+          />
+        </KpiGrid>
+        <div className="mt-4">{atLeast(me.role, "owner") ? <GiftForm one={sendGiftTo} count={countGift} all={sendGiftToAll} /> : <p className="text-label text-secondary">Only an owner can send gifts.</p>}</div>
       </div>
     );
   }

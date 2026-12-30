@@ -11,6 +11,7 @@ import { Avatar } from "./avatar";
 import { TopBarIcons } from "./top-bar-icons";
 import { MobileMoreMenu } from "./mobile-more-menu";
 import { HowItWorksHost } from "./how-it-works";
+import { GiftHost } from "./gifts/gift-host";
 import { Sidebar } from "./sidebar";
 import { DesktopHeader } from "./desktop-header";
 import { MobileSearchOverlay } from "./mobile-search-overlay";
@@ -153,6 +154,7 @@ export function Nav({ children }: { children: ReactNode }) {
       <QuickDepositSheet />
       <TipHost />
       <HowItWorksHost />
+      <GiftHost />
       <StreakTracker />
       <AppPreloader />
       <ArenaComposerHost />

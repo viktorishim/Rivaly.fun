@@ -2,6 +2,7 @@
 
 import { formatMoney } from "@/lib/mock-data";
 import { openQuickDeposit } from "@/lib/quick-deposit-store";
+import { GiftMark } from "../gifts/gift-button";
 import { useWallet } from "@/lib/wallet/wallet-context";
 
 // Rivaly's own Test USDC faucet — where test money comes from while Rivaly
@@ -19,15 +20,19 @@ export function WalletLine({
   signedIn,
   availableCents,
   hasLoaded,
+  giftCents = 0,
 }: {
   needCents: number;
   signedIn: boolean;
   availableCents: number | null;
   hasLoaded: boolean;
+  /** Free stake included in the amount (founders rooms only). */
+  giftCents?: number;
 }) {
   const { realMoney } = useWallet();
   if (!signedIn) return null;
   const short = hasLoaded && availableCents !== null && availableCents < needCents;
+  const own = needCents - giftCents;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-surface px-4 py-3 edge">
       <p className="text-body">
@@ -53,6 +58,12 @@ export function WalletLine({
             Add USDC
           </button>
         </span>
+      )}
+      {giftCents > 0 && !short && own >= 0 && (
+        <p className="flex w-full items-center gap-2 text-caption text-secondary">
+          <GiftMark size={18} />
+          {own > 0 ? `${formatMoney(giftCents)} free stake + ${formatMoney(own)} of yours` : "This one’s on us: your free stake"}
+        </p>
       )}
     </div>
   );

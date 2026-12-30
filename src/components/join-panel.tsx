@@ -8,6 +8,7 @@ import type { EntrySide } from "@/lib/types";
 import { formatMoney } from "@/lib/mock-data";
 import { useCurrentUser } from "./current-user-provider";
 import { openAuthModal } from "@/lib/auth-modal-store";
+import { refreshGift, useGift } from "@/lib/gifts/store";
 import { useStakeable } from "@/lib/wallet/use-stakeable";
 import { StakeInput, stakeError } from "./create-room/bet-step";
 import { WalletLine } from "./wallet/wallet-line";
@@ -46,6 +47,7 @@ export function JoinPanel({
   canCall = false,
   pool = null,
   warmOnOpen = false,
+  founders = false,
 }: {
   roomId: string;
   minStakeCents: number;
@@ -59,10 +61,16 @@ export function JoinPanel({
   canCall?: boolean;
   /** Shown because the person opened it (the phone's stake sheet): get the stake ready straight away. */
   warmOnOpen?: boolean;
+  /** A founders room: a free stake can be used here. */
+  founders?: boolean;
 }) {
   const router = useRouter();
   const currentUser = useCurrentUser();
-  const stakeable = useStakeable();
+  const { gift } = useGift();
+  const giftCents = founders && gift ? gift.cents : 0;
+  const wallet = useStakeable();
+  // What they can stake here: their own money, plus the free stake if it works in this room.
+  const stakeable = { ...wallet, availableCents: wallet.availableCents === null ? null : wallet.availableCents + giftCents };
   // Never below the $1 floor, even on rooms made before it existed.
   const limits = { minCents: Math.max(MIN_STAKE_FLOOR_CENTS, minStakeCents), maxCents: maxStakeCents, error: null };
   const suggested = Math.max(minStakeCents, SUGGESTED_STAKE_CENTS);
@@ -93,6 +101,13 @@ export function JoinPanel({
     }, 0);
     return () => window.clearTimeout(t);
   }, [queued, blocker]);
+
+  // The free stake is all they have: start on that amount, once, not on one they can't cover.
+  const [fitted, setFitted] = useState(false);
+  if (!fitted && giftCents > 0 && stakeable.availableCents !== null) {
+    setFitted(true);
+    if (stakeable.availableCents < stakeToCents(stakeDollars) && giftCents >= limits.minCents) setStakeDollars(centsToStake(giftCents));
+  }
 
   const stakeCents = stakeToCents(stakeDollars);
   const problem = stakeError(stakeCents, limits);
@@ -174,10 +189,12 @@ export function JoinPanel({
         window.setTimeout(() => {
           setEntered({ side, cents: stakeCents, signature: res.signature });
           stakeable.refresh();
+          if (giftCents > 0) void refreshGift();
           router.refresh();
         }, 450);
       } else {
         setError(res.error);
+        if (giftCents > 0) void refreshGift();
         if (res.code === "insufficient_balance") stakeable.refresh();
       }
     })();
@@ -201,6 +218,7 @@ export function JoinPanel({
         signedIn={Boolean(currentUser)}
         availableCents={stakeable.availableCents}
         hasLoaded={stakeable.hasLoaded}
+        giftCents={giftCents}
       />
 
       {error && (

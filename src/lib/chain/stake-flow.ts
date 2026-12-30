@@ -200,8 +200,17 @@ const DB_ERRORS: Record<string, string> = {
  * Checks the user's signatures against the stored draft, sends the stake
  * through the queue and, once it's on chain, writes the room / entry.
  * The intent must already be claimed ('submitted') by the caller.
+ * `beforeSend` runs once everything has been checked, right before the stake is
+ * sent (a free stake is paid in here); if it says no, nothing is sent.
  */
-export async function submitElysium(admin: Admin, userId: string, intent: IntentLike, sigs: StakeSignatures, timer?: StepTimer): Promise<ElysiumSubmit> {
+export async function submitElysium(
+  admin: Admin,
+  userId: string,
+  intent: IntentLike,
+  sigs: StakeSignatures,
+  timer?: StepTimer,
+  beforeSend?: () => Promise<{ ok: true } | { ok: false; error: string; pending?: boolean }>,
+): Promise<ElysiumSubmit> {
   const roomId = elysiumRoomOf(intent);
   if (!roomId) return { ok: false, error: "Couldn't send the stake — try again." };
   let draft: StakeDraft;
@@ -233,6 +242,12 @@ export async function submitElysium(admin: Admin, userId: string, intent: Intent
     data = encodeStakeCall(draft, sigs);
   } catch (e) {
     return fail(admin, intent.id, e instanceof StakeError ? e.message : "Couldn't send the stake — try again.");
+  }
+
+  if (beforeSend) {
+    const ready = await beforeSend();
+    timer?.mark("gift");
+    if (!ready.ok) return ready.pending ? { ok: false, pending: true, error: ready.error } : fail(admin, intent.id, ready.error);
   }
 
   const deps = queueDeps(admin);

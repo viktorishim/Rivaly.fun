@@ -1113,3 +1113,37 @@ html[data-arena-tab]:not([data-arena-tab="feed"]) .arena-fab {
   50% { transform: translate(3px, -3px); opacity: 1; }
   100% { transform: translate(0, 4px); opacity: 0.4; }
 }
+
+/* ── The gift (components/gifts) ──────────────────────────────
+   The box sits still until it's opened; light crosses it now and then. */
+.gift-stage { background: linear-gradient(104deg, #3d6bff 0 49.9%, #ef4444 50% 100%); }
+.gift-lid { transform-box: fill-box; transform-origin: 50% 100%; }
+.gift-stage:not([data-open]) .gift-lid { animation: gift-knock 4.8s var(--ease-out) 900ms infinite; }
+.gift-stage[data-open] .gift-lid { transform: translate(150px, -210px) rotate(42deg); opacity: 0; transition: transform 620ms var(--ease-out), opacity 200ms linear 240ms; }
+.gift-shade { transition: opacity 200ms linear; }
+.gift-stage[data-open] .gift-shade { opacity: 0; }
+.gift-shine { transform: skewX(-18deg); animation: gift-shine 4.8s var(--ease-out) 1.2s infinite; }
+.gift-mark-shine { animation: gift-mark-shine 5s var(--ease-out) 1s infinite; }
+.gift-ticket {
+  background: #fff;
+  border-radius: 14px;
+  -webkit-mask: radial-gradient(circle 9px at 178px 0, #0000 98%, #000);
+  mask: radial-gradient(circle 9px at 178px 0, #0000 98%, #000);
+  animation: gift-rise 680ms var(--ease-out) 80ms both;
+}
+.gift-ticket-shine {
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 70px;
+  background: linear-gradient(90deg, #0000, rgb(61 107 255 / 0.2), rgb(239 68 68 / 0.2), #0000);
+  transform: translateX(-140px) skewX(-18deg);
+  animation: gift-ticket-shine 1s var(--ease-out) 620ms both;
+}
+@keyframes gift-knock { 0%, 8%, 100% { transform: none; } 2% { transform: translateY(-7px) rotate(2deg); } 5% { transform: translateY(-2px) rotate(-1deg); } }
+@keyframes gift-shine { 0% { transform: translateX(0) skewX(-18deg); } 24%, 100% { transform: translateX(460px) skewX(-18deg); } }
+@keyframes gift-mark-shine { 0% { transform: translateX(0); } 22%, 100% { transform: translateX(36px); } }
+@keyframes gift-rise { from { transform: translateY(150px); } to { transform: none; } }
+@keyframes gift-ticket-shine { to { transform: translateX(320px) skewX(-18deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .gift-lid, .gift-shine, .gift-mark-shine, .gift-ticket, .gift-ticket-shine { animation: none !important; transition: none !important; }
+}

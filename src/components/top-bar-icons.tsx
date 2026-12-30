@@ -9,14 +9,17 @@ import { useCurrentUser } from "./current-user-provider";
 import { openAuthModal } from "@/lib/auth-modal-store";
 import { useUnreadCount } from "@/lib/notifications";
 import { Button } from "./ui/button";
+import { GiftButton } from "./gifts/gift-button";
+import { useGift } from "@/lib/gifts/store";
 
 export function TopBarIcons({ walletBordered = false }: { walletBordered?: boolean }) {
   const currentUser = useCurrentUser();
   const unread = useUnreadCount(currentUser?.id ?? null);
   const live = useLiveWalletBalance();
+  const { gift } = useGift();
   // No wallet yet (or not read yet) is "—", never a made-up number — the
   // wallet page it links to offers the setup.
-  const balanceLabel = live.isReal && live.hasLoaded ? formatUsdcCompact(live.usdcBalance) : "—";
+  const balanceLabel = live.isReal && live.hasLoaded ? formatUsdcCompact(live.usdcBalance + (gift?.cents ?? 0) / 100) : "—";
 
   // Signed out: invite/notifications/balance are all meaningless (there's
   // nothing to invite people to yet, no notifications belong to you, and
@@ -36,13 +39,14 @@ export function TopBarIcons({ walletBordered = false }: { walletBordered?: boole
 
   return (
     <div className="flex items-center gap-3 md:gap-4">
-      <Link
-        href="/invite"
-        aria-label="Invite rivals"
-        className="hover-link text-secondary transition-colors"
-      >
-        <GiftIcon />
-      </Link>
+      {/* One gift at a time: a free stake takes the invite icon's place until it's used or ends. */}
+      {gift ? (
+        <GiftButton />
+      ) : (
+        <Link href="/invite" aria-label="Invite rivals" className="hover-link text-secondary transition-colors">
+          <GiftIcon />
+        </Link>
+      )}
 
       <Link
         href="/notifications"

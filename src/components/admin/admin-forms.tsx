@@ -624,3 +624,70 @@ export function MoneyTeamForm({
     </div>
   );
 }
+
+/** The free stake: try it on one account, count who'd get it, then send. */
+export function GiftForm({
+  one,
+  count,
+  all,
+}: {
+  one: (username: string, reason: string) => Promise<ActionResult>;
+  count: (leaveOut: string) => Promise<{ count: number } | { error: string }>;
+  all: (v: { leaveOut: string; expect: number; reason: string }) => Promise<ActionResult>;
+}) {
+  const [name, setName] = useState("");
+  const [leaveOut, setLeaveOut] = useState("");
+  const [people, setPeople] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <div className="flex flex-col gap-3 rounded-card bg-surface p-4 edge">
+        <p className="text-label font-semibold text-foreground">1. Try it on one account</p>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Username" className={input} />
+        <ActionButton label="Send to this account" action={(reason) => one(name, reason)} />
+      </div>
+      <div className="flex flex-col gap-3 rounded-card bg-surface p-4 edge">
+        <p className="text-label font-semibold text-foreground">2. Send to everyone with a wallet</p>
+        <textarea
+          value={leaveOut}
+          onChange={(e) => {
+            setLeaveOut(e.target.value);
+            setPeople(null);
+          }}
+          placeholder="Usernames to leave out (test accounts)"
+          rows={2}
+          className={input}
+        />
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            disabled={pending}
+            className={btn()}
+            onClick={() =>
+              start(async () => {
+                const r = await count(leaveOut);
+                setPeople("count" in r ? r.count : null);
+                setError("error" in r ? r.error : null);
+              })
+            }
+          >
+            Count them
+          </button>
+          {people !== null && <p className="text-label text-foreground">{people} people, admins left out</p>}
+          {error && <p className="text-caption text-no-ink">{error}</p>}
+        </div>
+        {people !== null && people > 0 && (
+          <ActionButton
+            key={people}
+            label={`Send to ${people} people`}
+            danger
+            confirmWord="SEND"
+            help="Each person is told straight away and the days start now. It can't be unsent; the stake_gifts flag pauses it."
+            action={(reason) => all({ leaveOut, expect: people, reason })}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

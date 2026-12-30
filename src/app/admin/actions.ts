@@ -13,7 +13,8 @@ import { isMoneyFlag, teamOnly } from "@/lib/chain/team";
 import { moneyPaused, networkChecks, switchBlockers, syncNetwork } from "@/lib/chain/network";
 import { holdPayout } from "@/lib/chain/hold-payout";
 import { sendTestAlert } from "@/lib/telegram/result-alert";
-import type { Network } from "@/lib/chain/config";
+import { chainConfig, type Network } from "@/lib/chain/config";
+import { GIFT_CAMPAIGN, GIFT_CENTS, GIFT_DAYS } from "@/lib/gifts/campaign";
 
 // Every admin action: the role is re-checked here on the server, a reason
 // is required for anything that affects a person or money, and each one is
@@ -397,6 +398,74 @@ export async function updateSignupGrant(input: { enabled: boolean; dollars: stri
   await recordAdminAction({ adminId: me.userId, via: me.via, action: "update_signup_grant", targetType: "setting", targetId: "signup_grant", reason: input.reason, before, after });
   revalidatePath("/admin/settings");
   return { ok: true, message: input.enabled ? `New accounts get $${(cents / 100).toFixed(2)}, up to $${(cap / 100).toFixed(2)} a day.` : "Sign-up grant off." };
+}
+
+const usernames = (text: string) => text.split(/[\s,]+/).map((u) => u.replace(/^@/, "").toLowerCase()).filter(Boolean);
+
+const GIFT_ERRORS: Record<string, string> = {
+  list_changed: "The list changed since you counted it. Count again, then send.",
+  too_many: "That's over 200 people. Nothing was sent.",
+  no_wallet: "That account has no wallet yet.",
+};
+
+/** Sends the free stake to one person, to try it. Giving it twice does nothing. */
+export async function sendGiftTo(username: string, reason: string): Promise<ActionResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return fail(me.error);
+  if (needReason(reason)) return fail("Add a reason.");
+  await syncNetwork(true);
+  const cfg = chainConfig();
+  if (!cfg) return fail("The network isn't set up.");
+  const { data: p } = await db().from("profiles").select("id").eq("username", username.trim().replace(/^@/, "").toLowerCase()).maybeSingle();
+  if (!p) return fail("No account with that username.");
+  const { data, error } = await db().rpc("send_stake_gifts", { p_campaign: GIFT_CAMPAIGN, p_cents: GIFT_CENTS, p_days: GIFT_DAYS, p_chain_id: cfg.chain.id, p_only: p.id });
+  if (error) return fail(GIFT_ERRORS[error.message] ?? error.message);
+  if (Number(data) === 0) return fail("They already have this gift.");
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: "send_gift", targetType: "user", targetId: p.id as string, reason, after: { cents: GIFT_CENTS, days: GIFT_DAYS }, userId: p.id as string });
+  revalidatePath("/admin/settings");
+  return { ok: true, message: `Sent to @${username.trim().replace(/^@/, "")}.` };
+}
+
+/** How many people a gift to everyone would reach right now. */
+export async function countGift(leaveOut: string): Promise<{ count: number } | { error: string }> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return { error: me.error };
+  const { data, error } = await db().rpc("gift_people", { p_campaign: GIFT_CAMPAIGN, p_leave_out: usernames(leaveOut) });
+  return error ? { error: error.message } : { count: ((data ?? []) as unknown[]).length };
+}
+
+/** Sends it to everyone counted. If the number has changed since, nothing is sent. */
+export async function sendGiftToAll(input: { leaveOut: string; expect: number; reason: string }): Promise<ActionResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return fail(me.error);
+  if (needReason(input.reason)) return fail("Add a reason.");
+  await syncNetwork(true);
+  const cfg = chainConfig();
+  if (!cfg) return fail("The network isn't set up.");
+  const { data, error } = await db().rpc("send_stake_gifts", {
+    p_campaign: GIFT_CAMPAIGN,
+    p_cents: GIFT_CENTS,
+    p_days: GIFT_DAYS,
+    p_chain_id: cfg.chain.id,
+    p_leave_out: usernames(input.leaveOut),
+    p_expect: input.expect,
+  });
+  if (error) return fail(GIFT_ERRORS[error.message] ?? error.message);
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: "send_gift_all", targetType: "setting", targetId: GIFT_CAMPAIGN, reason: input.reason, after: { people: data, cents: GIFT_CENTS, days: GIFT_DAYS, left_out: usernames(input.leaveOut) } });
+  revalidatePath("/admin/settings");
+  return { ok: true, message: `Sent to ${data} people. It ends in ${GIFT_DAYS} days.` };
+}
+
+/** Marks a room as a founders room, where free stakes can be used. */
+export async function setFoundersRoom(roomId: string, on: boolean, reason: string): Promise<ActionResult> {
+  const me = await adminForAction("owner");
+  if ("error" in me) return fail(me.error);
+  if (needReason(reason)) return fail("Add a reason.");
+  const { data, error } = await db().from("rooms").update({ founders: on }).eq("id", roomId).select("id").maybeSingle();
+  if (error || !data) return fail(error?.message ?? "Room not found.");
+  await recordAdminAction({ adminId: me.userId, via: me.via, action: "founders_room", targetType: "room", targetId: roomId, reason, after: { founders: on }, roomId });
+  revalidatePath(`/admin/rooms/${roomId}`);
+  return { ok: true, message: on ? "This is a founders room now." : "No longer a founders room." };
 }
 
 export async function updateFaucet(input: { enabled: boolean; dollars: string; cooldownHours: string; dailyCapDollars: string; reason: string }): Promise<ActionResult> {

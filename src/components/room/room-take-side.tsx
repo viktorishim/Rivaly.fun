@@ -18,6 +18,7 @@ export function RoomTakeSide({
   preselect,
   canCall = false,
   pool = null,
+  founders = false,
 }: {
   roomId: string;
   minStakeCents: number;
@@ -26,6 +27,7 @@ export function RoomTakeSide({
   preselect: EntrySide | null;
   canCall?: boolean;
   pool?: { yesCents: number; noCents: number; feeBps: number; hostFeeBps: number } | null;
+  founders?: boolean;
 }) {
   const sheetSide = useStakeSheet();
   const setSheetSide = openStakeSheet;
@@ -46,6 +48,7 @@ export function RoomTakeSide({
       returnPath={returnPath}
       canCall={canCall}
       pool={pool}
+      founders={founders}
     />
   );
 

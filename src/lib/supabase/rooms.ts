@@ -17,7 +17,7 @@ export type { RoomWithTotals };
 export { splitPctFromTotals } from "@/lib/supabase/room-mapper";
 
 async function readRoom(db: SupabaseClient, id: string): Promise<RoomWithTotals | null> {
-  const { data, error } = await db.from("rooms").select(ROOM_COLUMNS).eq("id", id).maybeSingle();
+  const { data, error } = await db.from("rooms").select(`${ROOM_COLUMNS}, founders`).eq("id", id).maybeSingle();
   // "Couldn't read it" isn't "not found"; an id that isn't one (22P02) is.
   if (error && error.code !== "22P02") throw new Error(error.message);
   return data ? mapRoomRow(data as RoomRow) : null;

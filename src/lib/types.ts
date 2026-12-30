@@ -230,6 +230,8 @@ export interface Room {
   /** Rivaly's and the host's cut of the winners' profit, in basis points (300 = 3%). 0 = no fee. */
   feeBps?: number;
   hostFeeBps?: number;
+  /** A founders room: where a free stake can be used. */
+  founders?: boolean;
 }
 
 export type EntrySide = "yes" | "no";

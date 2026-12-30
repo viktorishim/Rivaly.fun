@@ -31,6 +31,7 @@ export interface RoomRow {
   resolved_outcome: "yes" | "no" | "void" | null;
   fee_bps?: number | null;
   host_fee_bps?: number | null;
+  founders?: boolean | null;
   fee_plan?: { rivalyBps: number; hostBps: number } | null;
 }
 
@@ -70,6 +71,7 @@ export function mapRoomRow(row: RoomRow): RoomWithTotals {
     resolvedOutcome: row.resolved_outcome,
     // What the fee actually is: the frozen plan once the room has paid out,
     // otherwise the rates it was created with.
+    founders: row.founders === true,
     feeBps: row.fee_plan?.rivalyBps ?? row.fee_bps ?? 0,
     hostFeeBps: row.fee_plan?.hostBps ?? row.host_fee_bps ?? 0,
   };

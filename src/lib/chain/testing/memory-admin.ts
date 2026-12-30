@@ -71,6 +71,10 @@ class Query implements PromiseLike<Result> {
     this.filters.push((r) => typeof r[col] === "string" && re.test(r[col] as string));
     return this;
   }
+  gt(col: string, v: string) {
+    this.filters.push((r) => String(r[col]) > v);
+    return this;
+  }
   lt(col: string, v: string) {
     this.filters.push((r) => String(r[col]) < v);
     return this;

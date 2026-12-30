@@ -7,7 +7,7 @@ import { planSettlement } from "@/lib/settlement/payouts";
 import { explorerTxUrl } from "@/lib/wallet/constants";
 import { DataTable, Kpi, KpiGrid, Mono, PageHeader, Section, StatePill, num, usd, when, type Column } from "@/components/admin/ui";
 import { ActionButton } from "@/components/admin/admin-forms";
-import { holdRoomPayout, rerunSettlement, voidRoom } from "@/app/admin/actions";
+import { holdRoomPayout, rerunSettlement, setFoundersRoom, voidRoom } from "@/app/admin/actions";
 import { chainConfig } from "@/lib/chain/config";
 import { payoutStatus } from "@/lib/chain/payout-status";
 import { syncNetwork } from "@/lib/chain/network";
@@ -132,6 +132,12 @@ export default async function RoomDetail({ params }: { params: Promise<{ id: str
           <Kpi label="Paid out · still owed" value={usd(paid)} sub={owed ? `${usd(owed)} owed` : "nothing owed"} tone={owed ? "warn" : "neutral"} />
         </KpiGrid>
       </Section>
+
+      {atLeast(me.role, "owner") && ["open", "live"].includes(room.status) && (
+        <Section title="Founders room" hint="Free stakes can only be used in founders rooms">
+          <ActionButton label={room.founders ? "Stop being a founders room" : "Make this a founders room"} action={setFoundersRoom.bind(null, room.id, !room.founders)} />
+        </Section>
+      )}
 
       <Section title="Participants & distribution">
         <DataTable columns={people} rows={entries} empty="No stakes." />

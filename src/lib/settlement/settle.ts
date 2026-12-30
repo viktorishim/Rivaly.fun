@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { MarketSideDefinition, MatchStatus } from "@/lib/types";
 import { decideSettlement, eventFact, resolveMarket, type MatchEventFact, type MatchFacts, type Pending } from "./resolve";
 import { payElysiumRoom, watchElysiumRoom } from "./settle-elysium";
+import { recoverGifts } from "@/lib/gifts/gifts";
 import { elysiumReady, recoverElysiumStakes, returnUnrecordedRooms } from "@/lib/chain/stake-flow";
 import { recoverTips } from "@/lib/tips/flow";
 import { recoverElysiumClaims } from "@/lib/chain/fees";
@@ -273,6 +274,8 @@ export async function settleDueRooms(budgetMs = 45_000): Promise<SettleRunResult
     console.error("[settlement] elysium stake recovery:", e instanceof Error ? e.message : e);
     return 0;
   });
+  // After the stakes: a gift ends up wherever its stake did.
+  await recoverGifts(admin).catch((e) => console.error("[settlement] free stake recovery:", e instanceof Error ? e.message : e));
   await recoverElysiumClaims(admin).catch((e) => console.error("[settlement] elysium claim recovery:", e instanceof Error ? e.message : e));
   await recoverTips(admin).catch((e) => console.error("[settlement] tip recovery:", e instanceof Error ? e.message : e));
   await returnUnrecordedRooms(admin).catch((e) => console.error("[settlement] elysium unrecorded rooms:", e instanceof Error ? e.message : e));

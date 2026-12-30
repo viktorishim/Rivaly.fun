@@ -25,6 +25,7 @@ import type { Hex } from "viem";
 import { contractCapCents } from "@/lib/chain/stake-cap";
 import { lowestCap } from "@/lib/stake-limits";
 import { moneyBlocked, stakeBlocked, syncNetwork } from "@/lib/chain/network";
+import { activeGift, fundGift, settleGift, type Gift } from "@/lib/gifts/gifts";
 
 // Every stake is a gasless stake into RivalyRooms on Elysium, signed by the
 // user's own embedded wallet, in two steps:
@@ -170,6 +171,7 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
   if (!elysiumReady()) return PAUSED;
   if (!evmWallet) return NO_WALLET;
   let result: Omit<Validated, "userId" | "wallet">;
+  let gift: Gift | null = null;
   const feesOn = Boolean(settings?.fees_enabled);
   const feeBps = feesOn ? Number(settings?.rivaly_fee_bps ?? 0) : 0;
   const hostFeeBps = feesOn ? Number(settings?.host_fee_bps ?? 0) : 0;
@@ -273,7 +275,7 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
     // what got the user this far (room_by_invite_code).
     const { data: room, error: roomError } = await admin
       .from("rooms")
-      .select("id, status, match_id, min_stake_cents, max_stake_cents, custody, fee_bps, host_fee_bps, chain_host, chain_lock_at, chain_expires_at")
+      .select("id, status, match_id, min_stake_cents, max_stake_cents, custody, fee_bps, host_fee_bps, chain_host, chain_lock_at, chain_expires_at, founders")
       .eq("id", roomId)
       .maybeSingle();
     if (roomError) return UNCHECKED;
@@ -298,7 +300,10 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
     // stake signed, and the contract refuses any other.
     const elysium = room.custody === "elysium" ? joinTerms(room, side, amountCents) : null;
     if (!elysium) return { ok: false, error: DB_ERRORS.room_closed };
-    result = { amountCents, side, roomId, elysium, payload: { p_room: roomId, custody: room.custody } };
+    // A free stake is used first, and only in founders rooms.
+    if (room.founders === true) gift = await activeGift(admin, user.id);
+    if (gift && gift.cents > amountCents) gift = null;
+    result = { amountCents, side, roomId, elysium, payload: { p_room: roomId, custody: room.custody, ...(gift ? { gift_id: gift.id } : {}) } };
   }
 
   if (platformMax !== null && result.amountCents > platformMax) {
@@ -307,7 +312,7 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
 
   try {
     const cents = await walletCents(evmWallet);
-    if (cents < result.amountCents) {
+    if (cents + (gift?.cents ?? 0) < result.amountCents) {
       return {
         ok: false,
         error: `Your wallet has $${(cents / 100).toFixed(2)} USDC — add USDC or lower the stake.`,
@@ -474,6 +479,7 @@ export async function submitElysiumStake(
     return { ok: false, error: DB_ERRORS.stakes_closed };
   }
 
+  const giftId = (intent.payload as { gift_id?: string } | null)?.gift_id ?? null;
   try {
     const res = await submitElysium(
       admin,
@@ -484,7 +490,20 @@ export async function submitElysiumStake(
         usdcPermit: (signatures.usdcPermit ?? null) as Hex | null,
       },
       timer,
+      giftId
+        ? () =>
+            fundGift(admin, {
+              giftId,
+              userId: user.id,
+              intentId,
+              roomId: String(intent.room_id),
+              wallet: String(intent.wallet_address),
+              amountCents: Number(intent.amount_cents),
+            })
+        : undefined,
     );
+    // Still confirming: recovery finishes the gift with the stake.
+    if (giftId && (res.ok || !res.pending)) await settleGift(admin, giftId, res.ok);
     timer.done(res.ok, { kind: String(intent.kind) });
     if (!res.ok) return res.pending ? { ok: false, error: res.error, pending: true } : { ok: false, error: res.error };
     return { ok: true, roomId: res.roomId, inviteCode: res.inviteCode, signature: res.txHash };

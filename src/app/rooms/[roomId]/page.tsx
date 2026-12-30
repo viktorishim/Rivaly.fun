@@ -328,6 +328,7 @@ export default async function RoomPage({
                       : "Winners split the whole pool by stake — no fee",
                 },
                 { label: "Room", value: room.visibility === "private" ? `Private · ${room.inviteCode}` : "Public" },
+                ...(room.founders ? [{ label: "Type", value: "Founders room" }] : []),
                 { label: "Rivals", value: String(room.participantCount) },
               ]}
             />
@@ -379,6 +380,7 @@ export default async function RoomPage({
                   returnPath={sharePath}
                   preselect={preselect}
                   canCall={room.visibility === "public"}
+                  founders={room.founders === true}
                   pool={{ yesCents: room.yesTotalCents ?? 0, noCents: room.noTotalCents ?? 0, feeBps: room.feeBps ?? 0, hostFeeBps: room.hostFeeBps ?? 0 }}
                 />
               ))}

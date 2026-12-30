@@ -28,6 +28,7 @@ const TOC = [
   { id: "settlement", label: "How rooms settle" },
   { id: "refunds", label: "Refunds" },
   { id: "fees", label: "Fees" },
+  { id: "free-stakes", label: "Free stakes" },
   { id: "hosting", label: "Hosting and host earnings" },
   { id: "fair-play", label: "Fair play" },
   { id: "community", label: "Chat, posts and conduct" },
@@ -227,6 +228,20 @@ export default function TermsPage() {
           ]}
         />
         <p>If we change our standard fee, the change applies only to rooms created afterwards.</p>
+      </DocSection>
+
+      <DocSection id="free-stakes" n={n("free-stakes")} title="Free stakes">
+        <p>From time to time we may give an account a free stake. When we do:</p>
+        <DocList
+          items={[
+            <>It can only be staked in a founders room, before the end date shown with it. After that it disappears.</>,
+            <>It is shown with your balance and marked as a free stake. It can&rsquo;t be withdrawn, tipped or used in other rooms.</>,
+            <>It is used first when you stake in a founders room, and you can add your own money to the same stake.</>,
+            <>If your side wins, the whole payout is yours, including the free stake. If it loses, the free stake is gone.</>,
+            <>If the room is refunded, the free stake is refunded to your wallet with the rest.</>,
+            <>One per person. We may withhold or cancel an unused free stake where accounts are made to collect more than one.</>,
+          ]}
+        />
       </DocSection>
 
       <DocSection id="hosting" n={n("hosting")} title="Hosting and host earnings">
