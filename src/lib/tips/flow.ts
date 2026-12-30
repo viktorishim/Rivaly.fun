@@ -24,6 +24,7 @@ import { SendError } from "../chain/sends.ts";
 import { chainReader, verifyUserSignature } from "../chain/server.ts";
 import { evmAddress, queueDeps } from "../chain/stake-flow.ts";
 import { usdcCents } from "../chain/stakes.ts";
+import { giftHold } from "../gifts/hold.ts";
 import { approveWithdrawal, spendApproval } from "../withdraw-pin/gate.ts";
 import type { PinStep } from "../withdraw-pin/types.ts";
 import { draftTip, encodeTipCall, tipDraftFromJson, tipDraftToJson, tipKey, tipMessages, type TipDraft, type TipSignatures } from "./draft.ts";
@@ -201,6 +202,8 @@ export async function prepareTip(admin: Admin, me: Sender, tip: TipTo, pin?: unk
     console.error("[tips] prepare failed", e);
     return { ok: false, error: RETRY };
   }
+  const held = await giftHold(admin, me.userId, tip.paidCents, () => usdcCents(chainReader(), cfg, me.wallet));
+  if (held) return { ok: false, error: held };
   // Last, so a tip that couldn't go anyway never costs a PIN try.
   const stopped = await pinGate(() => approveWithdrawal(admin, me.userId, tipFingerprint(draft), pin));
   if (stopped) return { ok: false, ...stopped };
@@ -254,6 +257,9 @@ export async function submitTip(admin: Admin, me: Sender, tip: { toId: string; n
   } catch {
     return { ok: false, error: RETRY };
   }
+
+  const held = await giftHold(admin, me.userId, paidCents, () => usdcCents(chainReader(), cfg, me.wallet));
+  if (held) return { ok: false, error: held };
 
   const key = tipKey(me.wallet, d.nonce);
   const note = typeof tip.note === "string" ? cleanNote(tip.note) : "";

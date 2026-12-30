@@ -1,7 +1,7 @@
 import { atLeast, requireAdmin } from "@/lib/admin/guard";
 import { db, displayName } from "@/lib/admin/data";
 import { GIFT_CAMPAIGN } from "@/lib/gifts/campaign";
-import { GIFTS_FLAG } from "@/lib/gifts/gifts";
+import { GIFTS_FLAG } from "@/lib/gifts/hold";
 import { Kpi, KpiGrid, PageHeader, Section, Tabs, when } from "@/components/admin/ui";
 import { ActionButton, AddAdminForm, FaucetForm, FeesForm, FlagSwitch, GiftForm, LimitsForm, MoneyTeamForm, NetworkForm, SignupGrantForm, SmallAction } from "@/components/admin/admin-forms";
 import { addAdmin, addMoneyTeam, countGift, sendGiftTo, sendGiftToAll, removeAdmin, removeMoneyTeam, setFeatureFlag, setMoneyPaused, setTeamOnly, switchNetwork, testResultAlert, updateFees, updateFaucet, updateLimits, updateSignupGrant } from "@/app/admin/actions";

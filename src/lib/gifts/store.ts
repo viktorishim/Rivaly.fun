@@ -14,11 +14,15 @@ export interface GiftRoom {
   kickoffAt: string;
   people: number;
   poolCents: number;
+  /** The only side it works on for now, or null for either. */
+  side: "yes" | "no" | null;
 }
 export interface MyGift {
   cents: number;
   expiresAt: string;
   opened: boolean;
+  /** Already counted in their wallet balance. */
+  inWallet: boolean;
   rooms: GiftRoom[];
 }
 interface State {
@@ -59,6 +63,9 @@ export async function loadGift(userId: string | null): Promise<MyGift | null> {
   if (gift) endTimer = window.setTimeout(() => set(NONE), Math.max(0, Math.min(+new Date(gift.expiresAt) - Date.now(), 2 ** 31 - 1)));
   return gift;
 }
+
+/** What to add to the wallet balance to show it with the free stake. */
+export const giftOnTop = (gift: MyGift | null) => (gift && !gift.inWallet ? gift.cents : 0);
 
 export const refreshGift = () => loadGift(owner);
 export const openGift = () => state.gift && set({ open: true });

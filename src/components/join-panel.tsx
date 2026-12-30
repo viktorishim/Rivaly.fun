@@ -8,6 +8,7 @@ import type { EntrySide } from "@/lib/types";
 import { formatMoney } from "@/lib/mock-data";
 import { useCurrentUser } from "./current-user-provider";
 import { openAuthModal } from "@/lib/auth-modal-store";
+import { GiftMark } from "./gifts/gift-button";
 import { refreshGift, useGift } from "@/lib/gifts/store";
 import { useStakeable } from "@/lib/wallet/use-stakeable";
 import { StakeInput, stakeError } from "./create-room/bet-step";
@@ -67,14 +68,17 @@ export function JoinPanel({
   const router = useRouter();
   const currentUser = useCurrentUser();
   const { gift } = useGift();
-  const giftCents = founders && gift ? gift.cents : 0;
   const wallet = useStakeable();
-  // What they can stake here: their own money, plus the free stake if it works in this room.
-  const stakeable = { ...wallet, availableCents: wallet.availableCents === null ? null : wallet.availableCents + giftCents };
+  const [side, setSide] = useState<EntrySide>(initialSide ?? "yes");
+  // A free stake goes against someone: it works on a side once there's money on the other.
+  const across = pool ? (side === "yes" ? pool.noCents : pool.yesCents) : 1;
+  const giftCents = founders && gift && across > 0 ? gift.cents : 0;
+  const giftWaits = founders && gift !== null && across === 0;
+  // What they can stake here: their own money, plus the free stake if it works in this room (one already in the wallet is only left out where it doesn't).
+  const stakeable = { ...wallet, availableCents: wallet.availableCents === null ? null : wallet.availableCents + (gift?.inWallet ? giftCents - gift.cents : giftCents) };
   // Never below the $1 floor, even on rooms made before it existed.
   const limits = { minCents: Math.max(MIN_STAKE_FLOOR_CENTS, minStakeCents), maxCents: maxStakeCents, error: null };
   const suggested = Math.max(minStakeCents, SUGGESTED_STAKE_CENTS);
-  const [side, setSide] = useState<EntrySide>(initialSide ?? "yes");
   const [stakeDollars, setStakeDollars] = useState(
     centsToStake(maxStakeCents === null ? suggested : Math.min(suggested, maxStakeCents)),
   );
@@ -220,6 +224,12 @@ export function JoinPanel({
         hasLoaded={stakeable.hasLoaded}
         giftCents={giftCents}
       />
+      {giftWaits && !entered && (
+        <p className="flex items-center gap-2 text-caption text-secondary">
+          <GiftMark size={18} />
+          Your free stake works on {SIDE[side === "yes" ? "no" : "yes"].label} right now. It needs someone to play against.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="text-caption text-no-ink">

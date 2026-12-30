@@ -236,8 +236,11 @@ export default function TermsPage() {
           items={[
             <>It can only be staked in a founders room, before the end date shown with it. After that it disappears.</>,
             <>It is shown with your balance and marked as a free stake. It can&rsquo;t be withdrawn, tipped or used in other rooms.</>,
+            <>It can only go on a side once someone has staked on the other side, so there is always someone to play against.</>,
+            <>While it is being placed, for a few seconds, nothing else can leave your wallet.</>,
             <>It is used first when you stake in a founders room, and you can add your own money to the same stake.</>,
             <>If your side wins, the whole payout is yours, including the free stake. If it loses, the free stake is gone.</>,
+            <>If a stake doesn&rsquo;t go through, it stays a free stake, with the same rules, until its end date.</>,
             <>If the room is refunded, the free stake is refunded to your wallet with the rest.</>,
             <>One per person. We may withhold or cancel an unused free stake where accounts are made to collect more than one.</>,
           ]}

@@ -94,7 +94,7 @@ export function GiftBody({ gift, onClose, onOpened }: { gift: MyGift; onClose: (
 
 function RoomRow({ room, onClose }: { room: GiftRoom; onClose: () => void }) {
   return (
-    <Link href={`/rooms/${room.id}`} onClick={onClose} className="press-row flex items-center gap-3 border-b border-line px-4 py-3.5 last:border-0">
+    <Link href={`/rooms/${room.id}${room.side ? `?side=${room.side}` : ""}`} onClick={onClose} className="press-row flex items-center gap-3 border-b border-line px-4 py-3.5 last:border-0">
       <span className="flex shrink-0 -space-x-1.5">
         <TeamCrest name={room.home} size={26} />
         <TeamCrest name={room.away} size={26} />
@@ -103,7 +103,7 @@ function RoomRow({ room, onClose }: { room: GiftRoom; onClose: () => void }) {
         <span className="block truncate text-body font-semibold text-foreground">{room.claim}</span>
         <span className="mt-0.5 block truncate text-caption text-secondary">
           {endsLabel(room.kickoffAt)}
-          {room.people > 0 && ` · ${room.people} in`}
+          {room.side ? ` · works on ${room.side.toUpperCase()}` : room.people > 0 && ` · ${room.people} in`}
         </span>
       </span>
       <svg width="16" height="16" viewBox="0 0 16 16" className="shrink-0 text-tertiary" aria-hidden>

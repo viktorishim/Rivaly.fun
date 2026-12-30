@@ -15,6 +15,9 @@ import { createPayload, joinTerms, newRoomTerms, prepareElysium, recoverElysiumS
 import { readPosition, usdcCents, type RoomTerms } from "../chain/stakes.ts";
 import { signStakeDraft } from "../chain/sign-stake.ts";
 import { MemoryAdmin } from "../chain/testing/memory-admin.ts";
+import { draftSend, sendDraftToJson, sendMessages } from "../chain/sends.ts";
+import { submitSend } from "../chain/send-flow.ts";
+import { GIFT_HOLD, giftHold } from "./hold.ts";
 import { activeGift, fundGift, recoverGifts, settleGift } from "./gifts.ts";
 
 const URL = process.env.ANVIL_URL;
@@ -80,15 +83,16 @@ describe("free stakes", { skip: !URL && "ANVIL_URL not set" }, () => {
     const r = await submitElysium(admin, host.id, s.intent, s.sigs);
     assert.ok(r.ok, JSON.stringify(r));
     db.rows("rooms").find((x) => x.id === terms.roomUuid)!.founders = founders;
+    Object.assign(db.rows("rooms").find((x) => x.id === terms.roomUuid)!, { yes_total_cents: 100, no_total_cents: 0 });
     return terms.roomUuid;
   }
   /** A stake with a gift, wired as app/rooms/actions.ts wires it. */
-  async function stakeWithGift(user: User, giftId: string, roomId: string, cents: number, between?: () => Promise<void>, afterFunding?: () => Promise<void>) {
+  async function stakeWithGift(user: User, giftId: string, roomId: string, cents: number, between?: () => Promise<void>, afterFunding?: () => Promise<void>, side: "yes" | "no" = "no") {
     const r = db.rows("rooms").find((x) => x.id === roomId)!;
-    const s = await signed(user, "join", joinTerms(r as Parameters<typeof joinTerms>[0], "no", cents)!, { p_room: roomId, custody: "elysium", gift_id: giftId });
+    const s = await signed(user, "join", joinTerms(r as Parameters<typeof joinTerms>[0], side, cents)!, { p_room: roomId, custody: "elysium", gift_id: giftId });
     await between?.();
     const res = await submitElysium(admin, user.id, s.intent, s.sigs, undefined, async (stake) => {
-      const funded = await fundGift(admin, { giftId, userId: user.id, intentId: s.intent.id, roomId, wallet: user.account.address, amountCents: cents, stake });
+      const funded = await fundGift(admin, { giftId, userId: user.id, intentId: s.intent.id, roomId, wallet: user.account.address, amountCents: cents, side, stake });
       if (funded.ok) await afterFunding?.();
       return funded;
     });
@@ -208,13 +212,13 @@ describe("free stakes", { skip: !URL && "ANVIL_URL not set" }, () => {
     const b = await newUser(0);
     const gb = give(b);
     const ib = intent("failed");
-    assert.deepEqual(await fundGift(admin, { giftId: gb, userId: b.id, intentId: ib, roomId: r, wallet: b.account.address, amountCents: 100, stake: anyStake }), { ok: true });
+    assert.deepEqual(await fundGift(admin, { giftId: gb, userId: b.id, intentId: ib, roomId: r, wallet: b.account.address, amountCents: 100, side: "no", stake: anyStake }), { ok: true });
     giftRow(gb).updated_at = old();
     // Sent, and the stake landed.
     const c = await newUser(0);
     const gc = give(c);
     const ic = intent("completed");
-    assert.ok((await fundGift(admin, { giftId: gc, userId: c.id, intentId: ic, roomId: r, wallet: c.account.address, amountCents: 100, stake: anyStake })).ok);
+    assert.ok((await fundGift(admin, { giftId: gc, userId: c.id, intentId: ic, roomId: r, wallet: c.account.address, amountCents: 100, side: "no", stake: anyStake })).ok);
     giftRow(gc).updated_at = old();
     // Still being worked on: left alone.
     const d = await newUser(0);
@@ -316,10 +320,112 @@ describe("free stakes", { skip: !URL && "ANVIL_URL not set" }, () => {
     const had = await usdc(welcome);
     assert.equal((await stakeWithGift(u, g, a, 100, undefined, () => move(u.account, 100))).res.ok, false);
     assert.equal(giftRow(g).status, "returned");
-    assert.equal(await activeGift(admin, u.id), null);
     assert.equal((await stakeWithGift(u, g, b, 100)).res.ok, false);
+    assert.equal(giftRow(g).status, "returned");
     assert.equal(await usdc(welcome), had - 100);
     paidOnce();
+  });
+
+  it("nobody on the other side: refused, so a gift can't come back as cash from an empty room", async () => {
+    const [u, r] = [await newUser(0), await room()];
+    const g = give(u);
+    const had = await usdc(welcome);
+    assert.equal((await stakeWithGift(u, g, r, 100, undefined, undefined, "yes")).res.ok, false);
+    assert.equal(await usdc(welcome), had);
+    assert.equal(giftRow(g).status, "ready");
+    db.rows("rooms").find((x) => x.id === r)!.no_total_cents = 100;
+    assert.ok((await stakeWithGift(u, g, r, 100, undefined, undefined, "yes")).res.ok);
+  });
+
+  it("while it's being placed, withdrawals are held; before and after, they aren't", async () => {
+    const [u, r] = [await newUser(400), await room()];
+    const g = give(u);
+    const out = "0x000000000000000000000000000000000000bEEF" as Address;
+    // Past the balance and signature checks, straight to the hold: the PIN is never reached.
+    const held = async () => {
+      const draft = await draftSend(reader, cfg, u.account.address, out, 100);
+      const m = sendMessages(draft);
+      const sigs = { send: await u.account.signTypedData(m.send as never), usdcPermit: m.usdcPermit ? await u.account.signTypedData(m.usdcPermit as never) : null };
+      const res = await submitSend(admin, u.id, u.account.address, sendDraftToJson(draft), sigs);
+      return !res.ok && res.error === GIFT_HOLD;
+    };
+    assert.equal(await giftHold(admin, u.id, 100, async () => 400), null);
+    let during = false;
+    assert.ok((await stakeWithGift(u, g, r, 500, undefined, async () => void (during = await held()))).res.ok);
+    assert.equal(during, true);
+    assert.equal(await giftHold(admin, u.id, 100, async () => 400), null);
+    // A record stuck by a fault never holds a wallet for long.
+    Object.assign(giftRow(g), { status: "funded", updated_at: new Date(Date.now() - 11 * 60_000).toISOString() });
+    assert.equal(await giftHold(admin, u.id, 100, async () => 400), null);
+  });
+
+  it("a stake that fails after the $1 arrives: it stays a free stake, and the same $1 is used next time", async () => {
+    const [u, a, b] = [await newUser(300), await room(), await room()];
+    const g = give(u);
+    const had = await usdc(welcome);
+    const guardian = "0x00000000000000000000000000000000000000Ad" as Address;
+    const contractCall = async (account: PrivateKeyAccount | Address, fn: string) => {
+      const w = createWalletClient({ account, chain: foundry, transport });
+      await reader.waitForTransactionReceipt({ hash: await w.writeContract({ address: cfg.rooms, abi: artifact("RivalyRooms").abi, functionName: fn, args: [] }) });
+    };
+    await test.impersonateAccount({ address: guardian });
+    // Everything stops in the second between the two.
+    assert.equal((await stakeWithGift(u, g, a, 100, undefined, () => contractCall(guardian, "pauseStakes"))).res.ok, false);
+    await contractCall(owner, "unpauseStakes");
+    assert.equal(await usdc(welcome), had - 100);
+    assert.equal(await usdc(u.account.address), 400);
+    assert.equal(giftRow(g).status, "returned");
+    assert.equal((await activeGift(admin, u.id))?.inWallet, true);
+
+    // Their own $3 can leave. The free $1 can't.
+    const out = "0x000000000000000000000000000000000000bEEF" as Address;
+    const withdraw = async (cents: number) => {
+      const draft = await draftSend(reader, cfg, u.account.address, out, cents);
+      const m = sendMessages(draft);
+      const sigs = { send: await u.account.signTypedData(m.send as never), usdcPermit: m.usdcPermit ? await u.account.signTypedData(m.usdcPermit as never) : null };
+      return submitSend(admin, u.id, u.account.address, sendDraftToJson(draft), sigs);
+    };
+    const all = await withdraw(400);
+    assert.ok(!all.ok && /free stake/.test(all.error), JSON.stringify(all));
+    assert.ok(await giftHold(admin, u.id, 301, async () => 400));
+    assert.equal(await giftHold(admin, u.id, 300, async () => 400), null);
+
+    // Tapped again, many times at once: in one room, once, with nothing more from the gift wallet.
+    const again = await Promise.all([a, b, a, b, a].map((r) => stakeWithGift(u, g, r, 100)));
+    assert.equal(again.filter((x) => x.res.ok).length, 1, JSON.stringify(again.map((x) => x.res)));
+    assert.equal(await usdc(welcome), had - 100);
+    assert.equal(await usdc(u.account.address), 300);
+    assert.equal(giftRow(g).status, "used");
+    assert.equal(await giftHold(admin, u.id, 300, async () => 300), null);
+    paidOnce();
+  });
+
+  it("their own money is never stuck: ended, switched off, or the lookup failing", async () => {
+    const u = await newUser(0);
+    const g = give(u, { status: "returned" });
+    const ask = () => giftHold(admin, u.id, 100, async () => 100);
+    assert.ok(await ask());
+    db.rows("feature_flags")[0].enabled = false;
+    assert.equal(await ask(), null);
+    db.rows("feature_flags")[0].enabled = true;
+    giftRow(g).expires_at = new Date(Date.now() - 1000).toISOString();
+    assert.equal(await ask(), null);
+    assert.equal(await activeGift(admin, u.id), null);
+    const broken = { from: () => { throw new Error("down"); } } as unknown as Admin;
+    assert.equal(await giftHold(broken, u.id, 100, async () => 100), null);
+  });
+
+  it("a withdrawal already on its way: the gift waits for it", async () => {
+    const [u, r] = [await newUser(400), await room()];
+    const g = give(u);
+    const had = await usdc(welcome);
+    const open = store.open.bind(store);
+    store.open = async (c, from) => [...(await open(c, from)), { user_id: u.id, kind: "withdraw", status: "sent" } as never];
+    const res = await fundGift(admin, { giftId: g, userId: u.id, intentId: crypto.randomUUID(), roomId: r, wallet: u.account.address, amountCents: 500, side: "no", stake: { to: owner.address, data: "0x" } });
+    store.open = open;
+    assert.equal(res.ok, false);
+    assert.equal(giftRow(g).status, "ready");
+    assert.equal(await usdc(welcome), had);
   });
 
   it("a very late request can't reopen a gift a newer stake has claimed", async () => {

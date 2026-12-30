@@ -25,7 +25,8 @@ import type { Hex } from "viem";
 import { contractCapCents } from "@/lib/chain/stake-cap";
 import { lowestCap } from "@/lib/stake-limits";
 import { moneyBlocked, stakeBlocked, syncNetwork } from "@/lib/chain/network";
-import { activeGift, fundGift, settleGift, type Gift } from "@/lib/gifts/gifts";
+import { activeGift, fundGift, NO_RIVAL, settleGift, type Gift } from "@/lib/gifts/gifts";
+import { giftHold, hasRival } from "@/lib/gifts/hold";
 
 // Every stake is a gasless stake into RivalyRooms on Elysium, signed by the
 // user's own embedded wallet, in two steps:
@@ -172,6 +173,7 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
   if (!evmWallet) return NO_WALLET;
   let result: Omit<Validated, "userId" | "wallet">;
   let gift: Gift | null = null;
+  let giftNeedsRival = false;
   const feesOn = Boolean(settings?.fees_enabled);
   const feeBps = feesOn ? Number(settings?.rivaly_fee_bps ?? 0) : 0;
   const hostFeeBps = feesOn ? Number(settings?.host_fee_bps ?? 0) : 0;
@@ -275,7 +277,7 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
     // what got the user this far (room_by_invite_code).
     const { data: room, error: roomError } = await admin
       .from("rooms")
-      .select("id, status, match_id, min_stake_cents, max_stake_cents, custody, fee_bps, host_fee_bps, chain_host, chain_lock_at, chain_expires_at, founders")
+      .select("id, status, match_id, min_stake_cents, max_stake_cents, custody, fee_bps, host_fee_bps, chain_host, chain_lock_at, chain_expires_at, founders, yes_total_cents, no_total_cents")
       .eq("id", roomId)
       .maybeSingle();
     if (roomError) return UNCHECKED;
@@ -303,6 +305,10 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
     // A free stake is used first, and only in founders rooms.
     if (room.founders === true) gift = await activeGift(admin, user.id);
     if (gift && gift.cents > amountCents) gift = null;
+    if (gift && !hasRival(room, side)) {
+      gift = null;
+      giftNeedsRival = true;
+    }
     result = { amountCents, side, roomId, elysium, payload: { p_room: roomId, custody: room.custody, ...(gift ? { gift_id: gift.id } : {}) } };
   }
 
@@ -312,13 +318,15 @@ async function validate(req: StakeRequest, timer?: StepTimer): Promise<Validated
 
   try {
     const cents = await walletCents(evmWallet);
-    if (cents + (gift?.cents ?? 0) < result.amountCents) {
+    if (cents + (gift && !gift.inWallet ? gift.cents : 0) < result.amountCents) {
       return {
         ok: false,
-        error: `Your wallet has $${(cents / 100).toFixed(2)} USDC — add USDC or lower the stake.`,
+        error: giftNeedsRival ? NO_RIVAL : `Your wallet has $${(cents / 100).toFixed(2)} USDC — add USDC or lower the stake.`,
         code: "insufficient_balance",
       };
     }
+    const held = gift ? null : await giftHold(admin, user.id, result.amountCents, async () => cents);
+    if (held) return { ok: false, error: giftNeedsRival ? NO_RIVAL : held };
   } catch {
     return { ok: false, error: "Couldn't read your wallet balance — try again." };
   }
@@ -480,6 +488,13 @@ export async function submitElysiumStake(
   }
 
   const giftId = (intent.payload as { gift_id?: string } | null)?.gift_id ?? null;
+  // Their free stake is only for founders rooms: any other stake leaves it where it is.
+  const wallet = evmAddress(intent.wallet_address);
+  const held = giftId || !wallet ? null : await giftHold(admin, user.id, Number(intent.amount_cents), () => walletCents(wallet));
+  if (held) {
+    await admin.from("stake_intents").update({ status: "failed", error: "free stake held" }).eq("id", intentId);
+    return { ok: false, error: held };
+  }
   try {
     const res = await submitElysium(
       admin,
@@ -499,6 +514,7 @@ export async function submitElysiumStake(
               roomId: String(intent.room_id),
               wallet: String(intent.wallet_address),
               amountCents: Number(intent.amount_cents),
+              side: String(intent.side),
               stake,
             })
         : undefined,

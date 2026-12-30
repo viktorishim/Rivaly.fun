@@ -24,6 +24,7 @@ import { settleJob } from "./queue.ts";
 import { chainReader, verifyUserSignature } from "./server.ts";
 import { queueDeps } from "./stake-flow.ts";
 import { usdcCents } from "./stakes.ts";
+import { giftHold } from "../gifts/hold.ts";
 import { approveWithdrawal, PIN_CHECK_FAILED, spendApproval } from "../withdraw-pin/gate.ts";
 import { pinStepMessage, type PinStep } from "../withdraw-pin/types.ts";
 import {
@@ -74,6 +75,8 @@ export async function prepareSend(admin: Admin, userId: string, wallet: Address,
     console.error("[withdraw] prepare failed", e);
     return { ok: false, error: SEND_UNAVAILABLE };
   }
+  const held = await giftHold(admin, userId, amountCents, () => usdcCents(chainReader(), cfg, wallet));
+  if (held) return { ok: false, error: held };
   // After the draft, so a mistyped address or amount never costs a PIN try.
   const stopped = await pinGate(() => approveWithdrawal(admin, userId, draft, pin));
   if (stopped) return { ok: false, ...stopped };
@@ -126,6 +129,9 @@ export async function submitSend(admin: Admin, userId: string, wallet: Address, 
   } catch {
     return { ok: false, error: RETRY };
   }
+
+  const held = await giftHold(admin, userId, Number(t.amount / UNITS_PER_CENT), () => usdcCents(chainReader(), cfg, wallet));
+  if (held) return { ok: false, error: held };
 
   // Last check before money moves: the PIN approved exactly this withdrawal,
   // and it hasn't been used. Nothing the browser sends can answer for it.
