@@ -20,8 +20,8 @@ export const TOKEN = {
   feePct: 3,
   /** The part of every trade Montra keeps, percent of the trade (the same at every fee). */
   montraPct: 0.4,
-  /** The part of Rivaly's share that goes to burns, percent. */
-  burnPct: 10,
+  /** The part of the fees Rivaly keeps in the app that goes to burns, percent. Never the host's share, and never a stake. */
+  burnPct: 70,
 } as const;
 
 export type Burn = {

@@ -74,7 +74,7 @@ const QUESTIONS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Do stakes in rooms pay for burns?",
-    a: `No. Money in rooms goes to the people who win. Burns come from the fee on trading ${TOKEN.symbol}. The founder can add personal money too, and we mark every burn that includes it. Burns are our own decision, so they can change or stop.`,
+    a: `No. Stakes go to the people who win, and the host’s share stays with the host. Burns come from the fees Rivaly keeps, like our 3% of the winners’ profit. The founder can add personal money too, and we mark every burn that includes it. Burns are our own decision, so they can change or stop.`,
   },
   {
     q: "Can the price fall?",
@@ -167,7 +167,16 @@ export default function TokenPage() {
       <section aria-labelledby="t-app" className="mt-20 md:mt-28">
         <h2 id="t-app" className={`max-w-lg ${H2}`}>What holders will get in the app</h2>
         <p className="mt-2 text-body-lg font-normal leading-relaxed text-secondary">We’re building these after launch.</p>
-        <div className="mt-8 grid gap-10 md:grid-cols-3 md:gap-8">
+        <div className="mt-8 grid gap-10 md:grid-cols-2 md:gap-8">
+          <Plan title="Feature your room" body="Put a room you host in Exploding now, where everyone sees it. It’s marked as featured.">
+            <div className="flex w-full flex-col gap-2">
+              <p className="text-label font-medium text-secondary">Exploding now</p>
+              <div className="flex h-16 items-center justify-between gap-3 rounded-control bg-yes px-3 text-white">
+                <span className="text-label font-semibold">Your room</span>
+                <span className="rounded-tag bg-white px-2 py-1 text-caption font-semibold text-black">Featured</span>
+              </div>
+            </div>
+          </Plan>
           <Plan title="Choose the big match" body="Holders vote each week, and the winning match goes to the top of Rivaly for everyone.">
             <div className="flex w-full flex-col gap-2">
               <p className="text-label font-medium text-secondary">Example vote</p>
@@ -231,8 +240,8 @@ export default function TokenPage() {
           <span aria-hidden className="absolute inset-0 bg-no [clip-path:polygon(0_54%,100%_46%,100%_100%,0_100%)] md:[clip-path:polygon(56%_0,100%_0,100%_100%,44%_100%)]" />
           <div className="relative grid md:grid-cols-2 md:gap-[16%]">
             <div className="px-5 pb-12 pt-6 md:py-10 md:pl-10 md:pr-0">
-              <h3 className={H3}>From trading</h3>
-              <p className="mt-2 max-w-sm text-pretty text-body-lg font-normal leading-relaxed text-white/90">We plan to use {TOKEN.burnPct}% of the trading fees that reach us, about once a month.</p>
+              <h3 className={H3}>From the app</h3>
+              <p className="mt-2 max-w-sm text-pretty text-body-lg font-normal leading-relaxed text-white/90">We plan to use {TOKEN.burnPct}% of the fees Rivaly keeps in the app, about once a month.</p>
             </div>
             <div className="px-5 pb-6 pt-8 md:py-10 md:pl-0 md:pr-10">
               <h3 className={H3}>From the founder</h3>
@@ -242,7 +251,7 @@ export default function TokenPage() {
         </div>
         <BurnRecord />
         <p className="mt-6 max-w-2xl text-pretty text-body-lg font-normal leading-relaxed text-secondary">
-          The rest of our fees pay for the work on Rivaly, from match data to development and testing. Montra, the market {TOKEN.symbol} trades on, keeps {TOKEN.montraPct}% of
+          The rest of our app fees, and our share of {TOKEN.symbol} trading fees, pay for the work on Rivaly, from match data to development and testing. Montra, the market {TOKEN.symbol} trades on, keeps {TOKEN.montraPct}% of
           each trade. For the first minute after launch the fee starts higher, to slow down bots.
         </p>
       </section>
@@ -297,6 +306,9 @@ export default function TokenPage() {
       </section>
 
       <p className="mt-12 max-w-2xl text-pretty text-label font-normal leading-relaxed text-secondary">
+        Our plans for burns, votes and holder features can change. If they do, we&rsquo;ll update this page.
+      </p>
+      <p className="mt-4 max-w-2xl text-pretty text-label font-normal leading-relaxed text-secondary">
         Rivaly doesn&rsquo;t set or control the price of {TOKEN.symbol}. The market does, through supply and demand, and we make no promises about it. {TOKEN.symbol} is a
         community token. It isn&rsquo;t a share in Rivaly and gives no right to its revenue or profits.
       </p>
