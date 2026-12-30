@@ -26,7 +26,7 @@ function GoldMark({ height }: { height: number }) {
 /** At the top of a room hosted by Rivaly's founder. It says who's hosting, never that the call is a safer one. */
 export function FoundersTag() {
   return (
-    <span className="mb-1 flex items-center gap-1.5 text-label font-semibold text-gold-ink">
+    <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-label font-medium text-gold-ink">
       <GoldMark height={15} />
       Founders room
     </span>
@@ -58,7 +58,7 @@ export function FoundersMark() {
     >
       <span
         aria-hidden
-        className={`pointer-events-none absolute right-full whitespace-nowrap bg-surface pl-3 pr-2 text-label font-semibold text-gold-ink transition-[opacity,transform] duration-200 ease-out group-hover:bg-surface-elevated motion-reduce:transition-none ${open ? "opacity-100" : "translate-x-2 opacity-0"}`}
+        className={`pointer-events-none absolute right-full whitespace-nowrap bg-surface pl-3 pr-2 text-label font-medium text-gold-ink transition-[opacity,transform] duration-200 ease-out group-hover:bg-surface-elevated motion-reduce:transition-none ${open ? "opacity-100" : "translate-x-2 opacity-0"}`}
       >
         Founders room
       </span>

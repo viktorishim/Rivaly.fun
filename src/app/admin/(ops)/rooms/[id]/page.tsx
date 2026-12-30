@@ -134,7 +134,7 @@ export default async function RoomDetail({ params }: { params: Promise<{ id: str
       </Section>
 
       {atLeast(me.role, "owner") && ["open", "live"].includes(room.status) && (
-        <Section title="Founders room" hint="Free stakes can only be used in founders rooms. The room names its host as Rivaly’s founder, so only mark rooms the founder hosts.">
+        <Section title="Founders room" hint="Free stakes can only be used in founders rooms. Only mark rooms the founder hosts.">
           <ActionButton label={room.founders ? "Stop being a founders room" : "Make this a founders room"} action={setFoundersRoom.bind(null, room.id, !room.founders)} />
         </Section>
       )}

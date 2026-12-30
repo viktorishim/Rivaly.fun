@@ -233,23 +233,19 @@ export function RoomStage({
 
         {/* The call */}
         <div className="mt-3">
-          {founders && <FoundersTag />}
-          <h1 className="text-title-2 font-display font-extrabold text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.9)] md:text-title-1">{claim}</h1>
+          <h1 className="text-title-2 font-display text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.9)] md:text-title-1">{claim}</h1>
           <div className="mt-2 flex items-center justify-between gap-3">
             {creator && (
-              <Link href={`/profile/${creator.username}`} className="inline-flex min-w-0 items-center gap-2 text-label text-white/85 transition-colors hover:text-white">
+              <Link href={`/profile/${creator.username}`} className="inline-flex min-w-0 items-center gap-2 text-label font-normal text-white/75 transition-colors hover:text-white">
                 <RivalCharacter name={creator.username} imageUrl={creator.avatarUrl} size={22} />
                 <span className="truncate">
-                  {!founders ? "Called by " : creatorSide ? "Rivaly\u2019s founder " : "Hosted by Rivaly\u2019s founder "}
-                  <span className="font-semibold text-white">@{creator.username}</span>
-                  {founders && creatorSide && (
-                    <>
-                      {" "}staked on <span className="font-semibold text-white">{creatorSide.toUpperCase()}</span>
-                    </>
-                  )}
+                  {!(founders && creatorSide) && "Called by "}
+                  <span className="font-medium text-white">@{creator.username}</span>
+                  {founders && creatorSide && ` is on ${creatorSide.toUpperCase()}`}
                 </span>
               </Link>
             )}
+            {founders && <FoundersTag />}
             {testRoom && <TestTag />}
           </div>
         </div>
