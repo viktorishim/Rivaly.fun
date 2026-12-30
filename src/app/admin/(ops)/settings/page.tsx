@@ -110,7 +110,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <Kpi
             label="Gift wallet"
             value={wallet ? `$${(wallet.usdcCents / 100).toFixed(2)}` : "Not set up"}
-            sub={wallet ? `${wallet.hype.toFixed(3)} HYPE · ${wallet.address}` : "its key isn't on the server"}
+            sub={wallet ? <span className="break-all">{`${wallet.hype.toFixed(3)} HYPE · ${wallet.address}`}</span> : "its key isn't on the server"}
             tone={!wallet || wallet.usdcCents < needed || wallet.hype < 0.005 ? "warn" : "neutral"}
           />
         </KpiGrid>

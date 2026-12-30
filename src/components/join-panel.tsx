@@ -9,7 +9,8 @@ import { formatMoney } from "@/lib/mock-data";
 import { useCurrentUser } from "./current-user-provider";
 import { openAuthModal } from "@/lib/auth-modal-store";
 import { GiftMark } from "./gifts/gift-button";
-import { refreshGift, useGift } from "@/lib/gifts/store";
+import { centsWithGift } from "@/lib/gifts/balance";
+import { giftLeaving, refreshGift, useGift } from "@/lib/gifts/store";
 import { useStakeable } from "@/lib/wallet/use-stakeable";
 import { StakeInput, stakeError } from "./create-room/bet-step";
 import { WalletLine } from "./wallet/wallet-line";
@@ -67,7 +68,7 @@ export function JoinPanel({
 }) {
   const router = useRouter();
   const currentUser = useCurrentUser();
-  const { gift } = useGift();
+  const { gift, before } = useGift();
   const wallet = useStakeable();
   const [side, setSide] = useState<EntrySide>(initialSide ?? "yes");
   // A free stake goes against someone: it works on a side once there's money on the other.
@@ -75,7 +76,7 @@ export function JoinPanel({
   const giftCents = founders && gift && across > 0 ? gift.cents : 0;
   const giftWaits = founders && gift !== null && across === 0;
   // What they can stake here: their own money, plus the free stake if it works in this room (one already in the wallet is only left out where it doesn't).
-  const stakeable = { ...wallet, availableCents: wallet.availableCents === null ? null : wallet.availableCents + (gift?.inWallet ? giftCents - gift.cents : giftCents) };
+  const stakeable = { ...wallet, availableCents: wallet.availableCents === null ? null : gift?.inWallet ? wallet.availableCents + giftCents - gift.cents : centsWithGift(wallet.availableCents, giftCents > 0 ? gift : null, before) };
   // Never below the $1 floor, even on rooms made before it existed.
   const limits = { minCents: Math.max(MIN_STAKE_FLOOR_CENTS, minStakeCents), maxCents: maxStakeCents, error: null };
   const suggested = Math.max(minStakeCents, SUGGESTED_STAKE_CENTS);
@@ -183,6 +184,7 @@ export function JoinPanel({
     }
     if (problem || short || pending) return;
     setError(null);
+    if (giftCents > 0 && wallet.availableCents !== null) giftLeaving(wallet.availableCents);
     void (async () => {
       // Gasless on-chain stake into escrow; the entry exists only once the
       // transfer is verified.

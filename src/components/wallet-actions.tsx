@@ -10,7 +10,7 @@ import { DepositSheet } from "./wallet/deposit-sheet";
 import { WithdrawSheet } from "./wallet/withdraw-sheet";
 import { readWithdrawResume } from "@/lib/withdraw-pin/resume";
 import { GiftLine } from "./gifts/gift-line";
-import { giftOnTop, useGift } from "@/lib/gifts/store";
+import { dollarsWithGift, useGift } from "@/lib/gifts/store";
 import { WalletSetupButton } from "./wallet/wallet-setup-button";
 
 // A live on-chain USDC balance and real deposit/withdraw flows through
@@ -29,7 +29,8 @@ export function WalletActions({
   const profile = useCurrentUser();
   const live = useLiveWalletBalance();
   const { tips } = useWallet();
-  const { gift } = useGift();
+  const free = useGift();
+  const { gift } = free;
   const [mode, setMode] = useState<"deposit" | "withdraw" | null>(null);
 
   // Back from confirming it's them with Google: open the withdrawal again.
@@ -59,7 +60,7 @@ export function WalletActions({
           <p className="text-display font-display tabular-nums text-foreground">
             {/* Never a confident "$0.00" before the first real read — see
                 hasLoaded in wallet-context.tsx. */}
-            {live.hasLoaded ? `${formatUsdc(live.usdcBalance + giftOnTop(gift) / 100)} USDC` : "—"}
+            {live.hasLoaded ? `${formatUsdc(dollarsWithGift(live.usdcBalance, free))} USDC` : "—"}
           </p>
           <p className="mt-1 text-body text-secondary">{gift ? "Balance" : "Available balance"}</p>
           <GiftLine />

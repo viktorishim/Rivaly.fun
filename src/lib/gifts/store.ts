@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { markGiftOpened, myGift } from "@/app/gifts/actions";
+import { centsWithGift } from "./balance";
 
 // The signed-in person's free stake, read once per visit and again after a
 // stake. The top bar, wallet, stake panel and gift sheet all read it from here.
@@ -28,9 +29,11 @@ export interface MyGift {
 interface State {
   gift: MyGift | null;
   open: boolean;
+  /** Their wallet (cents) as a stake with the gift began; null when none is on its way. */
+  before: number | null;
 }
 
-const NONE: State = { gift: null, open: false };
+const NONE: State = { gift: null, open: false, before: null };
 let state: State = NONE;
 let owner: string | null = null;
 let endTimer = 0;
@@ -58,14 +61,17 @@ export async function loadGift(userId: string | null): Promise<MyGift | null> {
   }
   const gift = await myGift().catch(() => null);
   if (owner !== userId) return null; // someone else signed in meanwhile
-  set({ gift });
+  set({ gift, before: null });
   // It goes the moment it ends, even on a page left open.
   if (gift) endTimer = window.setTimeout(() => set(NONE), Math.max(0, Math.min(+new Date(gift.expiresAt) - Date.now(), 2 ** 31 - 1)));
   return gift;
 }
 
-/** What to add to the wallet balance to show it with the free stake. */
-export const giftOnTop = (gift: MyGift | null) => (gift && !gift.inWallet ? gift.cents : 0);
+/** A wallet balance (dollars) as shown, with the free stake in it. */
+export const dollarsWithGift = (dollars: number, { gift, before }: State) => centsWithGift(dollars * 100, gift, before) / 100;
+
+/** A stake with the gift is on its way. Ends when the gift is read again. */
+export const giftLeaving = (walletCents: number) => set({ before: walletCents });
 
 export const refreshGift = () => loadGift(owner);
 export const openGift = () => state.gift && set({ open: true });

@@ -48,7 +48,7 @@ export function GiftBody({ gift, onClose, onOpened }: { gift: MyGift; onClose: (
   }
 
   return (
-    <div className="min-h-0 overflow-y-auto overscroll-contain rounded-t-sheet pb-[max(env(safe-area-inset-bottom),24px)]">
+    <div className="no-scrollbar min-h-0 overflow-y-auto overscroll-contain rounded-t-sheet pb-[max(env(safe-area-inset-bottom),24px)]">
       <button type="button" onClick={unwrap} disabled={opened} aria-label="Open your gift" className="block w-full outline-none">
         <GiftStage open={opened} cents={gift.cents} ends={endsLabel(gift.expiresAt)} />
       </button>

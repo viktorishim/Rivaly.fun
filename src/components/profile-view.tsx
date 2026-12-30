@@ -6,7 +6,7 @@ import { withRef } from "@/lib/referral";
 import { useEffect, useState, useTransition } from "react";
 import type { Profile, SocialLink } from "@/lib/types";
 import { fetchCardNumbers, type CardNumbers } from "@/lib/player-card-client";
-import { giftOnTop, useGift } from "@/lib/gifts/store";
+import { dollarsWithGift, useGift } from "@/lib/gifts/store";
 import { useLiveWalletBalance } from "@/lib/wallet/use-live-balance";
 import { formatUsdc } from "@/lib/wallet/format";
 import { socialPlatformInfo } from "@/lib/social-platforms";
@@ -92,14 +92,14 @@ function SocialLinks({ links }: { links: SocialLink[] }) {
 
 function WalletRow() {
   const live = useLiveWalletBalance();
-  const { gift } = useGift();
+  const free = useGift();
   return (
     <ListRow
       href="/wallet"
       title="Wallet"
       trailing={
         <span className="flex items-center gap-2 text-body font-semibold tabular-nums text-foreground">
-          {live.isReal && live.hasLoaded ? formatUsdc(live.usdcBalance + giftOnTop(gift) / 100) : "—"} <Chevron size={16} />
+          {live.isReal && live.hasLoaded ? formatUsdc(dollarsWithGift(live.usdcBalance, free)) : "—"} <Chevron size={16} />
         </span>
       }
     />

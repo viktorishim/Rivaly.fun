@@ -10,16 +10,17 @@ import { openAuthModal } from "@/lib/auth-modal-store";
 import { useUnreadCount } from "@/lib/notifications";
 import { Button } from "./ui/button";
 import { GiftButton } from "./gifts/gift-button";
-import { giftOnTop, useGift } from "@/lib/gifts/store";
+import { dollarsWithGift, useGift } from "@/lib/gifts/store";
 
 export function TopBarIcons({ walletBordered = false }: { walletBordered?: boolean }) {
   const currentUser = useCurrentUser();
   const unread = useUnreadCount(currentUser?.id ?? null);
   const live = useLiveWalletBalance();
-  const { gift } = useGift();
+  const free = useGift();
+  const { gift } = free;
   // No wallet yet (or not read yet) is "—", never a made-up number — the
   // wallet page it links to offers the setup.
-  const balanceLabel = live.isReal && live.hasLoaded ? formatUsdcCompact(live.usdcBalance + giftOnTop(gift) / 100) : "—";
+  const balanceLabel = live.isReal && live.hasLoaded ? formatUsdcCompact(dollarsWithGift(live.usdcBalance, free)) : "—";
 
   // Signed out: invite/notifications/balance are all meaningless (there's
   // nothing to invite people to yet, no notifications belong to you, and
