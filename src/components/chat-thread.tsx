@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ReportReasons } from "./report-reasons";
 import type { ReportReason } from "@/lib/report";
@@ -671,8 +672,8 @@ function MessageRow({
             </div>
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-x-1.5 leading-tight">
-                <span className="text-body font-bold" style={{ color }}>
-                  {self ? "You" : name}
+                <span className="min-w-0 max-w-full text-body font-bold" style={{ color }}>
+                  <HolderName of={message.userId}>{self ? "You" : name}</HolderName>
                 </span>
                 {side ? (
                   <span className={`rounded-tag px-1 py-px text-micro font-bold leading-tight text-white ${side === "yes" ? "bg-yes" : "bg-no"}`}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useEffect, useState } from "react";
 import { readPublic } from "@/lib/public-reads/client";
 import { Avatar } from "./avatar";
@@ -13,6 +14,7 @@ import { Badge } from "./ui/surfaces";
 
 interface Line {
   id: string;
+  userId: string;
   name: string;
   avatar: string | null;
   body: string;
@@ -35,7 +37,7 @@ export function RoomChatPreview({ roomId }: { roomId: string }) {
         messages
           .filter((m) => m.author && m.body.trim())
           .reverse()
-          .map((m) => ({ id: m.id, name: m.author!.display_name, avatar: m.author!.avatar_url, body: m.body.trim(), side: sideOf.get(m.user_id) ?? null })),
+          .map((m) => ({ id: m.id, userId: m.user_id, name: m.author!.display_name, avatar: m.author!.avatar_url, body: m.body.trim(), side: sideOf.get(m.user_id) ?? null })),
       );
     }, () => undefined);
     return () => {
@@ -59,7 +61,7 @@ export function RoomChatPreview({ roomId }: { roomId: string }) {
         <div key={`${l.id}-${offset}`} className="chat-preview-line flex min-w-0 items-center gap-2">
           <Avatar name={l.name} size={16} imageUrl={l.avatar} />
           <p className="min-w-0 flex-1 truncate text-caption text-secondary">
-            <span className="font-semibold text-foreground">{l.name}</span> {l.body}
+            <span className="font-semibold text-foreground"><HolderName of={l.userId}>{l.name}</HolderName></span> {l.body}
           </p>
           {l.side && <Badge tone={l.side}>{l.side}</Badge>}
         </div>

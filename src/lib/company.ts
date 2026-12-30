@@ -22,7 +22,7 @@ export const mailto = (subject?: string) => `mailto:${COMPANY.email}${subject ? 
  */
 export const POLICY_DATES = {
   terms: "2026-12-30",
-  privacy: "2026-12-26",
+  privacy: "2026-12-31",
   responsiblePlay: "2026-12-24",
   guide: "2026-12-27",
 } as const;

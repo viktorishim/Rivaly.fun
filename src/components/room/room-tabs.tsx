@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatMoney } from "@/lib/mock-data";
 import { teamIdentity } from "@/lib/team-identity";
@@ -43,6 +44,7 @@ export interface ActivityItem {
   id: string;
   at: number;
   kind: "created" | "joined" | "locked" | "result";
+  userId?: string;
   name?: string;
   avatarUrl?: string | null;
   side?: "yes" | "no";
@@ -472,14 +474,14 @@ function ActivityText({ item }: { item: ActivityItem | { kind: "takeover"; side:
     case "created":
       return (
         <>
-          <span className="font-semibold">{item.name}</span> made the call and backed {side(item.side)}
+          <span className="font-semibold"><HolderName of={item.userId}>{item.name}</HolderName></span> made the call and backed {side(item.side)}
           {item.cents ? <> with {formatMoney(item.cents)}</> : null}
         </>
       );
     case "joined":
       return (
         <>
-          <span className="font-semibold">{item.name}</span> backed {side(item.side)}
+          <span className="font-semibold"><HolderName of={item.userId}>{item.name}</HolderName></span> backed {side(item.side)}
           {item.cents ? <> with {formatMoney(item.cents)}</> : null}
         </>
       );

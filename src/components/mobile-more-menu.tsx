@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
+import coin from "@/components/holders/coin-face.webp";
+import { useWearers } from "@/components/holders/holder-coin";
 import { MoreIcon, SunIcon, MoonIcon, XIcon, TiktokIcon, LinkedInIcon, GitHubIcon, TelegramIcon } from "./icons";
 import { ThemeToggle, useIsLightTheme } from "./theme-toggle";
 import { useCurrentUser } from "./current-user-provider";
@@ -34,6 +37,7 @@ const SOCIAL_ICONS = { x: XIcon, telegram: TelegramIcon, tiktok: TiktokIcon, lin
 // has backdrop-blur (which would break `position: fixed` — see the sheet-
 // based version this replaced).
 export function MobileMoreMenu() {
+  const holdersOpen = useWearers().open;
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const isLight = useIsLightTheme();
@@ -71,7 +75,16 @@ export function MobileMoreMenu() {
         <div
           className="dropdown-panel absolute right-0 top-full z-30 mt-2 max-h-[calc(100dvh-88px)] w-64 overflow-y-auto overscroll-contain rounded-card bg-surface shadow-pop"
         >
-          <div className="p-3">
+          {holdersOpen && (
+            <Link href="/holders" onClick={() => setOpen(false)} className={`${ROW} mt-1.5`}>
+              <span className="flex items-center gap-2 font-semibold">
+                <Image src={coin} alt="" sizes="28px" className="h-7 w-7" />
+                Holders
+              </span>
+              <Chevron />
+            </Link>
+          )}
+          <div className={holdersOpen ? "p-3 pt-1.5" : "p-3"}>
             <div className="flex items-center justify-between rounded-control border border-line bg-surface-elevated px-3 py-3">
               <div className="flex items-center gap-2 text-body text-foreground">
                 <span style={{ color: isLight ? "var(--foreground)" : "var(--text-secondary)", transition: "color 150ms ease" }}>

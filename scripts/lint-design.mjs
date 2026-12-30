@@ -23,7 +23,7 @@ const showFiles = process.argv.includes("--files");
 // literal colours are the only option. The dev-only /kit preview copies
 // today's markup on purpose, to compare it with the kit. The stadium and the
 // lineup pitch (and the faucet referee and the gift box) are drawn artwork: their colours are the picture, not UI.
-const EXEMPT = [/[\\/]room[\\/]stadium\.tsx$/, /[\\/]room[\\/]room-lineup\.tsx$/, /[\\/]app[\\/]kit[\\/]/, /[\\/]card[\\/]route\.tsx$/, /[\\/]position[\\/]route\.tsx$/, /opengraph-image\.tsx$/, /twitter-image\.tsx$/, /icon\.tsx$/, /-card-image\.tsx$/, /[\\/]faucet[\\/]referee\.tsx$/, /[\\/]gifts[\\/]gift-art\.tsx$/];
+const EXEMPT = [/[\\/]holders[\\/]perk-scenes\.tsx$/, /[\\/]room[\\/]stadium\.tsx$/, /[\\/]room[\\/]room-lineup\.tsx$/, /[\\/]app[\\/]kit[\\/]/, /[\\/]card[\\/]route\.tsx$/, /[\\/]position[\\/]route\.tsx$/, /opengraph-image\.tsx$/, /twitter-image\.tsx$/, /icon\.tsx$/, /-card-image\.tsx$/, /[\\/]faucet[\\/]referee\.tsx$/, /[\\/]gifts[\\/]gift-art\.tsx$/];
 
 const RULES = [
   {

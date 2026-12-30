@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useEffect, useMemo, useState } from "react";
 import { IntentLink } from "@/components/intent-link";
 import { createClient } from "@/lib/supabase/client";
@@ -157,7 +158,7 @@ export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = 
                   {p.online && <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-rival-green ring-2 ring-background" aria-label="Online now" />}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-label font-semibold text-foreground">{p.name}</span>
+                  <span className="block truncate text-label font-semibold text-foreground"><HolderName of={p.id}>{p.name}</HolderName></span>
                   <span className="block truncate text-caption text-secondary">{p.reason}</span>
                 </span>
               </IntentLink>
@@ -191,7 +192,7 @@ export function ArenaRivals({ variant = "row" }: { variant?: "row" | "rail" } = 
                   <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-rival-green ring-2 ring-surface" aria-label="Online now" />
                 )}
               </span>
-              <span className="mt-0.5 w-full truncate text-label font-semibold text-foreground">{p.name}</span>
+              <span className="mt-0.5 w-full truncate text-label font-semibold text-foreground"><HolderName of={p.id}>{p.name}</HolderName></span>
               <span className="w-full truncate text-caption text-secondary">{p.reason}</span>
             </IntentLink>
             {action(p)}

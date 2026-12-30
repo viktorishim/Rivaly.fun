@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useEffect, useState } from "react";
 import { searchTipPeople } from "@/app/tips/actions";
 import { Skeleton } from "@/components/ui";
@@ -68,7 +69,7 @@ export function FindPerson({ onPick }: { onPick: (p: TipPerson) => void }) {
                 <button type="button" disabled={!p.ready} onClick={() => onPick(p)} className="press-row flex h-16 w-full items-center gap-3 px-5 text-left disabled:opacity-50">
                   <Face name={p.name} avatar={p.avatar} size={44} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-body-lg font-semibold text-foreground">{p.name}</span>
+                    <span className="block truncate text-body-lg font-semibold text-foreground"><HolderName of={p.id}>{p.name}</HolderName></span>
                     <span className="block truncate text-label text-secondary">@{p.username}</span>
                   </span>
                   <span className="shrink-0 text-label tabular-nums text-secondary">{p.ready ? score(p) : "No wallet yet"}</span>

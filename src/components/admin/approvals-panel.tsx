@@ -6,6 +6,7 @@ import type { RoomFacts } from "@/app/admin/actions";
 import { Button, Segmented } from "@/components/ui";
 import { NETWORK_CHAIN, explorerBase, type Network } from "@/lib/chain/config";
 import { payoutStatus, type PayoutStatus } from "@/lib/chain/payout-status";
+import { useBrowserWallets, type BrowserWallet } from "@/lib/wallet/use-browser-wallets";
 import {
   approvalMessage,
   approvers,
@@ -48,36 +49,6 @@ const KINDS: [Exclude<Kind, "">, string][] = [
   ["owner", "Replace an owner"],
 ];
 
-interface FoundWallet {
-  name: string;
-  provider: EIP1193Provider;
-}
-
-/** Wallets in this browser: the ones that announce themselves, or a wallet app's own. */
-function useWallets(): FoundWallet[] {
-  const [found, setFound] = useState<FoundWallet[]>([]);
-  useEffect(() => {
-    const seen = new Map<string, FoundWallet>();
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<{ info: { uuid: string; name: string }; provider: EIP1193Provider }>).detail;
-      if (!d?.info || !d.provider) return;
-      seen.set(d.info.uuid, { name: d.info.name, provider: d.provider });
-      setFound([...seen.values()]);
-    };
-    window.addEventListener("eip6963:announceProvider", on);
-    window.dispatchEvent(new Event("eip6963:requestProvider"));
-    const t = setTimeout(() => {
-      const old = (window as { ethereum?: EIP1193Provider }).ethereum;
-      if (seen.size === 0 && old) setFound([{ name: "your wallet", provider: old }]);
-    }, 400);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("eip6963:announceProvider", on);
-    };
-  }, []);
-  return found;
-}
-
 function problem(e: unknown): string {
   const code = (e as { code?: number; cause?: { code?: number } })?.code ?? (e as { cause?: { code?: number } })?.cause?.code;
   if (code === 4001) return "Cancelled in your wallet.";
@@ -103,7 +74,7 @@ export function ApprovalsPanel({
 }) {
   const chain = NETWORK_CHAIN[network];
   const reader = useMemo(() => createPublicClient({ chain, transport: http(rpcUrl) }) as PublicClient, [chain, rpcUrl]);
-  const wallets = useWallets();
+  const wallets = useBrowserWallets();
   const [state, setState] = useState<SafeState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
@@ -140,7 +111,7 @@ export function ApprovalsPanel({
     };
   }, []);
 
-  async function connect(w: FoundWallet) {
+  async function connect(w: BrowserWallet) {
     try {
       const [first] = await w.provider.request({ method: "eth_requestAccounts" });
       if (!first) return;

@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -34,7 +35,7 @@ function RoomWithByline({ item, profile }: { item: RoomWithMatch; profile: Bylin
         className="hover-link flex items-center gap-2 text-secondary transition-colors"
       >
         <Avatar name={profile.displayName} size={20} imageUrl={profile.avatarUrl} />
-        <span className="text-caption font-medium">{profile.displayName}</span>
+        <span className="text-caption font-medium"><HolderName of={profile.username}>{profile.displayName}</HolderName></span>
       </Link>
       <RoomCard room={item.room} match={item.match} />
     </div>

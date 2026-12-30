@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { openTip } from "@/lib/tips/store";
 import { useWallet } from "@/lib/wallet/wallet-context";
 import { withRef } from "@/lib/referral";
@@ -181,7 +182,7 @@ export function ProfileView({ profile, isSelf, initialFollowing = false }: { pro
 
       <div className="md:flex md:items-end md:justify-between md:gap-6 md:px-4">
         <div className="min-w-0">
-          <h1 className="mt-3 truncate font-display text-title-1 text-foreground">{displayName}</h1>
+          <h1 className="mt-3 truncate font-display text-title-1 text-foreground"><HolderName of={profile.id}>{displayName}</HolderName></h1>
           {saveError && (
             <p role="alert" className="text-caption font-semibold text-no-ink">
               {saveError}{" "}

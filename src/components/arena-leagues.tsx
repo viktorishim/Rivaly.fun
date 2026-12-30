@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { withRef } from "@/lib/referral";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -175,7 +176,7 @@ function LeagueTable({ league, highlight = false, onLeft }: { league: League | n
               <RivalCharacter name={s.name} imageUrl={s.avatar} size={28} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-body text-foreground">
-                  {s.name}
+                  <HolderName of={s.userId}>{s.name}</HolderName>
                   {self && <span className="text-secondary"> (you)</span>}
                 </p>
                 <p className="tabular-nums text-caption text-secondary">

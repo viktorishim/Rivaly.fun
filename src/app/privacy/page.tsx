@@ -85,6 +85,11 @@ export default function PrivacyPage() {
           stakes, sides, results, payouts and host earnings, and the people you follow.
         </p>
         <p>
+          <strong>If you show you hold $RIVALY:</strong> how much is in your Rivaly wallet, and in the other wallet you connect if you choose to. We
+          keep that other wallet&rsquo;s address with your account until you remove it. It isn&rsquo;t shown to anyone else on Rivaly. If you wear the
+          holders&rsquo; coin beside your name, everyone can see that you hold $RIVALY, never how much.
+        </p>
+        <p>
           <strong>What you post:</strong> chat messages, Arena posts and replies, reactions, photos and GIFs, and any reports you make.
         </p>
         <p>

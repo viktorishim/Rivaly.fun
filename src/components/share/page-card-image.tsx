@@ -31,6 +31,7 @@ export const PAGES = {
   search: { line: "Rooms, matches and rivals", word: "Search", thing: "ball", colors: [yes, green] },
   feedback: { line: "Tell us how it went", word: "Feedback", thing: "tickets", colors: [no, sky] },
   faucet: { line: "Free play money for testing", word: "Test USDC", thing: "dial", colors: [yes, sky] },
+  holders: { line: "What $RIVALY holders get", word: "Holders", thing: "ring", colors: [yes, green] },
   mainnet: { line: "Real money is live", word: "Live", thing: "mast", colors: [green, yes] },
 } satisfies Record<string, Page>;
 export type PageName = keyof typeof PAGES;

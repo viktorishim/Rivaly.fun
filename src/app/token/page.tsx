@@ -8,8 +8,10 @@ import { CopyAddress } from "@/components/token/copy-address";
 import { LaunchClock } from "@/components/token/launch-clock";
 import { formatPolicyDate } from "@/lib/company";
 import { MAINNET } from "@/lib/mainnet";
+import { getWearers } from "@/lib/holders/wearers";
 import { pageMeta } from "@/lib/seo";
 import { APP_HOME } from "@/lib/site";
+import { viewerId } from "@/lib/supabase/viewer";
 import { BURNS, TOKEN } from "@/lib/token";
 import coin from "./coin.webp";
 
@@ -46,12 +48,6 @@ const RULES: { title: string; body: string }[] = [
   { title: "We can’t raise the fee", body: `Trades carry ${TOKEN.feePct}%. We can lower it, and that’s all we can do.` },
 ];
 
-// Example fixtures. Names only: a club badge here would look like the club backs the token.
-const BIG_MATCHES = [
-  ["Arsenal", "Liverpool"],
-  ["Barcelona", "Real Madrid"],
-];
-
 // Where $RIVALY has got to. Each step reads the fact behind it, so it ticks
 // itself: the token's address, the burn record and the mainnet switch.
 const STEPS: { title: string; body: string; done: boolean; when: string }[] = [
@@ -86,7 +82,8 @@ const QUESTIONS: { q: string; a: ReactNode }[] = [
   },
 ];
 
-export default function TokenPage() {
+export default async function TokenPage() {
+  const holdersOpen = (await getWearers(await viewerId().catch(() => null))).open;
   if (!TOKEN.published && process.env.NODE_ENV === "production") notFound();
   return (
     <main className="mx-auto min-w-0 max-w-5xl px-4 pb-12 pt-3 md:px-6 md:pt-8">
@@ -136,6 +133,20 @@ export default function TokenPage() {
         <Status />
       </div>
 
+      <section aria-labelledby="t-app" className="mb-20 md:mb-28">
+        <h2 id="t-app" className={H2}>What holders get</h2>
+        <p className="mt-4 max-w-xl text-pretty text-body-lg font-normal leading-relaxed text-secondary">
+          {holdersOpen
+            ? "You can wear the coin beside your name now. Next, we’re building the rest: put your room in Exploding now, vote for the big match each week, and get new features first."
+            : "Put your room in Exploding now, vote for the big match each week, get new features first, and wear the coin beside your name. We’re building these next."}
+        </p>
+        {holdersOpen && (
+          <Link href="/holders" className="press mt-6 inline-flex h-12 items-center rounded-control bg-foreground px-5 text-body font-semibold text-background">
+            See the holders page
+          </Link>
+        )}
+      </section>
+
       <section aria-labelledby="t-rules" className="lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         <div>
           <h2 id="t-rules" className={H2}>Rules even we can&rsquo;t change</h2>
@@ -162,57 +173,6 @@ export default function TokenPage() {
           <p className="mt-4 max-w-md text-pretty text-body-lg font-normal leading-relaxed text-secondary">The team doesn&rsquo;t vote. The first one is planned for January.</p>
         </div>
         <VoteCard />
-      </section>
-
-      <section aria-labelledby="t-app" className="mt-20 md:mt-28">
-        <h2 id="t-app" className={`max-w-lg ${H2}`}>What holders will get in the app</h2>
-        <p className="mt-2 text-body-lg font-normal leading-relaxed text-secondary">We’re building these after launch.</p>
-        <div className="mt-8 grid gap-10 md:grid-cols-2 md:gap-8">
-          <Plan title="Feature your room" body="Put a room you host in Exploding now, where everyone sees it. It’s marked as featured.">
-            <div className="flex w-full flex-col gap-2">
-              <p className="text-label font-medium text-secondary">Exploding now</p>
-              <div className="flex h-16 items-center justify-between gap-3 rounded-control bg-yes px-3 text-white">
-                <span className="text-label font-semibold">Your room</span>
-                <span className="rounded-tag bg-white px-2 py-1 text-caption font-semibold text-black">Featured</span>
-              </div>
-            </div>
-          </Plan>
-          <Plan title="Choose the big match" body="Holders vote each week, and the winning match goes to the top of Rivaly for everyone.">
-            <div className="flex w-full flex-col gap-2">
-              <p className="text-label font-medium text-secondary">Example vote</p>
-              {BIG_MATCHES.map(([home, away], i) => (
-                <div key={home} className={`flex h-12 items-center gap-2 rounded-control px-3 ${i === 0 ? "bg-yes text-white" : "bg-surface-elevated text-secondary"}`}>
-                  <span className="text-label font-semibold">
-                    {home} v {away}
-                  </span>
-                  {i === 0 && (
-                    <svg width="18" height="18" viewBox="0 0 18 18" className="ml-auto shrink-0">
-                      <path d="m4 9.5 3.5 3.5L14 5.5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  )}
-                </div>
-              ))}
-            </div>
-          </Plan>
-          <Plan title="Get there early" body="New features open to holders first, while there’s still time to shape them.">
-            <div className="flex w-full flex-col gap-2 text-label font-semibold">
-              <span className="flex h-12 items-center rounded-control bg-yes px-3 text-white">Holders get it first</span>
-              <span className="ml-[38%] flex h-12 items-center rounded-control bg-surface-elevated px-3 text-secondary">Then everyone</span>
-            </div>
-          </Plan>
-          <Plan title="Wear it on your profile" body="A holder badge beside your name, in every room you join.">
-            <div className="flex w-full items-center gap-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-no font-display text-title-3 text-white">Y</span>
-              <div>
-                <p className="flex items-center gap-1.5 text-body-lg font-semibold text-foreground">
-                  yourname
-                  <Image src={coin} alt="" sizes="28px" className="h-7 w-7" />
-                </p>
-                <p className="text-label text-secondary">$RIVALY holder</p>
-              </div>
-            </div>
-          </Plan>
-        </div>
       </section>
 
       {/* The ground from a real Rivaly room: proof there is a product, with no example numbers that could read as traction. */}
@@ -358,16 +318,6 @@ function VoteCard() {
       </div>
       <figcaption className="mt-3 text-label font-normal text-secondary">An example of a holder vote, Championship against Eredivisie. Voting isn&rsquo;t open yet.</figcaption>
     </figure>
-  );
-}
-
-function Plan({ title, body, children }: { title: string; body: string; children: ReactNode }) {
-  return (
-    <div>
-      <div aria-hidden className="flex h-40 items-center rounded-card bg-surface px-5 edge">{children}</div>
-      <h3 className={`mt-4 ${H3}`}>{title}</h3>
-      <p className="mt-1 text-pretty text-body-lg font-normal leading-relaxed text-secondary">{body}</p>
-    </div>
   );
 }
 

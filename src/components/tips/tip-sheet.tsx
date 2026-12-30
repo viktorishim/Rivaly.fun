@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useEffect, useRef, useState } from "react";
 import { unstable_isUnrecognizedActionError as isOutdatedPage, usePathname } from "next/navigation";
 import { findTipPerson, prepareTipAction, submitTipAction } from "@/app/tips/actions";
@@ -181,7 +182,7 @@ function TipSheet({ request }: { request: TipRequest }) {
       <span className="[@media(max-height:700px)]:-my-6 [@media(max-height:700px)]:scale-50">
         <Face name={person.name} avatar={person.avatar} size={104} />
       </span>
-      <p className="mt-3 max-w-full truncate font-display text-title-1 text-foreground">{person.name}</p>
+      <p className="mt-3 max-w-full truncate font-display text-title-1 text-foreground"><HolderName of={person.id}>{person.name}</HolderName></p>
       <p className="h-6 text-body text-secondary">{person.username && `@${person.username}`}</p>
 
       {typed === null ? (

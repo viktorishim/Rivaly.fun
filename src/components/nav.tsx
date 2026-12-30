@@ -190,7 +190,7 @@ export function Nav({ children }: { children: ReactNode }) {
           profiles (it sat over the stats and the
           wallet's Deposit/Withdraw) or the company and legal pages, which
           are for reading. */}
-      {!pathname.startsWith("/rooms/") && pathname !== "/arena" && !pathname.startsWith("/profile") && pathname !== "/roadmap" && pathname !== "/token" && !COMPANY_TABS.some((t) => t.href === pathname) && (
+      {!pathname.startsWith("/rooms/") && pathname !== "/arena" && !pathname.startsWith("/profile") && pathname !== "/roadmap" && pathname !== "/token" && pathname !== "/holders" && !COMPANY_TABS.some((t) => t.href === pathname) && (
         <Link
           href="/rooms/create"
           prefetch

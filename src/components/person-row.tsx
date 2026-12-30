@@ -1,3 +1,4 @@
+import { HolderName } from "@/components/holders/holder-coin";
 import { IntentLink } from "@/components/intent-link";
 import type { Profile } from "@/lib/types";
 import { Avatar } from "./avatar";
@@ -10,7 +11,7 @@ export function PersonRow({ profile }: { profile: Profile }) {
     >
       <Avatar name={profile.displayName} size={40} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-body font-semibold text-foreground">{profile.displayName}</p>
+        <p className="truncate text-body font-semibold text-foreground"><HolderName of={profile.id}>{profile.displayName}</HolderName></p>
         <p className="truncate text-caption text-secondary">@{profile.username}</p>
       </div>
       <p className="shrink-0 text-caption tabular-nums text-secondary">

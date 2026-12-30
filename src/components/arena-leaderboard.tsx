@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { formatSignedMoney } from "@/lib/mock-data";
@@ -226,7 +227,7 @@ function BoardRow({ row, value }: { row: LeaderRow; value: string }) {
       <span className="w-6 shrink-0 tabular-nums text-caption text-secondary">{row.rank}</span>
       <RivalCharacter name={row.name} imageUrl={row.avatar} size={28} />
       <p className="flex min-w-0 flex-1 items-center gap-2 text-body text-foreground">
-        <span className="truncate">{row.isMe ? "You" : row.name}</span>
+        <span className="min-w-0 truncate"><HolderName of={row.userId}>{row.isMe ? "You" : row.name}</HolderName></span>
         {row.following && <span className="shrink-0 rounded-full px-1.5 py-0.5 text-micro font-semibold uppercase text-yes-ink ring-1 ring-yes/40">Following</span>}
       </p>
       <span className="shrink-0 tabular-nums text-body font-medium text-foreground">{value}</span>
@@ -244,7 +245,7 @@ function PodiumSpot({ rank, row, value }: { rank: 1 | 2 | 3; row: LeaderRow; val
         <RivalCharacter name={row.name} imageUrl={row.avatar} size={rank === 1 ? 52 : 44} />
       </div>
       <p className="flex max-w-full items-center gap-1 truncate text-caption font-medium text-foreground">
-        <span className="truncate">{row.isMe ? "You" : row.name}</span>
+        <span className="min-w-0 truncate"><HolderName of={row.userId}>{row.isMe ? "You" : row.name}</HolderName></span>
       </p>
       {row.following && <span className="-mt-1 text-micro font-semibold uppercase text-yes-ink">Following</span>}
       <p className="tabular-nums text-caption text-secondary">{value}</p>

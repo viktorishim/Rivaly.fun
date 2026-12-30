@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -240,7 +241,7 @@ export function RoomStage({
                 <RivalCharacter name={creator.username} imageUrl={creator.avatarUrl} size={22} />
                 <span className="truncate">
                   {!(founders && creatorSide) && "Called by "}
-                  <span className="font-medium text-white">@{creator.username}</span>
+                  <span className="font-medium text-white"><HolderName of={creator.username}>@{creator.username}</HolderName></span>
                   {founders && creatorSide && ` is on ${creatorSide.toUpperCase()}`}
                 </span>
               </Link>

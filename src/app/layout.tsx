@@ -10,6 +10,8 @@ import { getCurrentProfile } from "@/lib/supabase/current-user";
 import { AnalyticsTracker } from "@/components/analytics-tracker";
 import { UsernameGate } from "@/components/username-gate";
 import { CrestProvider } from "@/components/crest-provider";
+import { WearersProvider } from "@/components/holders/holder-coin";
+import { getWearers } from "@/lib/holders/wearers";
 import { getCrestMap } from "@/lib/crests/map";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { OG_BASE, TWITTER_BASE } from "@/lib/seo";
@@ -97,6 +99,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The crest map is cached server-side (10 min), so it adds no query to a normal page load.
   const [currentProfile, crests] = await Promise.all([getCurrentProfile(), getCrestMap()]);
 
+  // Cached like the crests: who wears the holders' coin, and whether the holders page is open.
+  const wearers = await getWearers(currentProfile?.id ?? null);
+
   return (
     <html
       lang="en"
@@ -147,7 +152,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               <AnalyticsTracker />
               <UsernameGate />
               <CrestProvider map={crests}>
-                <Nav>{children}</Nav>
+                <WearersProvider wearers={wearers.who} open={wearers.open}>
+                  <Nav>{children}</Nav>
+                </WearersProvider>
               </CrestProvider>
             </WalletProvider>
           </DynamicProvider>

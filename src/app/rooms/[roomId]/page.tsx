@@ -179,6 +179,7 @@ export default async function RoomPage({
   const activity: ActivityItem[] = [
     ...rivals.map((r) => ({
       id: `entry-${r.userId}`,
+      userId: r.userId,
       at: r.userId === room.creatorId ? +new Date(room.createdAt) : +new Date(r.createdAt),
       kind: r.userId === room.creatorId ? ("created" as const) : ("joined" as const),
       name: r.displayName,

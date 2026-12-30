@@ -1162,3 +1162,55 @@ html[data-arena-tab]:not([data-arena-tab="feed"]) .arena-fab {
 @media (prefers-reduced-motion: reduce) {
   .gift-lid, .gift-shine, .gift-mark-shine, .gift-ticket, .gift-ticket-shine { animation: none !important; transition: none !important; }
 }
+
+/* The holders' page: each perk's scene (perk-scenes.tsx) has one small move of
+   its own, and grows out of its tile when it's opened. */
+.perk-fan-l,
+.perk-fan-r,
+.perk-lift,
+.perk-lamps {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: transform 320ms var(--ease-out), opacity 320ms var(--ease-out);
+}
+.perk-fan-l { transform: translate(-16px, 6px) rotate(-9deg); }
+.perk-fan-r { transform: translate(16px, 6px) rotate(9deg); }
+.perk-lamps { transform-origin: 50% 50%; opacity: 0.85; }
+.perk-coin {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: transform 220ms var(--ease-out), opacity 160ms var(--ease-out);
+}
+@media (hover: hover) {
+  .perk-tile:hover .perk-fan-l { transform: translate(-26px, 8px) rotate(-14deg); }
+  .perk-tile:hover .perk-fan-r { transform: translate(26px, 8px) rotate(14deg); }
+  .perk-tile:hover .perk-lift { transform: translateY(-5px); }
+  .perk-tile:hover .perk-lamps { transform: scale(1.35); opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .perk-side-l { animation: perk-side-l 420ms var(--ease-out); }
+  .perk-side-r { animation: perk-side-r 420ms var(--ease-out); }
+}
+@keyframes perk-side-l { from { transform: translateX(-100%); } }
+@keyframes perk-side-r { from { transform: translateX(100%); } }
+::view-transition-group(perk-feature),
+::view-transition-group(perk-match),
+::view-transition-group(perk-early),
+::view-transition-group(perk-badge) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-out);
+}
+
+/* The coin landing beside a name when it's put on, on the holders page. */
+.coin-drop {
+  transition: transform var(--dur-standard) var(--ease-out), opacity var(--dur-small) var(--ease-out);
+}
+.coin-off {
+  opacity: 0;
+  transform: translateY(-0.6em) rotate(-40deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .coin-drop {
+    transition: none;
+  }
+}

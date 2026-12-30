@@ -24,6 +24,9 @@ export const TOKEN = {
   burnPct: 70,
 } as const;
 
+/** Whole $RIVALY someone needs, across the wallets they've shown are theirs, to count as a holder. */
+export const HOLDER_MIN = 1_000_000;
+
 export type Burn = {
   date: string;
   /** $RIVALY destroyed. */

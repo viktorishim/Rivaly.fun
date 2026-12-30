@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { getWearers } from "@/lib/holders/wearers";
 import { publicClient } from "@/lib/supabase/public";
 import { siteUrl } from "@/lib/site";
 
@@ -11,6 +12,7 @@ export const revalidate = 3600;
 const LIMIT = 5000;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const holders = await getWearers(null);
   const fixed: MetadataRoute.Sitemap = [
     { url: siteUrl("/"), changeFrequency: "weekly", priority: 1 },
     { url: siteUrl("/home"), changeFrequency: "hourly", priority: 0.9 },
@@ -19,6 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: siteUrl("/roadmap"), changeFrequency: "monthly", priority: 0.6 },
     { url: siteUrl("/pitch"), changeFrequency: "monthly", priority: 0.6 },
     { url: siteUrl("/token"), changeFrequency: "weekly", priority: 0.7 },
+    ...(holders.open ? [{ url: siteUrl("/holders"), changeFrequency: "weekly" as const, priority: 0.6 }] : []),
     { url: siteUrl("/mainnet"), changeFrequency: "daily", priority: 0.7 },
     { url: siteUrl("/rooms"), changeFrequency: "hourly", priority: 0.8 },
     { url: siteUrl("/support"), changeFrequency: "monthly", priority: 0.4 },

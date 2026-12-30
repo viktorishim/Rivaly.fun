@@ -25,6 +25,9 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 //      a PIN row, so its rules run only here, for the signed-in user's id.
 //   6. Deposits from other networks (src/app/wallet/relay-actions.ts) save the
 //      address each account was given, for the signed-in user's id.
+//   7. The $RIVALY holder check (src/app/holders/actions.ts) saves the outside
+//      wallet an account proved is its own and whether it wears the coin, for
+//      the signed-in user's id. src/lib/holders/wearers.ts reads who wears one.
 //
 // Never import this from anywhere else, and never let it anywhere near a
 // client component — it bypasses every RLS policy in the database.

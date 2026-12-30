@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { withRef } from "@/lib/referral";
 import { IntentLink } from "@/components/intent-link";
 import { memo, useState } from "react";
@@ -84,7 +85,7 @@ export const ArenaCard = memo(function ArenaCard({ item, actions }: { item: Aren
 
 function Who({ author, at, extra }: { author: ArenaAuthor; at: string; extra?: React.ReactNode }) {
   const name = (
-    <span className="truncate font-semibold text-foreground">{author.name}</span>
+    <span className="truncate font-semibold text-foreground"><HolderName of={author.id}>{author.name}</HolderName></span>
   );
   return (
     <div className="flex min-w-0 items-baseline gap-1.5 text-body leading-tight">
@@ -515,10 +516,10 @@ export function PostCard({
           <div className="min-w-0 flex-1 leading-tight">
             {item.author.username ? (
               <IntentLink href={`/profile/${item.author.username}`} className="block truncate text-body font-semibold text-foreground hover:underline">
-                {item.author.name}
+                <HolderName of={item.author.id}>{item.author.name}</HolderName>
               </IntentLink>
             ) : (
-              <span className="block truncate text-body font-semibold text-foreground">{item.author.name}</span>
+              <span className="block truncate text-body font-semibold text-foreground"><HolderName of={item.author.id}>{item.author.name}</HolderName></span>
             )}
             {item.author.username && <span className="block truncate text-label text-secondary">@{item.author.username}</span>}
           </div>

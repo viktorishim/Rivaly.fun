@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useEffect, useState } from "react";
 import { IntentLink } from "@/components/intent-link";
 import { Drawer } from "vaul";
@@ -107,7 +108,7 @@ export function RoomPeopleSheet({
                   <span className="w-5 shrink-0 text-right text-caption tabular-nums text-tertiary">{i + 1}</span>
                   <RivalCharacter name={p.displayName} imageUrl={p.avatarUrl} size={36} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-body font-semibold text-foreground">{p.displayName}</span>
+                    <span className="block truncate text-body font-semibold text-foreground"><HolderName of={p.userId}>{p.displayName}</HolderName></span>
                     {now > 0 && <span className="block text-caption text-secondary">backed {ago(now, +new Date(p.createdAt))}</span>}
                   </span>
                   <span className="shrink-0 text-body font-display font-bold tabular-nums text-foreground" title={formatMoney(p.amountCents)}>

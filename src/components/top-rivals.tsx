@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { readPublic } from "@/lib/public-reads/client";
@@ -213,7 +214,7 @@ export function TopRivals({ variant = "row" }: { variant?: "row" | "rail" } = {}
       >
         <span className="flex min-w-0 items-center gap-2">
           <RivalCharacter name={item.username} imageUrl={item.avatarUrl} size={28} />
-          <span className="min-w-0 truncate text-label font-semibold text-foreground">{item.name}</span>
+          <span className="min-w-0 truncate text-label font-semibold text-foreground"><HolderName of={item.username}>{item.name}</HolderName></span>
         </span>
         <span className="flex min-w-0 items-center gap-2 rounded-control bg-background px-2 py-2">{item.metric}</span>
       </button>
@@ -247,7 +248,7 @@ export function TopRivals({ variant = "row" }: { variant?: "row" | "rail" } = {}
           className={`press-row flex w-full min-w-0 items-center gap-3 rounded-control px-2 py-2 text-left transition-colors duration-100 ${active ? "bg-money-tint" : "hover:bg-overlay-1"}`}
         >
           <RivalCharacter name={item.username} imageUrl={item.avatarUrl} size={28} />
-          <span className="min-w-0 flex-1 truncate text-label font-semibold text-foreground">{item.name}</span>
+          <span className="min-w-0 flex-1 truncate text-label font-semibold text-foreground"><HolderName of={item.username}>{item.name}</HolderName></span>
           <span className="flex min-w-0 shrink-0 items-center gap-2">{item.metric}</span>
         </button>
       );
@@ -341,7 +342,7 @@ function ProfileStory({ item, onClose }: { item: RivalItem; onClose: () => void 
       <div className="flex items-start gap-3">
         <RivalCharacter name={item.username} imageUrl={item.avatarUrl} size={48} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-title-3 font-display text-foreground">{item.name}</p>
+          <p className="truncate text-title-3 font-display text-foreground"><HolderName of={item.username}>{item.name}</HolderName></p>
           <p className="truncate text-caption text-secondary">
             {HEADINGS[item.group]}
             {` · @${item.username}`}
@@ -369,7 +370,7 @@ function WinStory({ win, onClose }: { win: TopWin; onClose: () => void }) {
       <div className="flex items-start gap-3">
         <RivalCharacter name={win.username} imageUrl={win.avatarUrl} size={48} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-title-3 font-display text-foreground">{win.displayName}</p>
+          <p className="truncate text-title-3 font-display text-foreground"><HolderName of={win.username}>{win.displayName}</HolderName></p>
           <p className="truncate text-caption text-secondary">@{win.username}</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Close" className="relative text-secondary transition-colors before:absolute before:-inset-3 hover:text-foreground">

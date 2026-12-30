@@ -1,5 +1,6 @@
 "use client";
 
+import { HolderName } from "@/components/holders/holder-coin";
 import { IntentLink } from "@/components/intent-link";
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
@@ -106,7 +107,7 @@ export function FollowListSheet({
             <IntentLink href={`/profile/${p.username}`} onClick={onClose} className="flex min-w-0 flex-1 items-center gap-3">
               <RivalCharacter name={p.name} imageUrl={p.avatar} size={40} />
               <span className="min-w-0">
-                <span className="block truncate text-body font-semibold text-foreground">{p.name}</span>
+                <span className="block truncate text-body font-semibold text-foreground"><HolderName of={p.id}>{p.name}</HolderName></span>
                 <span className="block truncate text-caption text-secondary">@{p.username}</span>
               </span>
             </IntentLink>

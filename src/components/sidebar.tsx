@@ -1,6 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
+import coin from "@/components/holders/coin-face.webp";
+import { useWearers } from "@/components/holders/holder-coin";
 import { usePathname } from "next/navigation";
 import { HomeIcon, SearchIcon, ColosseumIcon, ChevronIcon, PersonIcon, XIcon, TiktokIcon, LinkedInIcon, GitHubIcon, TelegramIcon } from "./icons";
 import { RivalyMark, RivalyWordmark } from "./rivaly-wordmark";
@@ -37,6 +40,7 @@ const baseLinks = [
 const SOCIAL_ICONS = { x: XIcon, telegram: TelegramIcon, tiktok: TiktokIcon, linkedin: LinkedInIcon, github: GitHubIcon } as const;
 
 export function Sidebar() {
+  const holdersOpen = useWearers().open;
   const pathname = usePathname();
   const collapsed = useSidebarCollapsed();
   const currentUser = useCurrentUser();
@@ -85,6 +89,20 @@ export function Sidebar() {
             </Link>
           );
         })}
+        {/* The holders' page sits under the app's own places, a step apart: it's never needed to play. */}
+        {holdersOpen && (
+          <Link
+            href="/holders"
+            aria-label="Holders"
+            aria-current={pathname === "/holders" ? "page" : undefined}
+            className={`mt-3 flex h-10 items-center gap-3 rounded-control px-3 text-label transition-colors duration-100 ${pathname === "/holders" ? "bg-surface text-foreground" : "text-secondary hover:bg-overlay-1 hover:text-foreground"}`}
+          >
+            <span className="flex h-[19px] w-[19px] shrink-0 items-center justify-center">
+              <Image src={coin} alt="" sizes="24px" className="h-6 w-6 max-w-none" />
+            </span>
+            <span className="sb-full truncate">Holders</span>
+          </Link>
+        )}
       </nav>
 
       <nav aria-label="Company" className="sb-full flex shrink-0 flex-wrap gap-x-3 gap-y-1 px-5 pb-3 text-caption text-tertiary">
