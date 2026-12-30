@@ -231,6 +231,8 @@ export default async function RoomPage({
                 sharePath={sharePath}
                 outcome={outcome}
                 testRoom={testRoom}
+                founders={room.founders === true}
+                creatorSide={sides[room.creatorId] ?? null}
               />
 
               <MatchTimeline match={match} initial={timeline} />

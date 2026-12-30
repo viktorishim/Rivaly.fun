@@ -78,7 +78,7 @@ export function mapRoomRow(row: RoomRow): RoomWithTotals {
 }
 
 export const ROOM_COLUMNS =
-  "id, creator_id, match_id, prediction, entry_amount_cents, visibility, status, pool_total_cents, yes_total_cents, no_total_cents, participant_count, resolution_source, invite_code, created_at, settled_at, market_type, market_line, market_side_definition, settlement_mode, min_stake_cents, max_stake_cents, allow_spectators, resolved_outcome, fee_bps, host_fee_bps, fee_plan";
+  "id, creator_id, match_id, prediction, entry_amount_cents, visibility, status, pool_total_cents, yes_total_cents, no_total_cents, participant_count, resolution_source, invite_code, created_at, settled_at, market_type, market_line, market_side_definition, settlement_mode, min_stake_cents, max_stake_cents, allow_spectators, resolved_outcome, fee_bps, host_fee_bps, fee_plan, founders";
 
 // Real ids are UUIDs; every mock room id is a short "r1"-style string —
 // cheap, reliable way to know which source to query without hitting both.

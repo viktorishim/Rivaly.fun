@@ -12,6 +12,7 @@ import { ShareButton } from "./share-button";
 import { ArenaQuoteButton } from "./arena/arena-room-buttons";
 import { RivalsInRoom } from "./rivals-in-room";
 import { TeamCrest } from "./team-crest";
+import { FoundersMark } from "./founders-tag";
 import { abbreviateClaim, teamIdentity } from "@/lib/team-identity";
 import { LeagueMark } from "./league-mark";
 import { SidePill } from "./ui/controls";
@@ -73,9 +74,12 @@ export function RoomCard({ room, match }: { room: RoomWithTotals; match: Match }
         {match.status === "live" ? <LiveBadge /> : countdown && <span className="shrink-0 text-caption tabular-nums text-yes-ink">{countdown}</span>}
       </div>
 
-      <p className="text-title-3 font-display text-foreground" title={room.prediction} aria-label={room.prediction}>
-        {abbreviateClaim(room.prediction, match.homeTeam, match.awayTeam)}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-title-3 font-display text-foreground" title={room.prediction} aria-label={room.prediction}>
+          {abbreviateClaim(room.prediction, match.homeTeam, match.awayTeam)}
+        </p>
+        {room.founders && <FoundersMark />}
+      </div>
 
       <SplitBar leftPct={leftPct} leftLabel="Yes" rightLabel="No" />
 

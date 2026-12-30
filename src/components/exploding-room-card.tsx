@@ -3,6 +3,7 @@ import type { Match } from "@/lib/types";
 import { formatMoney, formatMoneyCompact } from "@/lib/mock-data";
 import { splitPctFromTotals, type RoomWithTotals } from "@/lib/supabase/room-mapper";
 import { SplitBar } from "./split-bar";
+import { FoundersMark } from "./founders-tag";
 import { BookmarkButton } from "./bookmark-button";
 import { ShareButton } from "./share-button";
 import { RivalsInRoom } from "./rivals-in-room";
@@ -25,9 +26,12 @@ export function ExplodingRoomCard({ room, match }: { room: RoomWithTotals; match
     >
       <MatchBanner match={match} size="sm" />
       <div className="flex flex-1 flex-col gap-4 p-4">
-        <p className="text-title-2 font-display text-foreground" title={room.prediction} aria-label={room.prediction}>
-          {abbreviateClaim(room.prediction, match.homeTeam, match.awayTeam)}
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="min-w-0 text-title-2 font-display text-foreground" title={room.prediction} aria-label={room.prediction}>
+            {abbreviateClaim(room.prediction, match.homeTeam, match.awayTeam)}
+          </p>
+          {room.founders && <FoundersMark />}
+        </div>
         <SplitBar leftPct={leftPct} leftLabel="Yes" rightLabel="No" />
         <RoomChatPreview roomId={room.id} />
         <div className="mt-auto flex items-center justify-between gap-3 text-caption text-secondary">

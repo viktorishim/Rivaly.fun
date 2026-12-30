@@ -66,6 +66,11 @@
   --money: var(--rival-green);
   --money-tint: color-mix(in srgb, var(--rival-green) 14%, transparent);
   --money-ink: #4fd18d;
+  /* Rooms hosted by the founder. */
+  --gold-light: #f7ebcb;
+  --gold-mid: #d3ae6b;
+  --gold-deep: #94692c;
+  --gold-ink: #e2c68f;
   /* Signals, named instead of hexes scattered through components. */
   --live: #ef4444;
   --warning: #f5a524;
@@ -140,6 +145,10 @@
   --yes-ink: #1f3fbf;
   --no-ink: #b91c1c;
   --money-ink: #0f7a44;
+  --gold-light: #d9b365;
+  --gold-mid: #a97c30;
+  --gold-deep: #6b4a14;
+  --gold-ink: #7d5a1c;
   --live: #dc2626;
   --warning: #b86e00;
   --card-yellow: #e0a800;
@@ -190,6 +199,7 @@
   --color-money: var(--money);
   --color-money-tint: var(--money-tint);
   --color-money-ink: var(--money-ink);
+  --color-gold-ink: var(--gold-ink);
   --color-live: var(--live);
   --color-warning: var(--warning);
   --color-card-yellow: var(--card-yellow);
@@ -786,6 +796,11 @@ summary {
   --st-pitch-2: #16602f;
 }
 :root.light .stadium-art {
+  /* The stadium stays dark in both themes, so its gold does too. */
+  --gold-light: #f7ebcb;
+  --gold-mid: #d3ae6b;
+  --gold-deep: #94692c;
+  --gold-ink: #e2c68f;
   --st-sky-1: #5f9fe0;
   --st-sky-2: #bfdcf5;
   --st-roof: #2f3743;
