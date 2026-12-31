@@ -93,9 +93,9 @@ export function HolderCheck() {
       <div className={`${card} flex flex-col items-start bg-surface edge`}>
         <Coin />
         <h3 className="mt-4 font-display text-title-2 md:text-title-1">Do you hold {TOKEN.symbol}?</h3>
-        <p className="mt-2 max-w-sm text-pretty text-body-lg font-normal text-secondary">Sign in and we&rsquo;ll look in your Rivaly wallet. If it&rsquo;s in another wallet, you can connect that one.</p>
+        <p className="mt-2 max-w-sm text-pretty text-body-lg font-normal text-secondary">Sign up or sign in, and we&rsquo;ll look in your Rivaly wallet. If it&rsquo;s in another wallet, you can connect that one.</p>
         <ButtonLink href="/login?next=/holders" variant="inverse" size="lg" className="mt-6">
-          Sign in to check
+          Sign up to check
         </ButtonLink>
       </div>
     );

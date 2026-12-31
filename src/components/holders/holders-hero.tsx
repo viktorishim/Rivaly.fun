@@ -34,7 +34,7 @@ export function HoldersHero() {
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 px-4 pb-8 md:px-8 lg:px-12 lg:pb-10">
         <h1 className="font-display whitespace-nowrap text-[clamp(2.75rem,13.5vw,4.5rem)] font-extrabold leading-none tracking-[-0.03em]">Take your seat</h1>
-        <p className="mt-3 max-w-sm text-pretty text-body-lg font-normal leading-relaxed text-white/90 lg:max-w-md lg:text-title-3 lg:font-normal lg:leading-relaxed">Four things are coming to Rivaly for people who hold $RIVALY. Try them before they open.</p>
+        <p className="mt-3 max-w-sm text-pretty text-body-lg font-normal leading-relaxed text-white/90 lg:max-w-md lg:text-title-3 lg:font-normal lg:leading-relaxed">If you hold $RIVALY, you can wear the coin beside your name now. Three more perks are coming.</p>
       </div>
     </header>
   );

@@ -1,8 +1,10 @@
+import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import coin from "@/components/holders/coin-face.webp";
 import { HolderCheck } from "@/components/holders/holder-check";
 import { HolderPerks } from "@/components/holders/holder-perks";
 import { HoldersHero } from "@/components/holders/holders-hero";
+import { ButtonLink } from "@/components/ui";
 import { holderCheckOn } from "@/lib/holders/check";
 import { pageMeta } from "@/lib/seo";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -15,7 +17,7 @@ import { TOKEN } from "@/lib/token";
 
 export const metadata = pageMeta({
   title: "Holders",
-  description: "What $RIVALY holders will get inside Rivaly: a featured room, a weekly vote on the big match, new features first, and the coin beside their name.",
+  description: "Hold $RIVALY? Wear the coin beside your name on Rivaly. Coming next for holders: a featured room, a weekly vote on the big match, and new features first.",
   path: "/holders",
   picture: "holders",
 });
@@ -24,16 +26,34 @@ const TELEGRAM = "https://t.me/Rivaly_fun";
 const H2 = "text-balance font-display text-title-1 font-bold md:text-display";
 
 /** Whether the page is open to this visitor. If we can't tell, it isn't. */
-async function checkOpen(): Promise<boolean> {
+async function checkOpen(viewer: string | null): Promise<boolean> {
   try {
-    return await holderCheckOn(createAdminClient({ quick: true }), await viewerId());
+    return await holderCheckOn(createAdminClient({ quick: true }), viewer);
   } catch {
     return false;
   }
 }
 
+/** Shown until the page opens: sign up if you haven't, or come back later. */
+function NotOpen({ signedIn }: { signedIn: boolean }) {
+  return (
+    <main className="mx-auto flex min-h-[70vh] max-w-md flex-col items-center justify-center px-6 py-16 text-center">
+      <meta name="robots" content="noindex" />
+      <Image src={coin} alt="" sizes="128px" className="h-32 w-32" priority />
+      <h1 className="mt-6 text-balance font-display text-title-1 font-bold">{signedIn ? "Not open yet" : "Do you hold $RIVALY?"}</h1>
+      <p className="mt-3 text-pretty text-body-lg font-normal text-secondary">
+        {signedIn ? "We’re still testing the holders page. We’ll post when it opens." : "Sign up first. The holders page needs a Rivaly account."}
+      </p>
+      <ButtonLink href={signedIn ? "/home" : "/login?next=/holders"} variant="inverse" size="lg" className="mt-8">
+        {signedIn ? "Back to matches" : "Sign up"}
+      </ButtonLink>
+    </main>
+  );
+}
+
 export default async function HoldersPage() {
-  if (!(await checkOpen())) notFound();
+  const viewer = await viewerId().catch(() => null);
+  if (!(await checkOpen(viewer))) return <NotOpen signedIn={!!viewer} />;
   return (
     <main className="mx-auto min-w-0 max-w-5xl overflow-x-clip px-4 pb-16 md:px-6 md:pt-6">
       <HoldersHero />
