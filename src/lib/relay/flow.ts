@@ -90,7 +90,11 @@ interface SavedRow {
   free_address?: string | null;
   free_arrive_micros?: number | null;
   free_quoted_at?: string | null;
+  /** Addresses that must never be shown again. Still followed, in case money was sent to one. */
+  retired?: string[] | null;
 }
+
+const isRetired = (row: SavedRow | null, address: string): boolean => (row?.retired ?? []).some((a) => a.toLowerCase() === address.toLowerCase());
 
 async function walletOf(db: Db, userId: string): Promise<{ wallet: string; solana: string | null } | null> {
   const { data, error } = await db.from("profiles").select("evm_wallet_address, dynamic_wallet_address").eq("id", userId).maybeSingle();
@@ -124,7 +128,8 @@ export async function relayAddress(db: Db, api: RelayApi, userId: string, route:
 
   // One address per person and route, for good: it takes any number of
   // deposits, so one that was copied yesterday still works today and every
-  // deposit can be followed from the same place.
+  // deposit can be followed from the same place. A retired one is the
+  // exception: it's replaced here and never shown.
   const key = { user_id: userId, route, recipient: me.wallet };
   const { data: known, error: readError } = await db.from("relay_addresses").select("*").match(key).maybeSingle();
   if (readError) return { ok: false, error: TRY_AGAIN };
@@ -134,7 +139,8 @@ export async function relayAddress(db: Db, api: RelayApi, userId: string, route:
     const saved = row && fresh(row.free_quoted_at) ? freeQuoteFrom(route, row) : await freeAddress(db, api, key, me, route, now);
     if (saved) return { ok: true, quote: saved };
   }
-  if (row && fresh(row.quoted_at)) return { ok: true, quote: quoteFrom(route, row) };
+  const replace = row !== null && isRetired(row, row.deposit_address);
+  if (row && !replace && fresh(row.quoted_at)) return { ok: true, quote: quoteFrom(route, row) };
 
   let quote: RelayQuote;
   try {
@@ -143,6 +149,10 @@ export async function relayAddress(db: Db, api: RelayApi, userId: string, route:
   } catch (e) {
     console.error("[relay] quote refused", route, e instanceof Error ? e.message : "unknown error");
     return { ok: false, error: messageFor(e) };
+  }
+  if (isRetired(row, quote.address)) {
+    console.error("[relay] retired address offered again", route);
+    return { ok: false, error: TRY_AGAIN };
   }
 
   const price = { arrive_micros: quote.arriveMicros, seconds: quote.seconds, quoted_at: new Date(now).toISOString() };
@@ -153,8 +163,13 @@ export async function relayAddress(db: Db, api: RelayApi, userId: string, route:
     console.error("[relay] address not saved", insertError.message);
     return { ok: false, error: TRY_AGAIN };
   }
+  if (replace) {
+    // Only over the retired one: if two screens ask at once, the first new address stays.
+    const swapped = await db.from("relay_addresses").update({ deposit_address: quote.address }).match({ ...key, deposit_address: row.deposit_address });
+    if (swapped.error) return { ok: false, error: TRY_AGAIN };
+  }
   const { data: saved, error: saveError } = await db.from("relay_addresses").update(price).match(key).select("*").maybeSingle();
-  if (saveError || !saved) return { ok: false, error: TRY_AGAIN };
+  if (saveError || !saved || isRetired(saved as SavedRow, (saved as SavedRow).deposit_address)) return { ok: false, error: TRY_AGAIN };
   return { ok: true, quote: quoteFrom(route, saved as SavedRow) };
 }
 
@@ -193,7 +208,7 @@ export async function relayDepositsOf(db: Db, api: RelayApi, userId: string, now
   const { data, error } = await db.from("relay_addresses").select("*").match({ user_id: userId, recipient: me.wallet });
   if (error || !data) return null;
   let unread = false;
-  const addresses = (data as SavedRow[]).flatMap((r) => [...new Set([r.deposit_address, r.free_address])].flatMap((address) => (address ? [{ route: r.route, address }] : [])));
+  const addresses = (data as SavedRow[]).flatMap((r) => [...new Set([r.deposit_address, r.free_address, ...(r.retired ?? [])])].flatMap((address) => (address ? [{ route: r.route, address }] : [])));
   const found = await Promise.all(
     addresses.map(async ({ route, address }) => {
       if (!isRelayRoute(route)) return [];

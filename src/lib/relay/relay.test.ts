@@ -242,6 +242,30 @@ describe("getting an address", () => {
     assert.ok(res.ok);
     assert.equal(res.quote.address, DEPOSIT);
   });
+  it("replaces a retired address, never shows it, and still follows it", async () => {
+    const OLD = "0x3333333333333333333333333333333333333333";
+    const w = world();
+    w.rows.push({ user_id: "ada", route: "evm", recipient: ME, deposit_address: OLD, quoted_at: ago(1), arrive_micros: 1, seconds: 1, retired: [OLD] });
+    const offeredAgain = await ask(w, fakeApi({ quote: async () => answer(base, OLD) }));
+    assert.equal(offeredAgain.ok, false);
+    const api = fakeApi();
+    const res = await ask(w, api);
+    assert.ok(res.ok);
+    assert.equal(res.quote.address, DEPOSIT);
+    const again = await ask(w, api, "evm", NOW + 60_000);
+    assert.ok(again.ok);
+    assert.equal(again.quote.address, DEPOSIT);
+    assert.equal(api.asked.length, 1);
+    assert.equal(w.rows.length, 1);
+    const followed: string[] = [];
+    await relayDepositsOf(fakeDb(w), fakeApi({ requests: async (a) => (followed.push(a), { requests: [] }) }), "ada", NOW);
+    assert.deepEqual(followed.sort(), [OLD, DEPOSIT].sort());
+  });
+  it("shows nothing when Relay has no new address to replace a retired one", async () => {
+    const w = world();
+    w.rows.push({ user_id: "ada", route: "evm", recipient: ME, deposit_address: OTHER, quoted_at: ago(1), retired: [OTHER] });
+    assert.equal((await ask(w, fakeApi({ quote: async () => Promise.reject(new RelayError("NO_ANSWER")) }))).ok, false);
+  });
   it("keeps Solana apart, and recovers to the person's Solana wallet", async () => {
     const w = world();
     await ask(w, fakeApi());
