@@ -21,42 +21,34 @@ import { BadgeScene, EXAMPLES, FeatureScene, MatchScene, TunnelScene, type Pairi
 
 type PerkId = "feature" | "match" | "early" | "badge";
 
-const PERKS: { id: PerkId; tab: string; title: string; line: string; body: string; status: string; tone: string }[] = [
+const PERKS: { id: PerkId; tab: string; title: string; body: string; status: string }[] = [
+  {
+    id: "badge",
+    tab: "Badge",
+    title: "Wear the coin",
+    body: "The coin sits beside your name in chat, rooms, the Arena and on your profile.",
+    status: "This is a preview.",
+  },
   {
     id: "feature",
     tab: "Room",
     title: "Feature your room",
-    line: "Front and centre.",
     body: "Pick a room you host and it goes into Exploding now, the first thing people see on Rivaly.",
     status: "This is a preview.",
-    tone: "bg-yes text-white",
   },
   {
     id: "match",
     tab: "Match",
     title: "Choose the big match",
-    line: "One vote a week.",
     body: "Holders vote each week. The match that wins goes to the top of Rivaly for everyone.",
     status: "A pick here doesn’t count.",
-    tone: "bg-surface-elevated text-foreground",
   },
   {
     id: "early",
     tab: "Early",
     title: "Get there early",
-    line: "First in line.",
     body: "New features open to holders first, while there’s still time to shape them.",
     status: "There’s nothing to try so far.",
-    tone: "bg-surface-elevated text-foreground",
-  },
-  {
-    id: "badge",
-    tab: "Badge",
-    title: "Wear the coin",
-    line: "Beside your name.",
-    body: "The coin sits beside your name in chat, rooms, the Arena and on your profile.",
-    status: "This is a preview.",
-    tone: "bg-money text-white",
   },
 ];
 
@@ -105,27 +97,24 @@ export function HolderPerks({ community, coinOpen }: { community: string; coinOp
   return (
     <div ref={top} className="mt-6 scroll-mt-20 md:mt-8">
       {!open && (
-        <div className="grid grid-cols-2 gap-2 md:gap-3">
-          {PERKS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => go(p.id)}
-              className={`perk-tile press flex flex-col overflow-hidden rounded-card text-left ${p.tone}`}
-            >
-              <span className="relative block min-h-44 w-full flex-1 overflow-hidden md:min-h-64" style={{ viewTransitionName: `perk-${p.id}` }}>
-                {p.id === "feature" && <FeatureScene pairing={pairings[0]} />}
-                {p.id === "match" && <MatchScene pairings={pairings} />}
-                {p.id === "early" && <TunnelScene />}
-                {p.id === "badge" && <BadgeScene name={name} />}
-              </span>
-              <span className="block w-full px-4 pb-4 pt-3 md:px-6 md:pb-6 md:pt-4">
-                <span className="block text-balance font-display text-title-3 font-bold leading-tight md:text-title-1 md:leading-[1.1]">{p.title}</span>
-                <span className="mt-1 block text-body font-normal leading-snug opacity-90 md:mt-2 md:text-body-lg">{p.line}</span>
-                <span className="mt-2 block text-body font-semibold leading-snug md:text-body-lg">{p.id === "badge" && coinOpen ? "Live now" : NOT_LIVE}</span>
-              </span>
-            </button>
-          ))}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {PERKS.map((p) => {
+            const live = p.id === "badge" && coinOpen;
+            return (
+              <button key={p.id} type="button" onClick={() => go(p.id)} className="perk-tile press flex flex-col overflow-hidden rounded-card bg-surface text-left edge">
+                <span className="relative block h-36 w-full overflow-hidden md:h-44" style={{ viewTransitionName: `perk-${p.id}` }}>
+                  {p.id === "feature" && <FeatureScene pairing={pairings[0]} />}
+                  {p.id === "match" && <MatchScene pairings={pairings} />}
+                  {p.id === "early" && <TunnelScene />}
+                  {p.id === "badge" && <BadgeScene name={name} />}
+                </span>
+                <span className="block w-full p-4">
+                  <span className="block text-body-lg font-semibold text-foreground">{p.title}</span>
+                  <span className={`mt-1 block text-body font-normal ${live ? "text-money-ink" : "text-secondary"}`}>{live ? "Live now" : NOT_LIVE}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
       {open && (
@@ -155,7 +144,7 @@ function Split({ id, scene, live = false, children }: { id: PerkId; scene: React
   const p = PERKS.find((x) => x.id === id)!;
   return (
     <div className="grid md:min-h-[32rem] md:grid-cols-2">
-      <div className={`flex flex-col ${p.tone}`}>
+      <div className="flex flex-col bg-surface-elevated text-foreground">
         <div className="relative h-56 overflow-hidden md:h-auto md:min-h-64 md:flex-1" style={{ viewTransitionName: `perk-${id}` }}>
           {scene}
         </div>

@@ -2,7 +2,7 @@
 
 import { updateTag } from "next/cache";
 import { headers } from "next/headers";
-import { finishCheck, forgetWallet, holderCheckOn, readHolding, startCheck, takeCoinOff, tokenReader, wearCoin, type Holding, type Outcome } from "@/lib/holders/check";
+import { finishCheck, forgetWallet, heldBy, holderCheckOn, readHolding, startCheck, takeCoinOff, tokenReader, wearCoin, type Holding, type Outcome } from "@/lib/holders/check";
 import { allowance } from "@/lib/allowance";
 import { WEARERS_TAG } from "@/lib/holders/wearers";
 import { SITE_URL } from "@/lib/site";
@@ -35,10 +35,13 @@ export async function checkHolding(): Promise<Outcome<Holding>> {
   return asked((db, userId) => readHolding(db, tokenReader(), userId));
 }
 
-export async function askWallet(address: string): Promise<Outcome<{ message: string }>> {
+export async function askWallet(address: string): Promise<Outcome<{ message: string; held: number | null }>> {
   // Wallets compare this with the page they're on, so a local copy names itself.
   const origin = process.env.NODE_ENV === "development" ? `http://${(await headers()).get("host")}` : SITE_URL;
-  return asked((db, userId) => startCheck(db, userId, address, origin));
+  return asked(async (db, userId) => {
+    const started = await startCheck(db, userId, address, origin);
+    return started.ok ? { ...started, held: await heldBy(tokenReader(), address).catch(() => null) } : started;
+  });
 }
 
 export async function proveWallet(signature: string): Promise<Outcome<Holding>> {

@@ -24,6 +24,9 @@ export const TOKEN = {
   burnPct: 70,
 } as const;
 
+/** The coin's own page where it trades. */
+export const TOKEN_PAGE = `https://montramarkets.xyz/token/${TOKEN.address}`;
+
 /** Whole $RIVALY someone needs, across the wallets they've shown are theirs, to count as a holder. */
 export const HOLDER_MIN = 1_000_000;
 

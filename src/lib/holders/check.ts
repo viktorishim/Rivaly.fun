@@ -25,6 +25,8 @@ export interface Holding {
   holder: boolean;
   /** Whole $RIVALY held, rounded down. */
   held: number;
+  /** How much of it is in their own Rivaly wallet. */
+  inRivaly: number;
   /** The outside wallet this account has shown is its own. */
   outside: string | null;
 }
@@ -33,7 +35,7 @@ export type Outcome<T> = ({ ok: true } & T) | { ok: false; error: string };
 const RETRY = "We couldn’t check just now. Try again in a moment.";
 const NOT_SIGNED = "That signature doesn’t match the wallet. Try again.";
 const EXPIRED = "That took too long. Start again.";
-const NOT_ENOUGH = `You need ${HOLDER_MIN.toLocaleString("en-GB")} ${TOKEN.symbol} to wear the coin. Check your wallet below.`;
+const NOT_ENOUGH = `You need ${HOLDER_MIN.toLocaleString("en-GB")} ${TOKEN.symbol} to wear the coin. Check your wallet at the top of this page.`;
 const TAKEN = "That wallet already belongs to another Rivaly account.";
 
 let shared: PublicClient | null = null;
@@ -42,6 +44,11 @@ export function tokenReader(): Reader {
   const set = process.env.ELYSIUM_MAINNET_RPC_URL?.trim();
   shared ??= createPublicClient({ chain: elysium, transport: chainTransport({ chain: elysium, rpcUrl: set?.startsWith("https://") ? set : own }) });
   return shared;
+}
+
+/** Whole $RIVALY in one wallet. Balances are public, so this needs no proof. */
+export async function heldBy(reader: Reader, address: string): Promise<number> {
+  return Number((await reader.readContract({ address: TOKEN.address as Address, abi: balanceOf, functionName: "balanceOf", args: [getAddress(address)] })) / UNIT);
 }
 
 /** Whether this account can use the check yet. Anything unreadable counts as no. */
@@ -69,7 +76,7 @@ export async function readHolding(db: Admin, reader: Reader, userId: string): Pr
   try {
     const amounts = await Promise.all(wallets.map((w) => reader.readContract({ address: TOKEN.address as Address, abi: balanceOf, functionName: "balanceOf", args: [w] })));
     const total = amounts.reduce((sum, a) => sum + a, BigInt(0));
-    return { ok: true, holder: total >= BigInt(HOLDER_MIN) * UNIT, held: Number(total / UNIT), outside };
+    return { ok: true, holder: total >= BigInt(HOLDER_MIN) * UNIT, held: Number(total / UNIT), inRivaly: own && isAddress(own, { strict: false }) ? Number((amounts[0] ?? BigInt(0)) / UNIT) : 0, outside };
   } catch {
     return { ok: false, error: RETRY };
   }

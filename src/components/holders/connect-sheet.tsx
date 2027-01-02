@@ -6,8 +6,10 @@ import { askWallet, proveWallet } from "@/app/holders/actions";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { Button } from "@/components/ui";
 import type { Holding } from "@/lib/holders/check";
+import { siteUrl } from "@/lib/site";
+import { TOKEN } from "@/lib/token";
 import { anotherAccount, onAccountSwitch, sharedAccount } from "@/lib/wallet/pick-account";
-import type { BrowserWallet } from "@/lib/wallet/use-browser-wallets";
+import { useBrowserWallets, type BrowserWallet } from "@/lib/wallet/use-browser-wallets";
 
 // Showing that a wallet outside Rivaly is yours:
 //   choose a wallet → check it's the right account → sign a free message
@@ -31,26 +33,30 @@ interface Picked {
   provider: EIP1193Provider;
   address: string;
   message: string;
+  /** Whole $RIVALY in it, or null if it couldn't be read. */
+  held: number | null;
 }
 
-export function ConnectSheet({ open, wallets, onClose, onProved }: { open: boolean; wallets: BrowserWallet[]; onClose: () => void; onProved: (holding: Holding) => void }) {
+export function ConnectSheet({ open, onClose, onProved }: { open: boolean; onClose: () => void; onProved: (holding: Holding) => void }) {
+  const wallets = useBrowserWallets();
   const [picked, setPicked] = useState<Picked | null>(null);
   /** What we're waiting for: a wallet's name, "another" or "sign". */
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   /** Only the latest account asked about counts. */
   const turn = useRef(0);
   /** Asks go one at a time: the account only keeps the last message written. */
   const line = useRef<Promise<unknown>>(Promise.resolve());
   const signing = useRef(false);
 
-  async function look(at: Omit<Picked, "message">) {
+  async function look(at: Omit<Picked, "message" | "held">) {
     const mine = ++turn.current;
     const asking = line.current.then(() => (mine === turn.current ? askWallet(at.address).catch(() => ({ ok: false, error: OFFLINE }) as const) : null));
     line.current = asking;
     const asked = await asking;
     if (!asked || mine !== turn.current) return;
-    if (asked.ok) return setPicked({ ...at, message: asked.message });
+    if (asked.ok) return setPicked({ ...at, message: asked.message, held: asked.held });
     setPicked(null);
     setProblem(asked.error);
   }
@@ -137,6 +143,11 @@ export function ConnectSheet({ open, wallets, onClose, onProved }: { open: boole
           <div className="rounded-card bg-surface-elevated p-4">
             <p className="text-body text-secondary">{picked.name}</p>
             <p className="mt-1 font-display text-title-1 font-bold tabular-nums text-foreground">{short(picked.address)}</p>
+            {picked.held !== null && (
+              <p className="mt-1 text-body tabular-nums text-secondary">
+                Holds {picked.held.toLocaleString("en-GB")} {TOKEN.symbol}
+              </p>
+            )}
           </div>
           <p className="mt-4 text-pretty text-body text-secondary">You can also switch account in {picked.name}. It changes here too.</p>
           {said}
@@ -149,7 +160,7 @@ export function ConnectSheet({ open, wallets, onClose, onProved }: { open: boole
             </Button>
           </div>
         </div>
-      ) : (
+      ) : wallets.length > 0 ? (
         <div>
           <div className="divide-y divide-line overflow-hidden rounded-card bg-surface-elevated">
             {wallets.map((w) => (
@@ -160,6 +171,24 @@ export function ConnectSheet({ open, wallets, onClose, onProved }: { open: boole
           </div>
           {said}
           <p className="mt-1 text-pretty text-body text-secondary">You only sign a free message. Your wallet may say Rivaly is new, so check the address is rivaly.fun.</p>
+        </div>
+      ) : (
+        <div>
+          <p className="text-pretty text-body-lg font-normal text-secondary">Open this page in your wallet app&rsquo;s own browser, sign in to Rivaly there, and connect.</p>
+          {said}
+          <Button
+            variant="inverse"
+            size="cta"
+            className="mt-2"
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(siteUrl("/holders"))
+                .then(() => setCopied(true))
+                .catch(() => setProblem(`Type ${siteUrl("/holders").replace("https://www.", "")} into your wallet’s browser.`))
+            }
+          >
+            {copied ? "Link copied" : "Copy the link"}
+          </Button>
         </div>
       )}
     </BottomSheet>

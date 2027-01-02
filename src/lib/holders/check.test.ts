@@ -102,7 +102,7 @@ beforeEach(() => {
 describe("what someone holds", () => {
   it("counts their Rivaly wallet", async () => {
     give(annOwn, HOLDER_MIN);
-    assert.deepEqual(await holding(ANN), { ok: true, holder: true, held: HOLDER_MIN, outside: null });
+    assert.deepEqual(await holding(ANN), { ok: true, holder: true, held: HOLDER_MIN, inRivaly: HOLDER_MIN, outside: null });
   });
   it("isn't enough one unit below the minimum", async () => {
     balances.set(annOwn.toLowerCase(), BigInt(HOLDER_MIN) * UNIT - BigInt(1));

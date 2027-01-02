@@ -1,35 +1,29 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { checkHolding, removeWallet } from "@/app/holders/actions";
 import { useCurrentUser } from "@/components/current-user-provider";
 import { Button, ButtonLink } from "@/components/ui";
 import { buttonClasses } from "@/components/ui/button";
 import type { Holding, Outcome } from "@/lib/holders/check";
-import { bringIntoView } from "@/lib/bring-into-view";
-import { siteUrl } from "@/lib/site";
-import { HOLDER_MIN, TOKEN } from "@/lib/token";
-import { useBrowserWallets } from "@/lib/wallet/use-browser-wallets";
-import coin from "./coin-face.webp";
+import { HOLDER_MIN, TOKEN, TOKEN_PAGE } from "@/lib/token";
 import { ConnectSheet } from "./connect-sheet";
+import { CoinMark, useWearers } from "./holder-coin";
 
-// Shows whether this account holds $RIVALY. The Rivaly wallet is looked at as
-// soon as the page opens; another wallet is added by signing a free message.
+// How much $RIVALY this account holds, and where. The Rivaly wallet is looked at
+// as soon as the page opens; one other wallet can be added.
 
 const amount = (n: number) => n.toLocaleString("en-GB");
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const OFFLINE = "We couldn’t reach Rivaly. Check your connection and try again.";
-const card = "rounded-card p-5 md:p-8";
 
 export function HolderCheck() {
   const user = useCurrentUser();
-  const wallets = useBrowserWallets();
+  const { has } = useWearers();
   const [holding, setHolding] = useState<Holding | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [round, setRound] = useState(0);
   const id = user?.id;
 
@@ -40,129 +34,119 @@ export function HolderCheck() {
       .catch(() => ({ ok: false, error: OFFLINE }) as const)
       .then((r) => {
         if (left) return;
-        if (r.ok) setHolding(r);
-        else setProblem(r.error);
+        if (r.ok) {
+          setHolding(r);
+          setProblem(null);
+        } else setProblem(r.error);
       });
     return () => {
       left = true;
     };
   }, [id, round]);
 
-  const take = (r: Outcome<Holding>) => (r.ok ? setHolding(r) : setProblem(r.error));
+  // Back from buying or moving some: look again, so the page is already right.
+  useEffect(() => {
+    if (!id) return;
+    let away = 0;
+    const turned = () => {
+      if (document.hidden) away = Date.now();
+      else if (away && Date.now() - away > 5000) setRound((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", turned);
+    return () => document.removeEventListener("visibilitychange", turned);
+  }, [id]);
 
   async function remove() {
     setRemoving(true);
     setProblem(null);
-    take(await removeWallet().catch(() => ({ ok: false, error: OFFLINE }) as const));
+    const r: Outcome<Holding> = await removeWallet().catch(() => ({ ok: false, error: OFFLINE }) as const);
+    if (r.ok) setHolding(r);
+    else setProblem(r.error);
     setRemoving(false);
   }
 
   if (!user) {
     return (
-      <div className={`${card} flex flex-col items-start bg-surface edge`}>
-        <Coin />
-        <h3 className="mt-4 font-display text-title-2 md:text-title-1">Do you hold {TOKEN.symbol}?</h3>
-        <p className="mt-2 max-w-sm text-pretty text-body-lg font-normal text-secondary">Sign up or sign in, and we&rsquo;ll look in your Rivaly wallet. If it&rsquo;s in another wallet, you can connect that one.</p>
-        <ButtonLink href="/login?next=/holders" variant="inverse" size="lg" className="mt-6">
-          Sign up to check
-        </ButtonLink>
-      </div>
+      <ButtonLink href="/login?next=/holders" variant="inverse" size="lg">
+        Sign up to check
+      </ButtonLink>
     );
   }
 
-  const said = problem && (
-    <p ref={bringIntoView} role="alert" className="mt-4 scroll-mb-28 text-pretty text-body font-semibold">
-      {problem}
-    </p>
-  );
-  const linked = holding?.outside && (
-    <p className="mt-4 flex flex-wrap items-center gap-x-3 text-body font-normal">
-      <span>Your other wallet: {short(holding.outside)}</span>
-      <button type="button" onClick={() => void remove()} disabled={removing} className="press min-h-11 font-semibold underline underline-offset-4 disabled:opacity-60">
-        {removing ? "Removing" : "Remove it"}
-      </button>
-    </p>
-  );
-
-  if (!holding) {
-    return (
-      <div className={`${card} flex min-h-64 flex-col items-start bg-surface edge`} aria-busy={!problem}>
-        <Coin />
-        <h3 className="mt-4 font-display text-title-2 md:text-title-1">{problem ? "That didn’t work" : "Looking in your wallet"}</h3>
-        {said}
-        {problem && (
-          <Button
-            variant="inverse"
-            size="lg"
-            className="mt-6"
-            onClick={() => {
-              setProblem(null);
-              setRound((n) => n + 1);
-            }}
-          >
-            Try again
-          </Button>
-        )}
-      </div>
-    );
-  }
-
-  if (holding.holder) {
-    return (
-      <div className={`${card} relative overflow-hidden bg-money text-white`} role="status">
-        <Image src={coin} alt="" sizes="224px" className="absolute -right-8 -top-8 h-40 w-40 md:-right-6 md:top-1/2 md:h-56 md:w-56 md:-translate-y-1/2" />
-        <div className="relative max-w-[70%] md:max-w-[60%]">
-          <h3 className="font-display text-title-1 md:text-display">You&rsquo;re a holder</h3>
-          <p className="mt-3 text-body-lg font-normal">
-            {amount(holding.held)} {TOKEN.symbol} found.
+  const enough = holding?.holder === true;
+  const wearing = has(user.id);
+  return (
+    <div className="rounded-card bg-surface text-left edge" aria-busy={!holding && !problem}>
+      <div className="p-5 md:px-6" role="status">
+        <p className="text-body text-secondary">You hold</p>
+        <p className="mt-1 flex h-11 items-center gap-2 font-display text-display font-bold tabular-nums text-foreground">
+          {holding ? (
+            <>
+              <span className="min-w-0 truncate">{amount(holding.held)}</span>
+              <CoinMark className="h-8 w-8" />
+            </>
+          ) : (
+            <span className="text-tertiary">{problem ? "–" : "0"}</span>
+          )}
+        </p>
+        <div className="mt-1 flex min-h-10 items-center justify-between gap-2">
+          <p className={`text-body ${enough ? "font-semibold text-money-ink" : "text-secondary"}`}>
+            {!holding ? (problem ? "We couldn’t check" : "Looking in your wallet") : enough ? "You’re a holder" : `You need ${amount(HOLDER_MIN)}`}
           </p>
-          <a href="#perk-badge" className={buttonClasses({ variant: "inverse", size: "lg", className: "mt-6" })}>
-            Wear the coin
-          </a>
-          {linked}
-          {said}
+          {enough && (
+            <a href="#perk-badge" className={buttonClasses({ variant: wearing ? "secondary" : "money" })}>
+              {wearing ? "You’re wearing it" : "Wear the coin"}
+            </a>
+          )}
+          {holding && !enough && (
+            <a href={TOKEN_PAGE} target="_blank" rel="noopener noreferrer" aria-label={`Get ${TOKEN.symbol} on ${TOKEN.venue}, opens in a new tab`} className={buttonClasses({ className: "shrink-0" })}>
+              Get {TOKEN.symbol}
+              <Out />
+            </a>
+          )}
         </div>
       </div>
-    );
-  }
-
-  return (
-    <div className={`${card} bg-surface edge`}>
-      <h3 className="text-balance font-display text-title-2 md:text-title-1">{holding.held > 0 ? "Not enough yet" : `No ${TOKEN.symbol} found yet`}</h3>
-      <p className="mt-2 text-pretty text-body-lg font-normal text-secondary">
-        {holding.held > 0 ? `We found ${amount(holding.held)}. ` : `We looked in your ${holding.outside ? "wallets" : "Rivaly wallet"}. `}
-        Holders need {amount(HOLDER_MIN)} {TOKEN.symbol}.
-      </p>
-      {linked}
-      <h4 className="mt-6 font-display text-title-3">{holding.outside ? "Use a different wallet" : "Is it in another wallet?"}</h4>
-      {wallets.length > 0 ? (
-        <>
-          <p className="mt-1 text-pretty text-body text-secondary">Sign a free message to show it&rsquo;s yours. It moves no money.</p>
-          <Button variant="inverse" size="lg" full className="mt-4" onClick={() => setConnecting(true)}>
-            Connect a wallet
-          </Button>
-        </>
-      ) : (
-        <>
-          <p className="mt-1 text-pretty text-body text-secondary">Open this page in the browser inside your wallet app, sign in to Rivaly there, and connect.</p>
-          <Button
-            size="lg"
-            className="mt-4"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(siteUrl("/holders"))
-                .then(() => setCopied(true))
-                .catch(() => setProblem(`Type ${siteUrl("/holders").replace("https://www.", "")} into your wallet’s browser.`))
+      {holding && (
+        <div className="divide-y divide-line border-t border-line">
+          <Row title="Rivaly wallet" line={`${amount(holding.inRivaly)} ${TOKEN.symbol}`} />
+          <Row
+            title={holding.outside ? "Your other wallet" : "Another wallet"}
+            line={
+              holding.outside ? (
+                <>
+                  {short(holding.outside)}{" "}
+                  <button type="button" onClick={() => void remove()} disabled={removing} className="press -my-3 inline-flex h-11 items-center pl-2 underline underline-offset-4 hover:text-foreground disabled:opacity-60">
+                    {removing ? "Removing" : "Remove"}
+                  </button>
+                </>
+              ) : (
+                "Rabby, MetaMask and others"
+              )
             }
           >
-            {copied ? "Link copied" : "Copy the link"}
-          </Button>
-        </>
+            <Button onClick={() => setConnecting(true)}>{holding.outside ? "Change" : "Connect"}</Button>
+          </Row>
+        </div>
       )}
-      {said}
+      {problem && (
+        <div className="flex items-center justify-between gap-4 border-t border-line px-5 py-4 md:px-6">
+          <p role="alert" className="text-pretty text-body text-foreground">
+            {problem}
+          </p>
+          {!holding && (
+            <Button
+              onClick={() => {
+                setProblem(null);
+                setRound((n) => n + 1);
+              }}
+            >
+              Try again
+            </Button>
+          )}
+        </div>
+      )}
       <ConnectSheet
         open={connecting}
-        wallets={wallets}
         onClose={() => setConnecting(false)}
         onProved={(h) => {
           setHolding(h);
@@ -174,4 +158,20 @@ export function HolderCheck() {
   );
 }
 
-const Coin = () => <Image src={coin} alt="" sizes="80px" className="-ml-1 h-20 w-20" />;
+const Out = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden fill="none" className="text-secondary">
+    <path d="M4 10 10 4M5 4h5v5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+function Row({ title, line, children }: { title: string; line: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex min-h-20 items-center justify-between gap-4 px-5 py-4 md:px-6">
+      <div className="min-w-0">
+        <p className="text-body-lg font-semibold text-foreground">{title}</p>
+        <p className="text-body tabular-nums text-secondary">{line}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
