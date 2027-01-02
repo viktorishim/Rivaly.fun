@@ -1,19 +1,18 @@
 "use client";
 
-import { showCoin } from "@/app/holders/actions";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Avatar } from "@/components/avatar";
 import { useCurrentUser } from "@/components/current-user-provider";
 import { Button, ButtonLink, buttonClasses } from "@/components/ui/button";
 import { IconButton, Segmented, Tabs } from "@/components/ui/controls";
-import { haptic } from "@/lib/haptics";
 import { bringIntoView } from "@/lib/bring-into-view";
 import type { Match } from "@/lib/types";
 import { useRealMatches, type RealMatches } from "@/lib/use-real-matches";
 import { fetchRoomsForProfile, type RoomWithMatch } from "@/lib/use-real-rooms";
-import { CoinMark, useWearers } from "./holder-coin";
+import { CoinMark } from "./holder-coin";
 import { BadgeScene, EXAMPLES, FeatureScene, MatchScene, TunnelScene, type Pairing } from "./perk-scenes";
+import { useCoin } from "./use-coin";
 
 // The four things $RIVALY holders get, each a scene you can open. Opening one
 // puts something to try beside it. Only the coin is switched on, once the holder
@@ -306,12 +305,11 @@ function EarlyAccess({ community }: { community: string }) {
 /** Three places the coin turns up, drawn with your own name. */
 function Badge({ live }: { live: boolean }) {
   const user = useCurrentUser();
-  const { has, setMine } = useWearers();
+  const coin = useCoin();
   const [trying, setTrying] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { problem } = coin;
   const real = live && !!user;
-  const wearing = real && has(user.id);
+  const wearing = real && coin.wearing;
   // Until it's really on, the picture shows how it would look.
   const shown = real ? wearing || trying : trying;
   const name = user?.displayName || "Your name";
@@ -326,15 +324,7 @@ function Badge({ live }: { live: boolean }) {
   );
 
   async function change(on: boolean) {
-    if (!user) return;
-    setBusy(true);
-    setProblem(null);
-    const done = await showCoin(on).catch(() => ({ ok: false, error: "We couldn’t reach Rivaly. Check your connection and try again." }) as const);
-    setBusy(false);
-    if (!done.ok) return setProblem(done.error);
-    haptic("tick");
-    setTrying(on);
-    setMine([user.id, user.username], on);
+    if (await coin.change(on)) setTrying(on);
   }
 
   return (
@@ -364,7 +354,7 @@ function Badge({ live }: { live: boolean }) {
       </div>
       <div className="mt-6">
         {real ? (
-          <Button variant={wearing ? "secondary" : "inverse"} size="lg" pending={busy} onClick={() => void change(!wearing)}>
+          <Button variant={wearing ? "secondary" : "inverse"} size="lg" pending={coin.busy} onClick={() => void change(!wearing)}>
             {wearing ? "Take it off" : "Wear the coin"}
           </Button>
         ) : live ? (

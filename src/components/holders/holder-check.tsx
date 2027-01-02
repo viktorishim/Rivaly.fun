@@ -8,7 +8,8 @@ import { buttonClasses } from "@/components/ui/button";
 import type { Holding, Outcome } from "@/lib/holders/check";
 import { HOLDER_MIN, TOKEN, TOKEN_PAGE } from "@/lib/token";
 import { ConnectSheet } from "./connect-sheet";
-import { CoinMark, useWearers } from "./holder-coin";
+import { CoinMark } from "./holder-coin";
+import { useCoin } from "./use-coin";
 
 // How much $RIVALY this account holds, and where. The Rivaly wallet is looked at
 // as soon as the page opens; one other wallet can be added.
@@ -19,7 +20,7 @@ const OFFLINE = "We couldn’t reach Rivaly. Check your connection and try again
 
 export function HolderCheck() {
   const user = useCurrentUser();
-  const { has } = useWearers();
+  const coin = useCoin();
   const [holding, setHolding] = useState<Holding | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -74,7 +75,8 @@ export function HolderCheck() {
   }
 
   const enough = holding?.holder === true;
-  const wearing = has(user.id);
+  const wearing = enough && coin.wearing;
+  const wrong = problem ?? coin.problem;
   return (
     <div className="rounded-card bg-surface text-left edge" aria-busy={!holding && !problem}>
       <div className="p-5 md:px-6" role="status">
@@ -91,12 +93,12 @@ export function HolderCheck() {
         </p>
         <div className="mt-1 flex min-h-10 items-center justify-between gap-2">
           <p className={`text-body ${enough ? "font-semibold text-money-ink" : "text-secondary"}`}>
-            {!holding ? (problem ? "We couldn’t check" : "Looking in your wallet") : enough ? "You’re a holder" : `You need ${amount(HOLDER_MIN)}`}
+            {!holding ? (problem ? "We couldn’t check" : "Looking in your wallet") : wearing ? "You’re wearing the coin" : enough ? "You’re a holder" : `You need ${amount(HOLDER_MIN)}`}
           </p>
           {enough && (
-            <a href="#perk-badge" className={buttonClasses({ variant: wearing ? "secondary" : "money" })}>
-              {wearing ? "You’re wearing it" : "Wear the coin"}
-            </a>
+            <Button variant={wearing ? "secondary" : "money"} pending={coin.busy} onClick={() => void coin.change(!wearing)} className="shrink-0">
+              {wearing ? "Take it off" : "Wear the coin"}
+            </Button>
           )}
           {holding && !enough && (
             <a href={TOKEN_PAGE} target="_blank" rel="noopener noreferrer" aria-label={`Get ${TOKEN.symbol} on ${TOKEN.venue}, opens in a new tab`} className={buttonClasses({ className: "shrink-0" })}>
@@ -128,10 +130,10 @@ export function HolderCheck() {
           </Row>
         </div>
       )}
-      {problem && (
+      {wrong && (
         <div className="flex items-center justify-between gap-4 border-t border-line px-5 py-4 md:px-6">
           <p role="alert" className="text-pretty text-body text-foreground">
-            {problem}
+            {wrong}
           </p>
           {!holding && (
             <Button
