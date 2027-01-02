@@ -2,8 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import type { Hex } from "viem";
-import { askWallet, checkHolding, proveWallet, removeWallet } from "@/app/holders/actions";
+import { checkHolding, removeWallet } from "@/app/holders/actions";
 import { useCurrentUser } from "@/components/current-user-provider";
 import { Button, ButtonLink } from "@/components/ui";
 import { buttonClasses } from "@/components/ui/button";
@@ -11,8 +10,9 @@ import type { Holding, Outcome } from "@/lib/holders/check";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { siteUrl } from "@/lib/site";
 import { HOLDER_MIN, TOKEN } from "@/lib/token";
-import { useBrowserWallets, type BrowserWallet } from "@/lib/wallet/use-browser-wallets";
+import { useBrowserWallets } from "@/lib/wallet/use-browser-wallets";
 import coin from "./coin-face.webp";
+import { ConnectSheet } from "./connect-sheet";
 
 // Shows whether this account holds $RIVALY. The Rivaly wallet is looked at as
 // soon as the page opens; another wallet is added by signing a free message.
@@ -20,15 +20,6 @@ import coin from "./coin-face.webp";
 const amount = (n: number) => n.toLocaleString("en-GB");
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const OFFLINE = "We couldn’t reach Rivaly. Check your connection and try again.";
-const toHex = (s: string) => `0x${[...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, "0")).join("")}` as Hex;
-
-function walletProblem(e: unknown): string {
-  const code = (e as { code?: number } | null)?.code;
-  if (code === 4001) return "You cancelled it in your wallet. Nothing was saved.";
-  if (code === -32002) return "Your wallet is already waiting for you. Open it to carry on.";
-  return "Your wallet didn’t answer. Open it and try again.";
-}
-
 const card = "rounded-card p-5 md:p-8";
 
 export function HolderCheck() {
@@ -36,8 +27,8 @@ export function HolderCheck() {
   const wallets = useBrowserWallets();
   const [holding, setHolding] = useState<Holding | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  /** What we're waiting for: a wallet's name, "check" or "remove". */
-  const [busy, setBusy] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [round, setRound] = useState(0);
   const id = user?.id;
@@ -59,33 +50,11 @@ export function HolderCheck() {
 
   const take = (r: Outcome<Holding>) => (r.ok ? setHolding(r) : setProblem(r.error));
 
-  async function connect(w: BrowserWallet) {
-    setBusy(w.name);
-    setProblem(null);
-    let signature: string;
-    try {
-      const [address] = await w.provider.request({ method: "eth_requestAccounts" });
-      const asked = await askWallet(address).catch(() => ({ ok: false, error: OFFLINE }) as const);
-      if (!asked.ok) {
-        setProblem(asked.error);
-        setBusy(null);
-        return;
-      }
-      signature = await w.provider.request({ method: "personal_sign", params: [toHex(asked.message), address] });
-    } catch (e) {
-      setProblem(walletProblem(e));
-      setBusy(null);
-      return;
-    }
-    take(await proveWallet(signature).catch(() => ({ ok: false, error: OFFLINE }) as const));
-    setBusy(null);
-  }
-
   async function remove() {
-    setBusy("remove");
+    setRemoving(true);
     setProblem(null);
     take(await removeWallet().catch(() => ({ ok: false, error: OFFLINE }) as const));
-    setBusy(null);
+    setRemoving(false);
   }
 
   if (!user) {
@@ -109,8 +78,8 @@ export function HolderCheck() {
   const linked = holding?.outside && (
     <p className="mt-4 flex flex-wrap items-center gap-x-3 text-body font-normal">
       <span>Your other wallet: {short(holding.outside)}</span>
-      <button type="button" onClick={() => void remove()} disabled={busy !== null} className="press min-h-11 font-semibold underline underline-offset-4 disabled:opacity-60">
-        {busy === "remove" ? "Removing" : "Remove it"}
+      <button type="button" onClick={() => void remove()} disabled={removing} className="press min-h-11 font-semibold underline underline-offset-4 disabled:opacity-60">
+        {removing ? "Removing" : "Remove it"}
       </button>
     </p>
   );
@@ -169,13 +138,9 @@ export function HolderCheck() {
       {wallets.length > 0 ? (
         <>
           <p className="mt-1 text-pretty text-body text-secondary">Sign a free message to show it&rsquo;s yours. It moves no money.</p>
-          <div className="mt-4 flex flex-col gap-2">
-            {wallets.map((w) => (
-              <Button key={w.name} variant="inverse" size="lg" full pending={busy === w.name} disabled={busy !== null} onClick={() => void connect(w)} leading={w.icon ? <WalletIcon src={w.icon} /> : undefined}>
-                {busy === w.name ? "Carry on in your wallet" : `Connect ${w.name}`}
-              </Button>
-            ))}
-          </div>
+          <Button variant="inverse" size="lg" full className="mt-4" onClick={() => setConnecting(true)}>
+            Connect a wallet
+          </Button>
         </>
       ) : (
         <>
@@ -195,11 +160,18 @@ export function HolderCheck() {
         </>
       )}
       {said}
+      <ConnectSheet
+        open={connecting}
+        wallets={wallets}
+        onClose={() => setConnecting(false)}
+        onProved={(h) => {
+          setHolding(h);
+          setProblem(null);
+          setConnecting(false);
+        }}
+      />
     </div>
   );
 }
 
 const Coin = () => <Image src={coin} alt="" sizes="80px" className="-ml-1 h-20 w-20" />;
-
-// eslint-disable-next-line @next/next/no-img-element
-const WalletIcon = ({ src }: { src: string }) => <img src={src} alt="" className="h-6 w-6 rounded-tag" />;
